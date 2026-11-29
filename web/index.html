@@ -1,14 +1,15 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>TemanJalan — Ruang Keluarga</title>
 
-    <!-- Tailwind CSS -->
+    <!-- Tailwind CSS with Dark Mode Class Strategy -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
@@ -23,7 +24,6 @@
                             950: '#042222',
                         },
                         appbg: '#f6f8f7',
-                        appcard: '#ffffff',
                         danger: {
                             50: '#fef2f2',
                             100: '#fee2e2',
@@ -44,7 +44,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-    <!-- Font Awesome -->
+    <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
 
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
@@ -54,9 +54,7 @@
 
     <style>
         body {
-            background-color: #f6f8f7;
             font-family: 'Plus Jakarta Sans', sans-serif;
-            color: #111827;
             -webkit-tap-highlight-color: transparent;
         }
 
@@ -64,6 +62,9 @@
         .leaflet-container {
             background: #eef2ef;
             font-family: inherit;
+        }
+        .dark .leaflet-container {
+            background: #111827;
         }
         .custom-person-marker {
             background: none !important;
@@ -83,6 +84,7 @@
             gap: 4px;
             transform: translate(-50%, -100%);
             margin-top: -8px;
+            transition: background 0.3s ease;
         }
         .person-pin::after {
             content: '';
@@ -93,13 +95,14 @@
             border-width: 5px 5px 0 5px;
             border-style: solid;
             border-color: #093c3b transparent transparent transparent;
+            transition: border-color 0.3s ease;
         }
         .person-pin.sos {
-            background: #dc2626;
+            background: #dc2626 !important;
             animation: pulse-sos 1s infinite;
         }
         .person-pin.sos::after {
-            border-color: #dc2626 transparent transparent transparent;
+            border-color: #dc2626 transparent transparent transparent !important;
         }
         .pin-dot {
             width: 14px;
@@ -109,10 +112,11 @@
             border: 3px solid white;
             box-shadow: 0 2px 6px rgba(0,0,0,0.25);
             transform: translate(-50%, -50%);
+            transition: background 0.3s ease;
         }
         .pin-dot.sos {
-            background: #dc2626;
-            box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.3);
+            background: #dc2626 !important;
+            box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.35) !important;
         }
 
         @keyframes pulse-sos {
@@ -124,79 +128,89 @@
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .dark ::-webkit-scrollbar-thumb { background: #334155; }
 
-        /* Safe area support for mobile devices */
+        /* Dark mode leaflet attribution */
+        .dark .leaflet-control-attribution {
+            background: rgba(17, 24, 39, 0.8) !important;
+            color: #94a3b8 !important;
+        }
+        .dark .leaflet-control-attribution a {
+            color: #38bdf8 !important;
+        }
+
         .pb-safe { padding-bottom: env(safe-area-inset-bottom, 1rem); }
     </style>
 </head>
-<body class="min-h-screen flex flex-col lg:flex-row antialiased select-none">
+<body class="bg-[#f6f8f7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen flex flex-col lg:flex-row antialiased select-none transition-colors duration-300">
 
     <!-- ╔══════════════════════════════════════════════════════════════╗ -->
     <!-- ║                     DESKTOP SIDEBAR                          ║ -->
     <!-- ╚══════════════════════════════════════════════════════════════╝ -->
-    <aside class="hidden lg:flex w-64 bg-white border-r border-slate-200/80 flex-col shrink-0 min-h-screen sticky top-0 h-screen z-30">
+    <aside class="hidden lg:flex w-64 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex-col shrink-0 min-h-screen sticky top-0 h-screen z-30 transition-colors duration-300">
         <!-- Logo Header -->
         <div class="p-6 pb-2">
             <div class="flex items-center gap-2 cursor-pointer" onclick="switchTab('pantau')">
-                <span class="text-2xl font-black tracking-tight text-slate-900">Teman<span class="text-brand-900">Jalan</span></span>
+                <span class="text-2xl font-black tracking-tight text-slate-900 dark:text-white">Teman<span class="text-brand-900 dark:text-brand-500">Jalan</span></span>
             </div>
-            <p class="text-xs text-slate-400 font-medium mt-0.5">Ruang keluarga</p>
+            <p class="text-xs text-slate-400 dark:text-slate-500 font-medium mt-0.5">Ruang keluarga</p>
         </div>
 
         <!-- Navigation Group -->
         <div class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 mb-2">Pemantauan</div>
+            <div class="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider px-3 mb-2">Pemantauan</div>
 
-            <button onclick="switchTab('pantau')" id="nav-d-pantau" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+            <button onclick="switchTab('pantau')" id="nav-d-pantau" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <i class="far fa-compass text-base w-5 text-center"></i>
                 <span>Pantau lokasi</span>
             </button>
 
-            <button onclick="switchTab('kamera')" id="nav-d-kamera" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+            <button onclick="switchTab('kamera')" id="nav-d-kamera" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <i class="fas fa-video text-base w-5 text-center"></i>
                 <span>Kamera langsung</span>
             </button>
 
-            <button onclick="switchTab('sekitar')" id="nav-d-sekitar" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+            <button onclick="switchTab('sekitar')" id="nav-d-sekitar" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <i class="far fa-compass text-base w-5 text-center"></i>
                 <span>Area sekitar</span>
             </button>
 
-            <button onclick="switchTab('rute')" id="nav-d-rute" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+            <button onclick="switchTab('rute')" id="nav-d-rute" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <i class="fas fa-route text-base w-5 text-center"></i>
                 <span>Rute perjalanan</span>
             </button>
 
-            <button onclick="switchTab('riwayat')" id="nav-d-riwayat" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+            <button onclick="switchTab('riwayat')" id="nav-d-riwayat" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <i class="fas fa-clock-rotate-left text-base w-5 text-center"></i>
                 <span>Riwayat</span>
             </button>
 
-            <button onclick="switchTab('sos')" id="nav-d-sos" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-red-600 hover:bg-red-50">
+            <!-- SOS Sidebar Button: Neutral when no SOS, turns red only on active SOS -->
+            <button onclick="switchTab('sos')" id="nav-d-sos" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <div class="flex items-center gap-3.5">
-                    <i class="fas fa-triangle-exclamation text-base w-5 text-center"></i>
-                    <span>Pusat SOS</span>
+                    <i id="nav-d-sos-icon" class="fas fa-shield-halved text-base w-5 text-center text-slate-400 dark:text-slate-500"></i>
+                    <span id="nav-d-sos-text">Pusat SOS</span>
                 </div>
                 <span id="sos-badge-d" class="hidden w-5 h-5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">1</span>
             </button>
         </div>
 
         <!-- Device Status Card in Sidebar Bottom -->
-        <div class="p-4 border-t border-slate-100">
-            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 relative group">
+        <div class="p-4 border-t border-slate-100 dark:border-slate-800">
+            <div class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-3.5 border border-slate-100 dark:border-slate-800 relative group">
                 <div class="flex items-center justify-between mb-1.5">
                     <div class="flex items-center gap-2">
                         <i class="fas fa-wand-magic-sparkles text-slate-400 text-xs"></i>
-                        <span class="font-bold text-xs text-slate-900">Tongkat Pak Budi</span>
+                        <span class="font-bold text-xs text-slate-900 dark:text-white">Tongkat Pak Budi</span>
                     </div>
-                    <span id="conn-dot-d" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                    <span id="conn-dot-d" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
                     </span>
                 </div>
-                <p class="text-[11px] text-slate-500 font-medium">TJ-024 • Baterai <span id="bat-text-d">82%</span></p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">TJ-024 • Baterai <span id="bat-text-d">82%</span></p>
                 <div class="mt-2.5 flex items-center justify-between text-[10px] text-slate-400">
                     <span>Akses khusus keluarga</span>
-                    <button onclick="openConfigModal()" title="Pengaturan Firebase" class="hover:text-slate-700 p-1">
+                    <button onclick="openConfigModal()" title="Pengaturan Firebase & Peta" class="hover:text-slate-700 dark:hover:text-slate-200 p-1">
                         <i class="fas fa-gear"></i>
                     </button>
                 </div>
@@ -210,41 +224,40 @@
     <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-6">
 
         <!-- Top Header Bar -->
-        <header class="bg-white/90 backdrop-blur border-b border-slate-200/80 px-4 sm:px-8 py-3.5 sticky top-0 z-20 flex items-center justify-between">
+        <header class="bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-8 py-3.5 sticky top-0 z-20 flex items-center justify-between transition-colors duration-300">
             <!-- Mobile Brand or Desktop Breadcrumb -->
             <div class="flex items-center gap-3">
                 <div class="lg:hidden flex items-center gap-2">
-                    <span class="text-xl font-black text-slate-900">Teman<span class="text-brand-900">Jalan</span></span>
+                    <span class="text-xl font-black text-slate-900 dark:text-white">Teman<span class="text-brand-900 dark:text-brand-500">Jalan</span></span>
                 </div>
-                <div class="hidden lg:flex items-center gap-2 text-xs font-medium text-slate-500">
+                <div class="hidden lg:flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                     <span>Ruang keluarga</span>
                     <span>/</span>
-                    <span id="breadcrumb-title" class="text-slate-900 font-semibold">Pantau lokasi</span>
+                    <span id="breadcrumb-title" class="text-slate-900 dark:text-white font-semibold">Pantau lokasi</span>
                 </div>
             </div>
 
             <!-- Top Right Indicators -->
             <div class="flex items-center gap-2 sm:gap-3">
-                <!-- Mode Simulasi Button -->
-                <button onclick="toggleDemo()" id="btn-mode-simulasi" class="px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition shadow-sm flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400" id="simulasi-dot"></span>
-                    <span>Mode simulasi</span>
+                <!-- Theme Toggle Button (Dark / Light Mode) -->
+                <button onclick="toggleDarkMode()" id="btn-theme-toggle" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Ganti Tema Gelap/Terang">
+                    <i id="theme-icon" class="fas fa-moon text-xs"></i>
                 </button>
 
-                <!-- SOS Top Pill Indicator -->
-                <button onclick="switchTab('sos')" id="pill-sos-alert" class="px-3 py-1.5 rounded-full text-xs font-bold border border-red-200 bg-red-50 text-red-600 transition flex items-center gap-1.5 animate-pulse">
-                    <i class="fas fa-triangle-exclamation"></i>
-                    <span>SOS aktif</span>
-                    <span id="sos-count-pill" class="w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ml-0.5">1</span>
+                <!-- SOS Top Pill Indicator: Neutral/Green dot when normal, bright red only when SOS active -->
+                <button onclick="switchTab('sos')" id="pill-sos-alert" class="px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 text-slate-600 dark:text-slate-300 transition flex items-center gap-1.5 shadow-sm">
+                    <span id="sos-pill-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="sos-pill-text">SOS Aman</span>
+                    <span id="sos-count-pill" class="hidden w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ml-0.5">1</span>
                 </button>
 
                 <!-- Time -->
-                <div id="clock-wib" class="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-full font-mono">
+                <div id="clock-wib" class="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-full font-mono">
                     09.41 WIB
                 </div>
 
-                <!-- Config trigger for mobile -->
-                <button onclick="openConfigModal()" class="lg:hidden w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-xs">
+                <!-- Config trigger -->
+                <button onclick="openConfigModal()" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Pengaturan">
                     <i class="fas fa-gear"></i>
                 </button>
             </div>
@@ -259,22 +272,22 @@
             <section id="view-pantau" class="tab-view space-y-6">
                 <!-- Page Title -->
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Tetap dekat, dari jauh.</h1>
-                    <p class="text-sm text-slate-500 mt-1 font-medium">Lokasi tongkat dalam satu genggaman</p>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Tetap dekat, dari jauh.</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Lokasi tongkat dalam satu genggaman</p>
                 </div>
 
-                <!-- SOS Alert Banner (shown when SOS active) -->
-                <div id="banner-sos-home" onclick="switchTab('sos')" class="cursor-pointer bg-red-50 border border-red-200/80 rounded-2xl p-4 flex items-center justify-between transition hover:bg-red-100/60 shadow-sm">
+                <!-- SOS Alert Banner: HIDDEN by default, only shown if SOS active -->
+                <div id="banner-sos-home" onclick="switchTab('sos')" class="hidden cursor-pointer bg-red-50 dark:bg-red-950/40 border border-red-200/80 dark:border-red-900/60 rounded-2xl p-4 flex items-center justify-between transition hover:bg-red-100/60 shadow-sm animate-pulse">
                     <div class="flex items-center gap-3.5">
                         <div class="w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0">
                             <i class="fas fa-triangle-exclamation text-sm"></i>
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-red-600">Simulasi • SOS Baru</span>
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-red-600 dark:text-red-400">Peringatan SOS Darurat</span>
                             </div>
-                            <p class="text-sm sm:text-base font-bold text-slate-900 mt-0.5">Pak Budi meminta bantuan</p>
-                            <p class="text-xs text-slate-500 font-medium mt-0.5"><span id="banner-sos-time">09.41 WIB</span> • Lihat & tanggapi</p>
+                            <p class="text-sm sm:text-base font-bold text-slate-900 dark:text-white mt-0.5">Pak Budi meminta bantuan</p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5"><span id="banner-sos-time">09.41 WIB</span> • Klik untuk melihat & menanggapi</p>
                         </div>
                     </div>
                     <button class="hidden sm:flex px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition shadow-sm shadow-red-600/20">
@@ -287,42 +300,42 @@
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
                     <!-- Map Card (2 cols) -->
-                    <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                    <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
                         <!-- Card Header -->
-                        <div class="p-4 sm:p-5 pb-3 flex items-center justify-between border-b border-slate-100">
-                            <h2 class="font-bold text-base text-slate-900">Lokasi tongkat</h2>
-                            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
+                        <div class="p-4 sm:p-5 pb-3 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                            <h2 class="font-bold text-base text-slate-900 dark:text-white">Lokasi tongkat</h2>
+                            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
                                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                                 <span>GPS aktif</span>
                             </div>
                         </div>
 
                         <!-- Map Container -->
-                        <div class="relative w-full h-[340px] sm:h-[420px] bg-slate-100">
+                        <div class="relative w-full h-[340px] sm:h-[420px] bg-slate-100 dark:bg-slate-950">
                             <div id="map-pantau" class="w-full h-full"></div>
 
                             <!-- Map Floating Controls -->
                             <div class="absolute bottom-4 right-4 z-[400] flex flex-col gap-2">
-                                <button onclick="recenterMap('pantau')" class="w-10 h-10 rounded-2xl bg-white shadow-md border border-slate-200 text-slate-700 flex items-center justify-center hover:bg-slate-50 active:scale-95 transition" title="Pusatkan posisi">
+                                <button onclick="recenterMap('pantau')" class="w-10 h-10 rounded-2xl bg-white dark:bg-slate-900 shadow-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition" title="Pusatkan posisi">
                                     <i class="fas fa-crosshairs text-sm"></i>
                                 </button>
                             </div>
-                            <div class="absolute bottom-4 left-4 z-[400] bg-white/95 backdrop-blur px-3 py-1.5 rounded-full shadow-sm border border-slate-200 text-[11px] font-semibold text-slate-600 flex items-center gap-1.5">
+                            <div class="absolute bottom-4 left-4 z-[400] bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 py-1.5 rounded-full shadow-sm border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                 <span>GPS aktif • akurasi ±5 m</span>
                             </div>
                         </div>
 
                         <!-- Card Footer: Address Info -->
-                        <div class="p-4 sm:p-5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-slate-100">
+                        <div class="p-4 sm:p-5 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
                             <div>
                                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lokasi Terkini</p>
-                                <h3 id="addr-pantau" class="text-base font-extrabold text-slate-900 mt-0.5">Jl. Ir. H. Juanda No. 42</h3>
-                                <p class="text-xs text-slate-500 font-medium">Dago, Coblong, Kota Bandung</p>
+                                <h3 id="addr-pantau" class="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">Jl. Ir. H. Juanda No. 42</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Dago, Coblong, Kota Bandung</p>
                             </div>
-                            <div class="text-xs text-slate-400 font-medium flex items-center gap-1 self-start sm:self-center">
-                                <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
-                                <span id="time-update-pantau">Diperbarui 2 detik lalu</span>
+                            <div class="text-xs text-slate-400 dark:text-slate-500 font-medium flex items-center gap-1 self-start sm:self-center">
+                                <span class="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700"></span>
+                                <span id="time-update-pantau">Diperbarui baru saja</span>
                             </div>
                         </div>
                     </div>
@@ -330,18 +343,18 @@
                     <!-- Right Column: Condition & Device Info -->
                     <div class="space-y-6">
                         <!-- Device Status Card -->
-                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm">
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-10 h-10 rounded-2xl bg-brand-50 flex items-center justify-center text-brand-900">
+                                    <div class="w-10 h-10 rounded-2xl bg-brand-50 dark:bg-brand-950/60 flex items-center justify-center text-brand-900 dark:text-brand-400">
                                         <i class="fas fa-wand-magic-sparkles text-sm"></i>
                                     </div>
                                     <div>
-                                        <h3 class="font-bold text-sm text-slate-900">Tongkat Pak Budi</h3>
-                                        <p class="text-xs text-slate-400 font-medium">TJ-024 • Baterai <span id="bat-text-p">82%</span></p>
+                                        <h3 class="font-bold text-sm text-slate-900 dark:text-white">Tongkat Pak Budi</h3>
+                                        <p class="text-xs text-slate-400 dark:text-slate-500 font-medium">TJ-024 • Baterai <span id="bat-text-p">82%</span></p>
                                     </div>
                                 </div>
-                                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 flex items-center gap-1">
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
                                 </span>
                             </div>
@@ -349,52 +362,52 @@
 
                         <!-- Kondisi Saat Ini -->
                         <div class="space-y-3">
-                            <h3 class="text-sm font-bold text-slate-900 px-1">Kondisi saat ini</h3>
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-white px-1">Kondisi saat ini</h3>
                             <div class="grid grid-cols-2 gap-3">
                                 <!-- Status Berjalan -->
-                                <div class="bg-brand-50/70 border border-brand-100 rounded-2xl p-4">
-                                    <div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-900 flex items-center justify-center mb-2.5">
+                                <div class="bg-brand-50/70 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900/40 rounded-2xl p-4">
+                                    <div class="w-8 h-8 rounded-xl bg-brand-100 dark:bg-brand-900/60 text-brand-900 dark:text-brand-300 flex items-center justify-center mb-2.5">
                                         <i class="fas fa-person-walking text-sm"></i>
                                     </div>
-                                    <p id="kondisi-gerak" class="font-bold text-sm text-slate-900">Berjalan</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Ke arah utara • 3 km/j</p>
+                                    <p id="kondisi-gerak" class="font-bold text-sm text-slate-900 dark:text-white">Berjalan</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Ke arah utara • 3 km/j</p>
                                 </div>
 
                                 <!-- Status Zona Aman -->
-                                <div class="bg-amber-50/60 border border-amber-100 rounded-2xl p-4">
-                                    <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center mb-2.5">
+                                <div class="bg-amber-50/60 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40 rounded-2xl p-4">
+                                    <div class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 flex items-center justify-center mb-2.5">
                                         <i class="fas fa-shield-halved text-sm"></i>
                                     </div>
-                                    <p id="kondisi-zona" class="font-bold text-sm text-slate-900">Di zona aman</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Radius rumah 500 m</p>
+                                    <p id="kondisi-zona" class="font-bold text-sm text-slate-900 dark:text-white">Di zona aman</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Radius rumah 500 m</p>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Informasi Perangkat -->
-                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-3">
-                            <h3 class="text-sm font-bold text-slate-900 mb-1">Informasi perangkat</h3>
-                            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100">
-                                <span class="text-slate-500 font-medium">Perangkat</span>
-                                <span class="font-bold text-slate-900">TJ-024</span>
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Informasi perangkat</h3>
+                            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400 font-medium">Perangkat</span>
+                                <span class="font-bold text-slate-900 dark:text-white">TJ-024</span>
                             </div>
-                            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100">
-                                <span class="text-slate-500 font-medium">Baterai</span>
-                                <span id="bat-info" class="font-bold text-slate-900">82%</span>
+                            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-800">
+                                <span class="text-slate-500 dark:text-slate-400 font-medium">Baterai</span>
+                                <span id="bat-info" class="font-bold text-slate-900 dark:text-white">82%</span>
                             </div>
                             <div class="flex items-center justify-between text-xs py-1">
-                                <span class="text-slate-500 font-medium">Akurasi GPS</span>
-                                <span class="font-bold text-slate-900">±5 m</span>
+                                <span class="text-slate-500 dark:text-slate-400 font-medium">Akurasi GPS</span>
+                                <span class="font-bold text-slate-900 dark:text-white">±5 m</span>
                             </div>
                         </div>
 
                         <!-- Action Buttons -->
                         <div class="space-y-2.5">
-                            <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
+                            <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 dark:bg-brand-700 dark:hover:bg-brand-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
                                 <i class="fas fa-phone text-xs"></i>
                                 <span>Hubungi Pak Budi</span>
                             </a>
-                            <button onclick="switchTab('kamera')" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center gap-2 transition">
+                            <button onclick="switchTab('kamera')" class="w-full py-3.5 px-4 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm flex items-center justify-center gap-2 transition">
                                 <i class="fas fa-video text-xs"></i>
                                 <span>Lihat kamera</span>
                             </button>
@@ -408,21 +421,21 @@
             <!-- ══════════════════════════════════════════════════════════ -->
             <section id="view-kamera" class="tab-view space-y-6 hidden">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Lihat dari sudutnya.</h1>
-                    <p class="text-sm text-slate-500 mt-1 font-medium">Pantau lingkungan lewat kamera tongkat</p>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Lihat dari sudutnya.</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Pantau lingkungan lewat kamera tongkat</p>
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <!-- Left: Camera Video Frame (2 cols) -->
                     <div class="lg:col-span-2 space-y-4">
-                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden p-4 sm:p-5">
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden p-4 sm:p-5">
                             <!-- Card Header -->
                             <div class="flex items-center justify-between mb-3.5">
-                                <h3 class="font-bold text-base text-slate-900">Kamera tongkat Pak Budi</h3>
-                                <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">720p</span>
+                                <h3 class="font-bold text-base text-slate-900 dark:text-white">Kamera tongkat Pak Budi</h3>
+                                <span class="text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full">720p</span>
                             </div>
 
-                            <!-- Live Camera Video Canvas/Image -->
+                            <!-- Live Camera Video Image -->
                             <div class="relative w-full aspect-video bg-slate-900 rounded-2xl overflow-hidden shadow-inner flex items-center justify-center">
                                 <img id="live-cam-image" src="https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1000&q=80" alt="ESP32 Live Camera" class="w-full h-full object-cover">
 
@@ -430,7 +443,7 @@
                                 <div class="absolute top-3 left-3 flex items-center gap-2">
                                     <div class="px-3 py-1 rounded-full bg-brand-900/80 backdrop-blur text-white text-xs font-bold flex items-center gap-1.5 shadow">
                                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                                        <span>SIMULASI • LIVE</span>
+                                        <span>LIVE</span>
                                     </div>
                                 </div>
 
@@ -443,79 +456,78 @@
                             <!-- Control Bar -->
                             <div class="flex items-center justify-between mt-4 px-2">
                                 <div class="flex items-center gap-3">
-                                    <button class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 transition">
+                                    <button class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition">
                                         <i class="fas fa-pause text-xs"></i>
                                     </button>
                                     <div class="flex items-center gap-2">
                                         <i class="fas fa-wifi text-emerald-600 text-sm"></i>
                                         <div>
-                                            <p class="text-xs font-bold text-slate-900">Terhubung</p>
+                                            <p class="text-xs font-bold text-slate-900 dark:text-white">Terhubung</p>
                                             <p class="text-[10px] text-slate-400 font-medium">Jeda tayang ±2 detik</p>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <button class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 transition" title="Audio">
+                                    <button class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Audio">
                                         <i class="fas fa-volume-high text-xs"></i>
                                     </button>
-                                    <button onclick="toggleFullscreenCam()" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 transition" title="Layar penuh">
+                                    <button onclick="toggleFullscreenCam()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Layar penuh">
                                         <i class="fas fa-expand text-xs"></i>
                                     </button>
                                 </div>
                             </div>
                         </div>
 
-                        <p class="text-xs text-slate-400 text-center font-medium">Kamera tidak menggantikan kewaspadaan pengguna.</p>
+                        <p class="text-xs text-slate-400 dark:text-slate-500 text-center font-medium">Kamera tidak menggantikan kewaspadaan pengguna.</p>
                     </div>
 
                     <!-- Right: AI Recognition / Detection Cards -->
                     <div class="space-y-6">
-                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
                             <div>
-                                <h3 class="font-bold text-sm text-slate-900">Kondisi terpantau</h3>
-                                <p class="text-xs text-slate-400 font-medium mt-0.5">Gambaran lingkungan dari kamera</p>
+                                <h3 class="font-bold text-sm text-slate-900 dark:text-white">Kondisi terpantau</h3>
+                                <p class="text-xs text-slate-400 dark:text-slate-500 font-medium mt-0.5">Gambaran lingkungan dari kamera</p>
                             </div>
 
                             <!-- Card 1 -->
-                            <div class="bg-brand-50/70 border border-brand-100 rounded-2xl p-4 flex items-start gap-3">
-                                <div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-900 flex items-center justify-center shrink-0 mt-0.5">
+                            <div class="bg-brand-50/70 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900/40 rounded-2xl p-4 flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-xl bg-brand-100 dark:bg-brand-900/60 text-brand-900 dark:text-brand-300 flex items-center justify-center shrink-0 mt-0.5">
                                     <i class="fas fa-person-walking text-sm"></i>
                                 </div>
                                 <div>
-                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Trotoar di depan</h4>
-                                    <p id="deteksi-trotoar" class="text-xs text-slate-500 mt-0.5">Jalur pejalan kaki terlihat jelas</p>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">Trotoar di depan</h4>
+                                    <p id="deteksi-trotoar" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Jalur pejalan kaki terlihat jelas</p>
                                 </div>
                             </div>
 
                             <!-- Card 2 -->
-                            <div class="bg-amber-50/60 border border-amber-100 rounded-2xl p-4 flex items-start gap-3">
-                                <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+                            <div class="bg-amber-50/60 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40 rounded-2xl p-4 flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
                                     <i class="fas fa-car text-sm"></i>
                                 </div>
                                 <div>
-                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Lalu lintas ringan</h4>
-                                    <p class="text-xs text-slate-500 mt-0.5">Tetap waspada saat menyeberang</p>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">Lalu lintas ringan</h4>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Tetap waspada saat menyeberang</p>
                                 </div>
                             </div>
 
                             <!-- Privacy Notice -->
-                            <div class="bg-slate-50 border border-slate-100 rounded-2xl p-4 flex items-start gap-3">
+                            <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 flex items-start gap-3">
                                 <i class="fas fa-lock text-slate-400 text-xs mt-1 shrink-0"></i>
                                 <div>
-                                    <h4 class="font-bold text-xs text-slate-800">Hanya untuk keluarga</h4>
-                                    <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                                        Kamera dibagikan atas persetujuan Pak Budi. Cuplikan ini adalah simulasi.
+                                    <h4 class="font-bold text-xs text-slate-800 dark:text-slate-200">Hanya untuk keluarga</h4>
+                                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                                        Kamera dibagikan atas persetujuan Pak Budi untuk keamanan perjalanan.
                                     </p>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Action Button -->
-                        <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
+                        <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 dark:bg-brand-700 dark:hover:bg-brand-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
                             <i class="fas fa-phone text-xs"></i>
                             <span>Hubungi Pak Budi</span>
                         </a>
-                        <p class="text-xs text-slate-400 text-center font-medium">Akses kamera hanya untuk keluarga yang mendapat persetujuan Pak Budi.</p>
                     </div>
                 </div>
             </section>
@@ -525,92 +537,92 @@
             <!-- ══════════════════════════════════════════════════════════ -->
             <section id="view-sekitar" class="tab-view space-y-6 hidden">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Kenali area sekitar.</h1>
-                    <p class="text-sm text-slate-500 mt-1 font-medium">Tempat penting di dekat Pak Budi</p>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Kenali area sekitar.</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Tempat penting di dekat Pak Budi</p>
                 </div>
 
                 <!-- Search and Filter Bar -->
                 <div class="flex flex-col sm:flex-row gap-3">
                     <div class="relative flex-1">
                         <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                        <input type="text" placeholder="Cari tempat di sekitar Pak Budi" class="w-full pl-11 pr-4 py-3 bg-white rounded-2xl border border-slate-200/80 text-sm focus:outline-none focus:ring-2 focus:ring-brand-900">
+                        <input type="text" placeholder="Cari tempat di sekitar Pak Budi" class="w-full pl-11 pr-4 py-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-900">
                     </div>
                     <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
                         <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-brand-900 text-white whitespace-nowrap">Semua</button>
-                        <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">Kesehatan</button>
-                        <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">Ruang publik</button>
+                        <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">Kesehatan</button>
+                        <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">Ruang publik</button>
                     </div>
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <!-- Map Column -->
-                    <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
-                        <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100">
-                            <h3 class="font-bold text-base text-slate-900">Area sekitar Pak Budi</h3>
-                            <span class="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">Radius 1 km</span>
+                    <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+                        <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                            <h3 class="font-bold text-base text-slate-900 dark:text-white">Area sekitar Pak Budi</h3>
+                            <span class="text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full">Radius 1 km</span>
                         </div>
-                        <div class="relative w-full h-[360px] sm:h-[420px] bg-slate-100">
+                        <div class="relative w-full h-[360px] sm:h-[420px] bg-slate-100 dark:bg-slate-950">
                             <div id="map-sekitar" class="w-full h-full"></div>
                         </div>
-                        <div class="p-4 text-xs text-slate-400 flex items-center gap-2 border-t border-slate-100">
-                            <i class="fas fa-location-dot text-brand-900"></i>
-                            <span>Dari lokasi tongkat • Jarak & tempat simulasi</span>
+                        <div class="p-4 text-xs text-slate-400 dark:text-slate-500 flex items-center gap-2 border-t border-slate-100 dark:border-slate-800">
+                            <i class="fas fa-location-dot text-brand-900 dark:text-brand-500"></i>
+                            <span>Dari lokasi tongkat • Jarak & estimasi jalan kaki</span>
                         </div>
                     </div>
 
                     <!-- Places List Column -->
                     <div class="space-y-4">
                         <div class="flex items-center justify-between px-1">
-                            <h3 class="font-bold text-base text-slate-900">Dekat dari Pak Budi</h3>
+                            <h3 class="font-bold text-base text-slate-900 dark:text-white">Dekat dari Pak Budi</h3>
                             <span class="text-xs text-slate-400 font-medium">3 tempat</span>
                         </div>
 
                         <!-- Place 1: Taman Dago -->
-                        <div onclick="selectRouteTo('Taman Dago', 180, 4)" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
+                        <div onclick="selectRouteTo('Taman Dago', 180, 4)" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
                             <div class="flex items-center gap-3.5">
-                                <div class="w-11 h-11 rounded-2xl bg-brand-50 text-brand-900 flex items-center justify-center shrink-0">
+                                <div class="w-11 h-11 rounded-2xl bg-brand-50 dark:bg-brand-950/60 text-brand-900 dark:text-brand-400 flex items-center justify-center shrink-0">
                                     <i class="fas fa-tree text-base"></i>
                                 </div>
                                 <div>
-                                    <h4 class="font-bold text-sm text-slate-900 group-hover:text-brand-900 transition">Taman Dago</h4>
-                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Ruang publik • Jl. Ir. H. Juanda</p>
-                                    <p class="text-xs font-semibold text-brand-900 mt-1">180 m • ±4 menit berjalan</p>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white group-hover:text-brand-900 dark:group-hover:text-brand-400 transition">Taman Dago</h4>
+                                    <p class="text-xs text-slate-400 dark:text-slate-500 font-medium mt-0.5">Ruang publik • Jl. Ir. H. Juanda</p>
+                                    <p class="text-xs font-semibold text-brand-900 dark:text-brand-400 mt-1">180 m • ±4 menit berjalan</p>
                                 </div>
                             </div>
                             <i class="fas fa-chevron-right text-slate-400 group-hover:translate-x-1 transition text-xs"></i>
                         </div>
 
                         <!-- Place 2: Apotek Dago -->
-                        <div onclick="selectRouteTo('Apotek Dago', 450, 9)" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
+                        <div onclick="selectRouteTo('Apotek Dago', 450, 9)" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
                             <div class="flex items-center gap-3.5">
-                                <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                                <div class="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
                                     <i class="fas fa-plus text-base"></i>
                                 </div>
                                 <div>
-                                    <h4 class="font-bold text-sm text-slate-900 group-hover:text-brand-900 transition">Apotek Dago</h4>
-                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Kesehatan • Jl. Ganesa</p>
-                                    <p class="text-xs font-semibold text-brand-900 mt-1">450 m • ±9 menit berjalan</p>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white group-hover:text-brand-900 dark:group-hover:text-brand-400 transition">Apotek Dago</h4>
+                                    <p class="text-xs text-slate-400 dark:text-slate-500 font-medium mt-0.5">Kesehatan • Jl. Ganesa</p>
+                                    <p class="text-xs font-semibold text-brand-900 dark:text-brand-400 mt-1">450 m • ±9 menit berjalan</p>
                                 </div>
                             </div>
                             <i class="fas fa-chevron-right text-slate-400 group-hover:translate-x-1 transition text-xs"></i>
                         </div>
 
                         <!-- Place 3: Puskesmas Dago -->
-                        <div onclick="selectRouteTo('Puskesmas Dago', 800, 16)" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
+                        <div onclick="selectRouteTo('Puskesmas Dago', 800, 16)" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
                             <div class="flex items-center gap-3.5">
-                                <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                                <div class="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
                                     <i class="fas fa-hospital text-base"></i>
                                 </div>
                                 <div>
-                                    <h4 class="font-bold text-sm text-slate-900 group-hover:text-brand-900 transition">Puskesmas Dago</h4>
-                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Kesehatan • Jl. Ir. H. Juanda</p>
-                                    <p class="text-xs font-semibold text-brand-900 mt-1">800 m • ±16 menit berjalan</p>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white group-hover:text-brand-900 dark:group-hover:text-brand-400 transition">Puskesmas Dago</h4>
+                                    <p class="text-xs text-slate-400 dark:text-slate-500 font-medium mt-0.5">Kesehatan • Jl. Ir. H. Juanda</p>
+                                    <p class="text-xs font-semibold text-brand-900 dark:text-brand-400 mt-1">800 m • ±16 menit berjalan</p>
                                 </div>
                             </div>
                             <i class="fas fa-chevron-right text-slate-400 group-hover:translate-x-1 transition text-xs"></i>
                         </div>
 
-                        <p class="text-xs text-slate-400 px-1 font-medium">Pilih tempat untuk melihat rute perjalanan.</p>
+                        <p class="text-xs text-slate-400 dark:text-slate-500 px-1 font-medium">Pilih tempat untuk melihat rute perjalanan.</p>
                     </div>
                 </div>
             </section>
@@ -620,23 +632,23 @@
             <!-- ══════════════════════════════════════════════════════════ -->
             <section id="view-rute" class="tab-view space-y-6 hidden">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Temani sampai tujuan.</h1>
-                    <p class="text-sm text-slate-500 mt-1 font-medium">Rencanakan perjalanan bersama</p>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Temani sampai tujuan.</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Rencanakan perjalanan bersama</p>
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <!-- Left: Route Map & Summary Card (2 cols) -->
                     <div class="lg:col-span-2 space-y-4">
-                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
-                            <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100">
-                                <h3 class="font-bold text-base text-slate-900">Rute jalan kaki</h3>
-                                <span class="text-xs font-bold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full">Disarankan</span>
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+                            <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                                <h3 class="font-bold text-base text-slate-900 dark:text-white">Rute jalan kaki</h3>
+                                <span class="text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1 rounded-full">Disarankan</span>
                             </div>
-                            <div class="relative w-full h-[340px] sm:h-[400px] bg-slate-100">
+                            <div class="relative w-full h-[340px] sm:h-[400px] bg-slate-100 dark:bg-slate-950">
                                 <div id="map-rute" class="w-full h-full"></div>
                             </div>
                             <!-- Route Stats Banner -->
-                            <div class="p-5 bg-brand-900 text-white rounded-b-3xl grid grid-cols-3 divide-x divide-white/10 text-center">
+                            <div class="p-5 bg-brand-900 dark:bg-brand-950 text-white rounded-b-3xl grid grid-cols-3 divide-x divide-white/10 text-center">
                                 <div>
                                     <p class="text-xl sm:text-2xl font-black" id="rute-durasi">9 menit</p>
                                     <p class="text-xs text-white/70 font-medium mt-0.5">Waktu tempuh</p>
@@ -652,61 +664,61 @@
                             </div>
                         </div>
 
-                        <p class="text-xs text-slate-400 font-medium">Data simulasi • Langkah bergantung pada panjang langkah.</p>
+                        <p class="text-xs text-slate-400 dark:text-slate-500 font-medium">Langkah bergantung pada panjang langkah pengguna.</p>
                     </div>
 
                     <!-- Right: Directions & Turn-by-turn -->
                     <div class="space-y-5">
                         <!-- Origin & Destination Card -->
-                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
-                            <h3 class="font-bold text-sm text-slate-900 mb-2">Rencanakan perjalanan</h3>
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-2">Rencanakan perjalanan</h3>
 
-                            <div class="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                            <div class="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
                                 <div class="relative">
-                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-brand-900 border-2 border-white shadow"></span>
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-brand-900 dark:bg-brand-500 border-2 border-white dark:border-slate-900 shadow"></span>
                                     <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Dari Lokasi Tongkat</p>
-                                    <p class="text-sm font-bold text-slate-900">Pak Budi • Jl. Ir. H. Juanda</p>
+                                    <p class="text-sm font-bold text-slate-900 dark:text-white">Pak Budi • Jl. Ir. H. Juanda</p>
                                 </div>
                                 <div class="relative">
-                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-white shadow"></span>
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-white dark:border-slate-900 shadow"></span>
                                     <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tujuan</p>
-                                    <p id="rute-tujuan-nama" class="text-sm font-bold text-slate-900">Apotek Dago</p>
+                                    <p id="rute-tujuan-nama" class="text-sm font-bold text-slate-900 dark:text-white">Apotek Dago</p>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Turn by Turn Instructions -->
                         <div class="space-y-3">
-                            <h3 class="font-bold text-sm text-slate-900 px-1">Petunjuk perjalanan</h3>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white px-1">Petunjuk perjalanan</h3>
 
-                            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-start gap-3.5">
-                                <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-900 flex items-center justify-center shrink-0">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-start gap-3.5">
+                                <div class="w-9 h-9 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-900 dark:text-brand-400 flex items-center justify-center shrink-0">
                                     <i class="fas fa-arrow-up text-sm"></i>
                                 </div>
                                 <div>
-                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Lurus sejauh 300 m</h4>
-                                    <p class="text-xs text-slate-500 mt-0.5">Ikuti Jl. Ir. H. Juanda</p>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">Lurus sejauh 300 m</h4>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Ikuti Jl. Ir. H. Juanda</p>
                                 </div>
                             </div>
 
-                            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-start gap-3.5">
-                                <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-start gap-3.5">
+                                <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
                                     <i class="fas fa-arrow-turn-down -rotate-90 text-sm"></i>
                                 </div>
                                 <div>
-                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Belok kanan, lanjut 150 m</h4>
-                                    <p class="text-xs text-slate-500 mt-0.5">Apotek Dago berada di sebelah kiri</p>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">Belok kanan, lanjut 150 m</h4>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Apotek Dago berada di sebelah kiri</p>
                                 </div>
                             </div>
 
-                            <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 flex items-center gap-2.5 text-xs text-amber-900 font-medium">
+                            <div class="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-2xl p-3.5 flex items-center gap-2.5 text-xs text-amber-900 dark:text-amber-300 font-medium">
                                 <i class="fas fa-triangle-exclamation text-amber-600"></i>
                                 <span>1 penyeberangan • Konfirmasi kondisi jalan</span>
                             </div>
                         </div>
 
                         <!-- Action Button -->
-                        <button onclick="startRuteNavigation()" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
+                        <button onclick="startRuteNavigation()" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 dark:bg-brand-700 dark:hover:bg-brand-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
                             <i class="fas fa-person-walking text-sm"></i>
                             <span>Mulai pantau perjalanan</span>
                         </button>
@@ -721,24 +733,24 @@
                 <!-- Header with Date Pagination -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Jejak perjalanan.</h1>
-                        <p class="text-sm text-slate-500 mt-1 font-medium">Lihat kembali aktivitas harian Pak Budi</p>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Jejak perjalanan.</h1>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Lihat kembali aktivitas harian Pak Budi</p>
                     </div>
 
                     <div class="flex items-center gap-2 self-start sm:self-auto">
-                        <div class="flex items-center bg-white border border-slate-200 rounded-2xl px-3 py-1.5 shadow-sm text-xs font-bold text-slate-700 gap-3">
-                            <button class="hover:text-brand-900"><i class="fas fa-chevron-left text-[10px]"></i></button>
+                        <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-3 py-1.5 shadow-sm text-xs font-bold text-slate-700 dark:text-slate-300 gap-3">
+                            <button class="hover:text-brand-900 dark:hover:text-white"><i class="fas fa-chevron-left text-[10px]"></i></button>
                             <span>Kamis, 26 November 2026</span>
-                            <button class="hover:text-brand-900"><i class="fas fa-chevron-right text-[10px]"></i></button>
+                            <button class="hover:text-brand-900 dark:hover:text-white"><i class="fas fa-chevron-right text-[10px]"></i></button>
                         </div>
                     </div>
                 </div>
 
                 <!-- Date Filter Buttons -->
                 <div class="flex items-center gap-2">
-                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50">Hari ini</button>
-                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-brand-900 text-white">Kemarin</button>
-                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1.5">
+                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50">Hari ini</button>
+                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-brand-900 dark:bg-brand-700 text-white">Kemarin</button>
+                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 flex items-center gap-1.5">
                         <i class="far fa-calendar text-[11px]"></i>
                         <span>Pilih tanggal</span>
                     </button>
@@ -746,52 +758,52 @@
 
                 <!-- Rekap Kemarin Stats Grid -->
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                    <div class="bg-brand-900 text-white rounded-3xl p-5 flex flex-col justify-between">
+                    <div class="bg-brand-900 dark:bg-brand-950 text-white rounded-3xl p-5 flex flex-col justify-between">
                         <span class="text-[11px] font-extrabold uppercase tracking-wider text-white/70">Rekap Kemarin</span>
                         <div class="mt-4">
                             <p class="text-2xl font-black">3 perjalanan</p>
                         </div>
                     </div>
-                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
                         <span class="text-xs text-slate-400 font-medium">Total jarak</span>
                         <div class="mt-3">
-                            <p class="text-2xl font-black text-slate-900">1,8 km</p>
+                            <p class="text-2xl font-black text-slate-900 dark:text-white">1,8 km</p>
                         </div>
                     </div>
-                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
                         <span class="text-xs text-slate-400 font-medium">Waktu berjalan</span>
                         <div class="mt-3">
-                            <p class="text-2xl font-black text-slate-900">36 mnt</p>
+                            <p class="text-2xl font-black text-slate-900 dark:text-white">36 mnt</p>
                         </div>
                     </div>
-                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
                         <span class="text-xs text-slate-400 font-medium">Langkah</span>
                         <div class="mt-3">
-                            <p class="text-2xl font-black text-slate-900">±2.570</p>
+                            <p class="text-2xl font-black text-slate-900 dark:text-white">±2.570</p>
                         </div>
                     </div>
                 </div>
 
                 <!-- Perjalanan Pak Budi List -->
-                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden p-5 space-y-4">
-                    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                        <h3 class="font-bold text-base text-slate-900">Perjalanan Pak Budi</h3>
+                <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden p-5 space-y-4">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                        <h3 class="font-bold text-base text-slate-900 dark:text-white">Perjalanan Pak Budi</h3>
                         <span class="text-xs text-slate-400 font-medium">3 perjalanan • WIB</span>
                     </div>
 
                     <div class="space-y-3">
                         <!-- Trip Item 1 -->
-                        <div onclick="openDetailRekap('Rumah → Taman Dago', '07.00 – 07.12', '600 m', '12 menit', '±860')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 hover:border-brand-500 hover:bg-slate-50 transition flex items-center justify-between">
+                        <div onclick="openDetailRekap('Rumah → Taman Dago', '07.00 – 07.12', '600 m', '12 menit', '±860')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 dark:border-slate-800 hover:border-brand-500 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition flex items-center justify-between">
                             <div class="flex items-center gap-3.5">
-                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
                                     <i class="fas fa-person-walking text-sm"></i>
                                 </div>
                                 <div>
                                     <div class="flex items-center gap-2">
                                         <span class="text-xs font-semibold text-slate-400">07.00 – 07.12</span>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">✓ Selesai</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">✓ Selesai</span>
                                     </div>
-                                    <h4 class="font-bold text-sm text-slate-900 mt-0.5">Rumah → Taman Dago</h4>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white mt-0.5">Rumah → Taman Dago</h4>
                                     <p class="text-xs text-slate-400 font-medium">600 m • 12 menit • ±860 langkah</p>
                                 </div>
                             </div>
@@ -799,17 +811,17 @@
                         </div>
 
                         <!-- Trip Item 2 -->
-                        <div onclick="openDetailRekap('Taman Dago → Apotek Dago', '07.30 – 07.39', '450 m', '9 menit', '±640')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 hover:border-brand-500 hover:bg-slate-50 transition flex items-center justify-between">
+                        <div onclick="openDetailRekap('Taman Dago → Apotek Dago', '07.30 – 07.39', '450 m', '9 menit', '±640')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 dark:border-slate-800 hover:border-brand-500 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition flex items-center justify-between">
                             <div class="flex items-center gap-3.5">
-                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
                                     <i class="fas fa-person-walking text-sm"></i>
                                 </div>
                                 <div>
                                     <div class="flex items-center gap-2">
                                         <span class="text-xs font-semibold text-slate-400">07.30 – 07.39</span>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">✓ Selesai</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">✓ Selesai</span>
                                     </div>
-                                    <h4 class="font-bold text-sm text-slate-900 mt-0.5">Taman Dago → Apotek Dago</h4>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white mt-0.5">Taman Dago → Apotek Dago</h4>
                                     <p class="text-xs text-slate-400 font-medium">450 m • 9 menit • ±640 langkah</p>
                                 </div>
                             </div>
@@ -817,17 +829,17 @@
                         </div>
 
                         <!-- Trip Item 3 -->
-                        <div onclick="openDetailRekap('Apotek Dago → Rumah', '07.50 – 08.05', '750 m', '15 menit', '±1.070')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 hover:border-brand-500 hover:bg-slate-50 transition flex items-center justify-between">
+                        <div onclick="openDetailRekap('Apotek Dago → Rumah', '07.50 – 08.05', '750 m', '15 menit', '±1.070')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 dark:border-slate-800 hover:border-brand-500 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition flex items-center justify-between">
                             <div class="flex items-center gap-3.5">
-                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
                                     <i class="fas fa-person-walking text-sm"></i>
                                 </div>
                                 <div>
                                     <div class="flex items-center gap-2">
                                         <span class="text-xs font-semibold text-slate-400">07.50 – 08.05</span>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">✓ Selesai</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">✓ Selesai</span>
                                     </div>
-                                    <h4 class="font-bold text-sm text-slate-900 mt-0.5">Apotek Dago → Rumah</h4>
+                                    <h4 class="font-bold text-sm text-slate-900 dark:text-white mt-0.5">Apotek Dago → Rumah</h4>
                                     <p class="text-xs text-slate-400 font-medium">750 m • 15 menit • ±1.070 langkah</p>
                                 </div>
                             </div>
@@ -835,20 +847,18 @@
                         </div>
                     </div>
                 </div>
-
-                <p class="text-xs text-slate-400 text-center font-medium">Data simulasi • Riwayat lokasi hanya untuk keluarga.</p>
             </section>
 
             <!-- ══════════════════════════════════════════════════════════ -->
-            <!-- TAB 5B: DETAIL REKAP PERJALANAN (PAGE 5 / 11)              -->
+            <!-- TAB 5B: DETAIL REKAP PERJALANAN                           -->
             <!-- ══════════════════════════════════════════════════════════ -->
             <section id="view-detail-rekap" class="tab-view space-y-6 hidden">
                 <div class="flex items-center justify-between">
                     <div>
-                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Rekap perjalanan.</h1>
-                        <p class="text-sm text-slate-500 mt-1 font-medium">Rute, waktu, dan tempat yang dikunjungi</p>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Rekap perjalanan.</h1>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Rute, waktu, dan tempat yang dikunjungi</p>
                     </div>
-                    <button onclick="switchTab('riwayat')" class="flex items-center gap-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 px-4 py-2 rounded-xl hover:bg-slate-50 transition">
+                    <button onclick="switchTab('riwayat')" class="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-2 rounded-xl hover:bg-slate-50 transition">
                         <i class="fas fa-arrow-left"></i>
                         <span>Kembali ke riwayat</span>
                     </button>
@@ -856,28 +866,28 @@
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div class="lg:col-span-2 space-y-4">
-                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
-                            <div class="p-5 flex items-center justify-between border-b border-slate-100">
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+                            <div class="p-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
                                 <div>
-                                    <h3 id="rekap-detail-title" class="font-extrabold text-base text-slate-900">Taman Dago → Apotek Dago</h3>
+                                    <h3 id="rekap-detail-title" class="font-extrabold text-base text-slate-900 dark:text-white">Taman Dago → Apotek Dago</h3>
                                     <p id="rekap-detail-date" class="text-xs text-slate-400 font-medium mt-0.5">26 Nov 2026 • 07.30 – 07.39 WIB</p>
                                 </div>
-                                <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full">✓ Selesai</span>
+                                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 rounded-full">✓ Selesai</span>
                             </div>
-                            <div class="relative w-full h-[360px] bg-slate-100">
+                            <div class="relative w-full h-[360px] bg-slate-100 dark:bg-slate-950">
                                 <div id="map-rekap" class="w-full h-full"></div>
                             </div>
-                            <div class="p-5 bg-white grid grid-cols-3 divide-x divide-slate-100 text-center border-t border-slate-100">
+                            <div class="p-5 bg-white dark:bg-slate-900 grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800 text-center border-t border-slate-100 dark:border-slate-800">
                                 <div>
-                                    <p id="rekap-d-jarak" class="text-xl sm:text-2xl font-black text-slate-900">450 m</p>
+                                    <p id="rekap-d-jarak" class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">450 m</p>
                                     <p class="text-xs text-slate-400 font-medium mt-0.5">Jarak ditempuh</p>
                                 </div>
                                 <div>
-                                    <p id="rekap-d-durasi" class="text-xl sm:text-2xl font-black text-slate-900">9 menit</p>
+                                    <p id="rekap-d-durasi" class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">9 menit</p>
                                     <p class="text-xs text-slate-400 font-medium mt-0.5">Durasi</p>
                                 </div>
                                 <div>
-                                    <p id="rekap-d-langkah" class="text-xl sm:text-2xl font-black text-slate-900">±640</p>
+                                    <p id="rekap-d-langkah" class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">±640</p>
                                     <p class="text-xs text-slate-400 font-medium mt-0.5">Langkah</p>
                                 </div>
                             </div>
@@ -885,31 +895,31 @@
                     </div>
 
                     <div class="space-y-5">
-                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
-                            <h3 class="font-bold text-sm text-slate-900">Linimasa perjalanan</h3>
-                            <div class="relative pl-6 space-y-5 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 text-xs">
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white">Linimasa perjalanan</h3>
+                            <div class="relative pl-6 space-y-5 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800 text-xs">
                                 <div class="relative">
-                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-brand-900 border-2 border-white"></span>
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-brand-900 dark:bg-brand-500 border-2 border-white dark:border-slate-900"></span>
                                     <span class="font-bold text-slate-400">07.30</span>
-                                    <h4 class="font-bold text-slate-900 mt-0.5">Berangkat dari Taman Dago</h4>
-                                    <p class="text-slate-500 text-[11px]">Mulai berjalan menuju apotek</p>
+                                    <h4 class="font-bold text-slate-900 dark:text-white mt-0.5">Berangkat dari Taman Dago</h4>
+                                    <p class="text-slate-500 dark:text-slate-400 text-[11px]">Mulai berjalan menuju apotek</p>
                                 </div>
                                 <div class="relative">
-                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-slate-400 border-2 border-white"></span>
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-slate-400 border-2 border-white dark:border-slate-900"></span>
                                     <span class="font-bold text-slate-400">07.34</span>
-                                    <h4 class="font-bold text-slate-900 mt-0.5">Melewati Jl. Ir. H. Juanda</h4>
-                                    <p class="text-slate-500 text-[11px]">Melanjutkan ke Jl. Ganesa</p>
+                                    <h4 class="font-bold text-slate-900 dark:text-white mt-0.5">Melewati Jl. Ir. H. Juanda</h4>
+                                    <p class="text-slate-500 dark:text-slate-400 text-[11px]">Melanjutkan ke Jl. Ganesa</p>
                                 </div>
                                 <div class="relative">
-                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900"></span>
                                     <span class="font-bold text-slate-400">07.39</span>
-                                    <h4 class="font-bold text-slate-900 mt-0.5">Tiba di Apotek Dago</h4>
-                                    <p class="text-slate-500 text-[11px]">Perjalanan selesai</p>
+                                    <h4 class="font-bold text-slate-900 dark:text-white mt-0.5">Tiba di Apotek Dago</h4>
+                                    <p class="text-slate-500 dark:text-slate-400 text-[11px]">Perjalanan selesai</p>
                                 </div>
                             </div>
                         </div>
 
-                        <button onclick="shareRekap()" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center gap-2 transition">
+                        <button onclick="shareRekap()" class="w-full py-3.5 px-4 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-bold text-sm flex items-center justify-center gap-2 transition">
                             <i class="fas fa-share-nodes text-xs"></i>
                             <span>Bagikan rekap perjalanan</span>
                         </button>
@@ -918,23 +928,39 @@
             </section>
 
             <!-- ══════════════════════════════════════════════════════════ -->
-            <!-- TAB 6: PUSAT SOS / PERINGATAN SOS (PAGE 4 / 8)             -->
+            <!-- TAB 6: PUSAT SOS / PERINGATAN SOS                         -->
             <!-- ══════════════════════════════════════════════════════════ -->
             <section id="view-sos" class="tab-view space-y-6 hidden">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Peringatan SOS</h1>
-                    <p class="text-sm text-slate-500 mt-1 font-medium">Segera konfirmasi kondisi Pak Budi</p>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Pusat Peringatan SOS</h1>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">Pemantauan tombol darurat dan respon cepat</p>
                 </div>
 
-                <!-- Emergency SOS Card -->
-                <div class="bg-danger-700 text-white rounded-3xl p-6 sm:p-7 shadow-lg shadow-danger-700/20 relative overflow-hidden">
+                <!-- STATE 1: KONDISI AMAN (TIDAK ADA SOS DARI ESP32) -->
+                <div id="sos-normal-card" class="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl shrink-0">
+                            <i class="fas fa-shield-check"></i>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full">
+                                Kondisi Terkendali
+                            </span>
+                            <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-1">Tidak ada panggilan darurat aktif</h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Tombol SOS tongkat TJ-024 siap menerima panggilan kapan pun pengguna membutuhkan bantuan.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- STATE 2: EMERGENCY SOS CARD (Only shown when sos_aktif is true) -->
+                <div id="sos-active-card" class="hidden bg-danger-700 text-white rounded-3xl p-6 sm:p-7 shadow-lg shadow-danger-700/20 relative overflow-hidden animate-pulse">
                     <div class="flex items-start justify-between relative z-10">
                         <div>
                             <span class="text-[11px] font-black tracking-wider uppercase bg-white/20 px-3 py-1 rounded-full">
-                                SOS Diterima • Simulasi
+                                SOS Diterima dari ESP32
                             </span>
-                            <h2 class="text-2xl sm:text-4xl font-black mt-3 tracking-tight">Pak Budi meminta bantuan</h2>
-                            <p class="text-xs sm:text-sm text-white/80 font-medium mt-1">Tombol tongkat TJ-024 • <span id="sos-time-tag">09.41 WIB</span></p>
+                            <h2 class="text-2xl sm:text-4xl font-black mt-3 tracking-tight">Pak Budi meminta bantuan!</h2>
+                            <p class="text-xs sm:text-sm text-white/90 font-medium mt-1">Tombol darurat tongkat TJ-024 • <span id="sos-time-tag">Baru saja</span></p>
                         </div>
                         <i class="fas fa-triangle-exclamation text-4xl sm:text-5xl text-white/90"></i>
                     </div>
@@ -942,36 +968,36 @@
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <!-- Map of SOS Location -->
-                    <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
-                        <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100">
-                            <h3 class="font-bold text-base text-slate-900">Lokasi GPS Terakhir</h3>
-                            <span class="text-xs font-semibold text-red-600 bg-red-50 px-3 py-1 rounded-full animate-pulse">Pin Darurat</span>
+                    <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+                        <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                            <h3 class="font-bold text-base text-slate-900 dark:text-white">Lokasi GPS Terkini</h3>
+                            <span id="sos-map-badge" class="text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full">Kondisi Normal</span>
                         </div>
-                        <div class="relative w-full h-[340px] sm:h-[400px] bg-slate-100">
+                        <div class="relative w-full h-[340px] sm:h-[400px] bg-slate-100 dark:bg-slate-950">
                             <div id="map-sos" class="w-full h-full"></div>
                         </div>
-                        <div class="p-4 sm:p-5 bg-white border-t border-slate-100">
-                            <h4 id="sos-addr" class="font-extrabold text-base text-slate-900">Jl. Ir. H. Juanda No. 42</h4>
-                            <p class="text-xs text-slate-500 font-medium mt-0.5">Dago, Bandung • Diperbarui 2 detik lalu</p>
+                        <div class="p-4 sm:p-5 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
+                            <h4 id="sos-addr" class="font-extrabold text-base text-slate-900 dark:text-white">Jl. Ir. H. Juanda No. 42</h4>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Dago, Bandung • Diperbarui baru saja</p>
                         </div>
                     </div>
 
                     <!-- Actions & Response Panel -->
                     <div class="space-y-5">
                         <!-- Tanggapan Keluarga Box -->
-                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
-                            <h3 class="font-bold text-sm text-slate-900">Tanggapan keluarga</h3>
-                            <div id="box-respon-status" class="bg-red-50/70 border border-red-100 rounded-2xl p-4 flex items-start gap-3">
-                                <div class="w-7 h-7 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0 mt-0.5">
-                                    <i class="far fa-clock text-xs"></i>
+                        <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white">Tanggapan keluarga</h3>
+                            <div id="box-respon-status" class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex items-start gap-3">
+                                <div id="icon-respon-box" class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 mt-0.5">
+                                    <i class="far fa-circle-check text-xs"></i>
                                 </div>
                                 <div>
-                                    <h4 id="txt-respon-title" class="font-bold text-xs text-slate-900">Belum ada keluarga merespons</h4>
-                                    <p id="txt-respon-sub" class="text-[11px] text-slate-500 mt-0.5">Pilih "Saya tangani" untuk memberi kabar.</p>
+                                    <h4 id="txt-respon-title" class="font-bold text-xs text-slate-900 dark:text-white">Sistem siap memantau</h4>
+                                    <p id="txt-respon-sub" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Jika ada tombol SOS ditekan di tongkat, alarm akan langsung berbunyi di sini.</p>
                                 </div>
                             </div>
 
-                            <button onclick="tanganiSos()" id="btn-tangani" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow">
+                            <button onclick="tanganiSos()" id="btn-tangani" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 dark:bg-brand-700 dark:hover:bg-brand-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow">
                                 <i class="fas fa-check"></i>
                                 <span>Saya tangani</span>
                             </button>
@@ -980,16 +1006,16 @@
                         <!-- Quick Actions -->
                         <div class="space-y-2.5">
                             <span class="text-xs font-bold text-slate-400 px-1 uppercase tracking-wider">Tindakan cepat</span>
-                            <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-red-600/20">
+                            <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 dark:bg-brand-700 dark:hover:bg-brand-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow">
                                 <i class="fas fa-phone text-xs"></i>
                                 <span>Hubungi Pak Budi</span>
                             </a>
                             <div class="grid grid-cols-2 gap-2.5">
-                                <button onclick="switchTab('kamera')" class="py-3 px-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                <button onclick="switchTab('kamera')" class="py-3 px-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
                                     <i class="fas fa-video text-xs"></i>
                                     <span>Lihat kamera</span>
                                 </button>
-                                <button onclick="openExternalGmaps()" class="py-3 px-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                <button onclick="openExternalGmaps()" class="py-3 px-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
                                     <i class="fas fa-location-arrow text-xs"></i>
                                     <span>Arah ke lokasi</span>
                                 </button>
@@ -1015,7 +1041,7 @@
     <!-- ╔══════════════════════════════════════════════════════════════╗ -->
     <!-- ║                     MOBILE BOTTOM NAV                        ║ -->
     <!-- ╚══════════════════════════════════════════════════════════════╝ -->
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 py-1.5 z-40 flex items-center justify-around pb-safe">
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-2 py-1.5 z-40 flex items-center justify-around pb-safe transition-colors duration-300">
         <button onclick="switchTab('pantau')" id="nav-m-pantau" class="nav-m-btn flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl transition text-slate-400">
             <i class="fas fa-location-dot text-base"></i>
             <span class="text-[10px] font-semibold">Pantau</span>
@@ -1043,38 +1069,78 @@
     </nav>
 
     <!-- ╔══════════════════════════════════════════════════════════════╗ -->
-    <!-- ║                 FIREBASE CONFIG MODAL                        ║ -->
+    <!-- ║           CONFIG MODAL: FIREBASE & MAP API KEY               ║ -->
     <!-- ╚══════════════════════════════════════════════════════════════╝ -->
-    <div id="config-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-scale-in">
-            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+    <div id="config-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
                 <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-xl bg-brand-50 text-brand-900 flex items-center justify-center">
-                        <i class="fas fa-database text-sm"></i>
+                    <div class="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-900 dark:text-brand-400 flex items-center justify-center">
+                        <i class="fas fa-sliders text-sm"></i>
                     </div>
-                    <h3 class="font-bold text-base text-slate-900">Pengaturan Firebase</h3>
+                    <h3 class="font-bold text-base text-slate-900 dark:text-white">Pengaturan Sistem</h3>
                 </div>
-                <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-700 text-lg">
+                <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg">
                     <i class="fas fa-xmark"></i>
                 </button>
             </div>
-            <div class="p-6 space-y-4">
+
+            <div class="p-6 space-y-5">
+                <!-- 1. Firebase Realtime Database URL -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">URL Realtime Database</label>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                        <i class="fas fa-database text-orange-500 mr-1"></i> URL Firebase Realtime Database
+                    </label>
                     <input id="firebase-url-input" type="url" placeholder="https://project-id-default-rtdb.asia-southeast1.firebasedatabase.app"
-                        class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-900 transition" />
-                    <p class="text-[11px] text-slate-400 mt-2 leading-relaxed">
-                        Cukup paste URL database Firebase Anda. Sistem akan otomatis menambahkan <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600 font-bold">/tongkat.json</code> jika belum ada.
+                        class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-900 transition" />
+                    <p class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                        Cukup paste URL database Firebase Anda. Sistem otomatis melengkapi dengan <code class="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-slate-600 dark:text-slate-400 font-bold">/tongkat.json</code>.
                     </p>
                 </div>
 
+                <!-- 2. Leaflet Map & API Key Settings -->
+                <div class="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                            <i class="fas fa-map-location-dot text-brand-500 mr-1"></i> Peta: Leaflet.js + OpenStreetMap
+                        </label>
+                        <p class="text-[11px] text-slate-400 mb-2">
+                            Secara bawaan, peta menggunakan <b>OpenStreetMap Standard</b> yang bebas & gratis tanpa memerlukan API key. Jika menggunakan provider bertoken, masukkan API key di bawah.
+                        </p>
+                    </div>
+
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Penyedia Layer Peta</label>
+                        <select id="map-provider-select" onchange="onMapProviderChange()" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            <option value="osm">OpenStreetMap Standard (Gratis / Tanpa API Key)</option>
+                            <option value="carto">Carto Voyager / Dark Matter (Gaya Lembut Sesuai UI)</option>
+                            <option value="mapbox">Mapbox Streets (Memerlukan API Key / Token)</option>
+                            <option value="stadia">Stadia Maps (Memerlukan API Key)</option>
+                            <option value="custom">URL Tile Template Kustom</option>
+                        </select>
+                    </div>
+
+                    <div id="apikey-input-group">
+                        <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Map API Key / Access Token</label>
+                        <input id="map-apikey-input" type="text" placeholder="Masukkan API key peta Anda (opsional)"
+                            class="w-full mt-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-900" />
+                    </div>
+
+                    <div id="custom-tile-group" class="hidden">
+                        <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Custom Tile URL Template</label>
+                        <input id="map-custom-url" type="text" placeholder="https://{s}.tile.example.com/{z}/{x}/{y}.png?api_key={key}"
+                            class="w-full mt-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-800 dark:text-slate-200" />
+                    </div>
+                </div>
+
+                <!-- Status Feedback -->
                 <div id="config-status" class="hidden px-4 py-2.5 rounded-xl text-xs font-semibold"></div>
 
                 <div class="flex gap-2.5 pt-2">
-                    <button onclick="saveFirebaseUrl()" class="flex-1 py-3 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm transition shadow">
-                        Simpan & Hubungkan
+                    <button onclick="saveAllSettings()" class="flex-1 py-3 rounded-2xl bg-brand-900 hover:bg-brand-950 dark:bg-brand-700 dark:hover:bg-brand-800 text-white font-bold text-sm transition shadow">
+                        Simpan & Terapkan
                     </button>
-                    <button onclick="clearFirebaseUrl()" class="px-4 py-3 rounded-2xl bg-red-50 text-red-600 hover:bg-red-100 font-bold text-sm transition" title="Hapus URL">
+                    <button onclick="clearAllSettings()" class="px-4 py-3 rounded-2xl bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 hover:bg-red-100 font-bold text-sm transition" title="Reset">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -1089,63 +1155,84 @@
     <!-- ║                     JAVASCRIPT LOGIC                         ║ -->
     <!-- ╚══════════════════════════════════════════════════════════════╝ -->
     <script>
-        // App State
+        // Application State
         const APP = {
             currentTab: 'pantau',
+            darkMode: false,
             maps: { pantau: null, sekitar: null, rute: null, rekap: null, sos: null },
+            tileLayers: { pantau: null, sekitar: null, rute: null, rekap: null, sos: null },
             markers: {},
             polylines: {},
             trail: [],
             firebaseUrl: '',
+            mapProvider: 'carto',
+            mapApiKey: '',
+            customTileUrl: '',
             fetchInterval: null,
-            demoMode: false,
-            demoTimer: null,
-            demoStep: 0,
             sosActive: false,
             alarmAudio: null,
-            coords: { lat: -6.8905, lng: 107.6105 }, // Bandung Dago area matching screenshots!
+            coords: { lat: -6.8905, lng: 107.6105 }, // Bandung Dago area
             device: { name: 'Tongkat Pak Budi', id: 'TJ-024', battery: 82, online: true },
         };
 
-        // Real route coordinates in Jl. Ir. H. Juanda & Jl. Ganesa (Dago Bandung) matching screenshots
         const DAGO_PATH = [
-            [-6.8890, 107.6100],
-            [-6.8895, 107.6102],
-            [-6.8900, 107.6104],
-            [-6.8905, 107.6105], // Jl. Ir. H. Juanda No. 42
-            [-6.8912, 107.6108],
-            [-6.8918, 107.6110], // Belok ke Jl. Ganesa
-            [-6.8920, 107.6100],
-            [-6.8922, 107.6092],
-            [-6.8924, 107.6085], // Apotek Dago
-            [-6.8922, 107.6092],
-            [-6.8918, 107.6110],
-            [-6.8905, 107.6105],
+            [-6.8890, 107.6100], [-6.8895, 107.6102], [-6.8900, 107.6104],
+            [-6.8905, 107.6105], [-6.8912, 107.6108], [-6.8918, 107.6110],
+            [-6.8920, 107.6100], [-6.8922, 107.6092], [-6.8924, 107.6085],
+            [-6.8922, 107.6092], [-6.8918, 107.6110], [-6.8905, 107.6105],
         ];
 
-        // Init on DOM loaded
         document.addEventListener('DOMContentLoaded', () => {
+            loadTheme();
+            loadStoredSettings();
             initAllMaps();
-            loadStoredFirebase();
             updateClock();
             setInterval(updateClock, 1000);
             switchTab('pantau');
+            setSosState(false); // Make sure initially SOS is NOT red!
         });
 
         // ============================================================
-        //  TAB SWITCHING LOGIC
+        //  DARK MODE LOGIC
+        // ============================================================
+        function loadTheme() {
+            const saved = localStorage.getItem('tj-theme');
+            APP.darkMode = saved ? saved === 'dark' : false;
+            applyTheme();
+        }
+
+        function toggleDarkMode() {
+            APP.darkMode = !APP.darkMode;
+            localStorage.setItem('tj-theme', APP.darkMode ? 'dark' : 'light');
+            applyTheme();
+            updateAllMapTiles();
+            toast(APP.darkMode ? 'Mode Gelap diaktifkan' : 'Mode Terang diaktifkan', 'info');
+        }
+
+        function applyTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (APP.darkMode) {
+                html.classList.add('dark');
+                html.classList.remove('light');
+                if (icon) icon.className = 'fas fa-sun text-xs text-amber-400';
+            } else {
+                html.classList.remove('dark');
+                html.classList.add('light');
+                if (icon) icon.className = 'fas fa-moon text-xs text-slate-600';
+            }
+        }
+
+        // ============================================================
+        //  TAB SWITCHING
         // ============================================================
         function switchTab(tabId) {
             APP.currentTab = tabId;
 
-            // Hide all tab views
             document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
-
-            // Show selected view
             const targetView = document.getElementById('view-' + tabId);
             if (targetView) targetView.classList.remove('hidden');
 
-            // Update Breadcrumb
             const titles = {
                 pantau: 'Pantau lokasi',
                 kamera: 'Kamera langsung',
@@ -1153,34 +1240,33 @@
                 rute: 'Rute perjalanan',
                 riwayat: 'Riwayat perjalanan',
                 'detail-rekap': 'Detail rekap perjalanan',
-                sos: 'Peringatan SOS'
+                sos: 'Pusat SOS'
             };
             const bc = document.getElementById('breadcrumb-title');
             if (bc) bc.textContent = titles[tabId] || 'Pantau lokasi';
 
             // Desktop Nav Highlight
             document.querySelectorAll('.nav-item').forEach(btn => {
-                btn.classList.remove('bg-brand-50', 'text-brand-900', 'font-bold');
-                btn.classList.add('text-slate-600');
+                btn.classList.remove('bg-brand-50', 'dark:bg-slate-800', 'text-brand-900', 'dark:text-white', 'font-bold');
+                btn.classList.add('text-slate-600', 'dark:text-slate-300');
             });
             const dBtn = document.getElementById('nav-d-' + tabId);
-            if (dBtn && tabId !== 'sos') {
-                dBtn.classList.remove('text-slate-600');
-                dBtn.classList.add('bg-brand-50', 'text-brand-900', 'font-bold');
+            if (dBtn && (tabId !== 'sos' || !APP.sosActive)) {
+                dBtn.classList.remove('text-slate-600', 'dark:text-slate-300');
+                dBtn.classList.add('bg-brand-50', 'dark:bg-slate-800', 'text-brand-900', 'dark:text-white', 'font-bold');
             }
 
             // Mobile Nav Highlight
             document.querySelectorAll('.nav-m-btn').forEach(btn => {
-                btn.classList.remove('text-brand-900', 'bg-brand-50', 'font-bold');
+                btn.classList.remove('text-brand-900', 'dark:text-white', 'bg-brand-50', 'dark:bg-slate-800', 'font-bold');
                 btn.classList.add('text-slate-400');
             });
             const mBtn = document.getElementById('nav-m-' + tabId);
             if (mBtn) {
                 mBtn.classList.remove('text-slate-400');
-                mBtn.classList.add('text-brand-900', 'bg-brand-50', 'font-bold');
+                mBtn.classList.add('text-brand-900', 'dark:text-white', 'bg-brand-50', 'dark:bg-slate-800', 'font-bold');
             }
 
-            // Invalidate Leaflet Map Size for tab
             setTimeout(() => {
                 if (tabId === 'pantau' && APP.maps.pantau) APP.maps.pantau.invalidateSize();
                 if (tabId === 'sekitar' && APP.maps.sekitar) APP.maps.sekitar.invalidateSize();
@@ -1191,64 +1277,109 @@
         }
 
         // ============================================================
-        //  LEAFLET MAPS INITIALIZATION
+        //  MAP TILES (OPENSTREETMAP + API KEY SUPPORT)
         // ============================================================
+        function getTileLayerConfig() {
+            let url = '';
+            let opt = { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' };
+
+            switch (APP.mapProvider) {
+                case 'osm':
+                    // Standard OpenStreetMap - completely free, no API key needed
+                    url = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+                    opt.subdomains = ['a', 'b', 'c'];
+                    break;
+                case 'carto':
+                    // Carto Voyager / Dark Matter (OSM-based)
+                    url = APP.darkMode
+                        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+                        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+                    opt.subdomains = 'abcd';
+                    opt.attribution = '&copy; OSM &copy; CARTO';
+                    break;
+                case 'mapbox':
+                    const mbKey = APP.mapApiKey || 'pk.placeholder';
+                    const mbStyle = APP.darkMode ? 'dark-v11' : 'streets-v11';
+                    url = `https://api.mapbox.com/styles/v1/mapbox/${mbStyle}/tiles/{z}/{x}/{y}?access_token=${mbKey}`;
+                    opt.tileSize = 512;
+                    opt.zoomOffset = -1;
+                    opt.attribution = '&copy; Mapbox &copy; OSM';
+                    break;
+                case 'stadia':
+                    const stKey = APP.mapApiKey ? `?api_key=${APP.mapApiKey}` : '';
+                    const stStyle = APP.darkMode ? 'alidade_smooth_dark' : 'alidade_smooth';
+                    url = `https://tiles.stadiamaps.com/tiles/${stStyle}/{z}/{x}/{y}{r}.png${stKey}`;
+                    opt.attribution = '&copy; Stadia Maps &copy; OSM';
+                    break;
+                case 'custom':
+                    url = APP.customTileUrl || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+                    if (APP.mapApiKey) url = url.replace('{key}', APP.mapApiKey).replace('{apiKey}', APP.mapApiKey);
+                    break;
+                default:
+                    url = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+                    break;
+            }
+            return { url, opt };
+        }
+
         function initAllMaps() {
-            const tileUrl = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-            const tileOpt = { subdomains: 'abcd', maxZoom: 19, attribution: '&copy; OSM &copy; CARTO' };
+            const { url, opt } = getTileLayerConfig();
 
             // 1. Map Pantau
             APP.maps.pantau = L.map('map-pantau', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
-            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.pantau);
+            APP.tileLayers.pantau = L.tileLayer(url, opt).addTo(APP.maps.pantau);
             L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.pantau);
-
             APP.markers.pantau = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.pantau);
             APP.polylines.pantau = L.polyline([], { color: '#093c3b', weight: 4, opacity: 0.85, lineJoin: 'round' }).addTo(APP.maps.pantau);
 
             // 2. Map Sekitar
             APP.maps.sekitar = L.map('map-sekitar', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
-            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.sekitar);
+            APP.tileLayers.sekitar = L.tileLayer(url, opt).addTo(APP.maps.sekitar);
             L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.sekitar);
             createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.sekitar);
-
-            // Add POI markers on Sekitar
             addPoiMarker(APP.maps.sekitar, -6.8895, 107.6102, 'Taman Dago', 'tree', '#1b7d6d');
             addPoiMarker(APP.maps.sekitar, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
             addPoiMarker(APP.maps.sekitar, -6.8880, 107.6120, 'Puskesmas Dago', 'hospital', '#1d4ed8');
 
             // 3. Map Rute
             APP.maps.rute = L.map('map-rute', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
-            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.rute);
+            APP.tileLayers.rute = L.tileLayer(url, opt).addTo(APP.maps.rute);
             L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.rute);
             createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.rute);
             addPoiMarker(APP.maps.rute, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
-
-            const routePts = [
-                [-6.8905, 107.6105],
-                [-6.8918, 107.6110],
-                [-6.8924, 107.6085]
-            ];
+            const routePts = [[-6.8905, 107.6105], [-6.8918, 107.6110], [-6.8924, 107.6085]];
             L.polyline(routePts, { color: '#093c3b', weight: 5, opacity: 0.9 }).addTo(APP.maps.rute);
 
             // 4. Map Rekap Detail
             APP.maps.rekap = L.map('map-rekap', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
-            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.rekap);
+            APP.tileLayers.rekap = L.tileLayer(url, opt).addTo(APP.maps.rekap);
             createPersonMarker(APP.coords.lat, APP.coords.lng, 'Taman Dago').addTo(APP.maps.rekap);
             addPoiMarker(APP.maps.rekap, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
             L.polyline(routePts, { color: '#093c3b', weight: 5, opacity: 0.9 }).addTo(APP.maps.rekap);
 
             // 5. Map SOS
             APP.maps.sos = L.map('map-sos', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 17);
-            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.sos);
-            APP.markers.sos = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi', true).addTo(APP.maps.sos);
+            APP.tileLayers.sos = L.tileLayer(url, opt).addTo(APP.maps.sos);
+            APP.markers.sos = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi', false).addTo(APP.maps.sos);
+        }
+
+        function updateAllMapTiles() {
+            const { url, opt } = getTileLayerConfig();
+            Object.keys(APP.maps).forEach(mapKey => {
+                const map = APP.maps[mapKey];
+                if (map) {
+                    if (APP.tileLayers[mapKey]) map.removeLayer(APP.tileLayers[mapKey]);
+                    APP.tileLayers[mapKey] = L.tileLayer(url, opt).addTo(map);
+                }
+            });
         }
 
         function createPersonMarker(lat, lng, label, isSos = false) {
             const icon = L.divIcon({
                 className: 'custom-person-marker',
                 html: `
-                    <div class="person-pin ${isSos ? 'sos' : ''}">${label}</div>
-                    <div class="pin-dot ${isSos ? 'sos' : ''}"></div>
+                    <div class="person-pin ${isSos ? 'sos' : ''}" id="marker-label-${label.replace(/\s+/g, '')}">${label}</div>
+                    <div class="pin-dot ${isSos ? 'sos' : ''}" id="marker-dot-${label.replace(/\s+/g, '')}"></div>
                 `,
                 iconSize: [20, 20],
                 iconAnchor: [10, 10]
@@ -1273,51 +1404,183 @@
         }
 
         // ============================================================
-        //  FIREBASE REST POLLING
+        //  SOS STATE MANAGEMENT (NO RED IF NO SOS!)
         // ============================================================
-        function loadStoredFirebase() {
-            const saved = localStorage.getItem('tj-firebase-url');
-            if (saved) {
-                APP.firebaseUrl = saved;
-                document.getElementById('firebase-url-input').value = saved;
+        function setSosState(active) {
+            APP.sosActive = active;
+
+            const banner = document.getElementById('banner-sos-home');
+            const pill = document.getElementById('pill-sos-alert');
+            const pillDot = document.getElementById('sos-pill-dot');
+            const pillText = document.getElementById('sos-pill-text');
+            const pillCount = document.getElementById('sos-count-pill');
+
+            const navBtn = document.getElementById('nav-d-sos');
+            const navIcon = document.getElementById('nav-d-sos-icon');
+            const navBadge = document.getElementById('sos-badge-d');
+
+            const sosNormalCard = document.getElementById('sos-normal-card');
+            const sosActiveCard = document.getElementById('sos-active-card');
+            const sosMapBadge = document.getElementById('sos-map-badge');
+
+            if (active) {
+                // ACTIVE SOS STATE: RED ALERT
+                if (banner) banner.classList.remove('hidden');
+
+                if (pill) {
+                    pill.className = 'px-3 py-1.5 rounded-full text-xs font-bold border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 transition flex items-center gap-1.5 animate-pulse shadow-sm';
+                }
+                if (pillDot) pillDot.className = 'w-2 h-2 rounded-full bg-red-600';
+                if (pillText) pillText.textContent = 'SOS Aktif';
+                if (pillCount) pillCount.classList.remove('hidden');
+
+                if (navBtn) {
+                    navBtn.className = 'nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100';
+                }
+                if (navIcon) navIcon.className = 'fas fa-triangle-exclamation text-base w-5 text-center text-red-600';
+                if (navBadge) navBadge.classList.remove('hidden');
+
+                if (sosNormalCard) sosNormalCard.classList.add('hidden');
+                if (sosActiveCard) sosActiveCard.classList.remove('hidden');
+                if (sosMapBadge) {
+                    sosMapBadge.className = 'text-xs font-semibold text-red-600 bg-red-50 dark:bg-red-950/60 px-3 py-1 rounded-full animate-pulse';
+                    sosMapBadge.textContent = 'Pin Darurat SOS';
+                }
+
+                updateSosMarkerIcon(true);
+                playAlarmSound();
+            } else {
+                // NORMAL STATE: NEUTRAL/GREEN, NO RED!
+                if (banner) banner.classList.add('hidden');
+
+                if (pill) {
+                    pill.className = 'px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 text-slate-600 dark:text-slate-300 transition flex items-center gap-1.5 shadow-sm';
+                }
+                if (pillDot) pillDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                if (pillText) pillText.textContent = 'SOS Aman';
+                if (pillCount) pillCount.classList.add('hidden');
+
+                if (navBtn) {
+                    navBtn.className = 'nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60';
+                }
+                if (navIcon) navIcon.className = 'fas fa-shield-halved text-base w-5 text-center text-slate-400 dark:text-slate-500';
+                if (navBadge) navBadge.classList.add('hidden');
+
+                if (sosNormalCard) sosNormalCard.classList.remove('hidden');
+                if (sosActiveCard) sosActiveCard.classList.add('hidden');
+                if (sosMapBadge) {
+                    sosMapBadge.className = 'text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full';
+                    sosMapBadge.textContent = 'Kondisi Normal';
+                }
+
+                updateSosMarkerIcon(false);
+                stopAlarmSound();
+            }
+        }
+
+        function updateSosMarkerIcon(isSos) {
+            const label = document.getElementById('marker-label-PakBudi');
+            const dot = document.getElementById('marker-dot-PakBudi');
+            if (label) {
+                if (isSos) label.classList.add('sos');
+                else label.classList.remove('sos');
+            }
+            if (dot) {
+                if (isSos) dot.classList.add('sos');
+                else dot.classList.remove('sos');
+            }
+        }
+
+        // ============================================================
+        //  FIREBASE REST POLLING (READING LIVE ESP32 DATA)
+        // ============================================================
+        function loadStoredSettings() {
+            const savedUrl = localStorage.getItem('tj-firebase-url');
+            if (savedUrl) {
+                APP.firebaseUrl = savedUrl;
+                document.getElementById('firebase-url-input').value = savedUrl;
                 startPolling();
             }
+
+            const savedProv = localStorage.getItem('tj-map-provider');
+            if (savedProv) {
+                APP.mapProvider = savedProv;
+                document.getElementById('map-provider-select').value = savedProv;
+            }
+
+            const savedKey = localStorage.getItem('tj-map-apikey');
+            if (savedKey) {
+                APP.mapApiKey = savedKey;
+                document.getElementById('map-apikey-input').value = savedKey;
+            }
+
+            const savedCustom = localStorage.getItem('tj-map-customurl');
+            if (savedCustom) {
+                APP.customTileUrl = savedCustom;
+                document.getElementById('map-custom-url').value = savedCustom;
+            }
+
+            onMapProviderChange();
         }
 
-        function saveFirebaseUrl() {
-            let input = document.getElementById('firebase-url-input').value.trim();
-            if (!input) {
-                showConfigStatus('error', 'URL tidak boleh kosong!');
-                return;
-            }
-            input = input.replace(/^["']|["']$/g, '').trim();
-            if (!input.startsWith('http')) {
-                showConfigStatus('error', 'URL harus diawali http:// atau https://');
-                return;
-            }
-            input = input.replace(/\/+$/, '');
-            if (!input.endsWith('.json')) {
-                if (input.endsWith('/tongkat')) {
-                    input += '.json';
-                } else {
-                    input += '/tongkat.json';
+        function saveAllSettings() {
+            // 1. Firebase URL
+            let fbInput = document.getElementById('firebase-url-input').value.trim();
+            if (fbInput) {
+                fbInput = fbInput.replace(/^["']|["']$/g, '').trim();
+                if (fbInput.startsWith('http')) {
+                    fbInput = fbInput.replace(/\/+$/, '');
+                    if (!fbInput.endsWith('.json')) {
+                        if (fbInput.endsWith('/tongkat')) fbInput += '.json';
+                        else fbInput += '/tongkat.json';
+                    }
+                    APP.firebaseUrl = fbInput;
+                    localStorage.setItem('tj-firebase-url', fbInput);
+                    startPolling();
                 }
             }
-            document.getElementById('firebase-url-input').value = input;
-            APP.firebaseUrl = input;
-            localStorage.setItem('tj-firebase-url', input);
-            showConfigStatus('success', 'Tersimpan: ' + input);
-            startPolling();
+
+            // 2. Map Provider & API Key
+            APP.mapProvider = document.getElementById('map-provider-select').value;
+            APP.mapApiKey = document.getElementById('map-apikey-input').value.trim();
+            APP.customTileUrl = document.getElementById('map-custom-url').value.trim();
+
+            localStorage.setItem('tj-map-provider', APP.mapProvider);
+            localStorage.setItem('tj-map-apikey', APP.mapApiKey);
+            localStorage.setItem('tj-map-customurl', APP.customTileUrl);
+
+            updateAllMapTiles();
+            showConfigStatus('success', 'Pengaturan berhasil disimpan & diterapkan!');
             setTimeout(closeConfigModal, 1200);
-            toast('Firebase URL terhubung!', 'success');
+            toast('Pengaturan berhasil diperbarui', 'success');
         }
 
-        function clearFirebaseUrl() {
+        function clearAllSettings() {
             localStorage.removeItem('tj-firebase-url');
+            localStorage.removeItem('tj-map-provider');
+            localStorage.removeItem('tj-map-apikey');
+            localStorage.removeItem('tj-map-customurl');
             APP.firebaseUrl = '';
+            APP.mapProvider = 'carto';
+            APP.mapApiKey = '';
+            APP.customTileUrl = '';
             document.getElementById('firebase-url-input').value = '';
+            document.getElementById('map-provider-select').value = 'carto';
+            document.getElementById('map-apikey-input').value = '';
+            document.getElementById('map-custom-url').value = '';
             stopPolling();
-            showConfigStatus('info', 'URL Firebase dihapus');
+            updateAllMapTiles();
+            showConfigStatus('info', 'Pengaturan direset ke default');
+        }
+
+        function onMapProviderChange() {
+            const val = document.getElementById('map-provider-select').value;
+            const customBox = document.getElementById('custom-tile-group');
+            if (val === 'custom') {
+                customBox.classList.remove('hidden');
+            } else {
+                customBox.classList.add('hidden');
+            }
         }
 
         function startPolling() {
@@ -1331,7 +1594,7 @@
         }
 
         async function fetchData() {
-            if (!APP.firebaseUrl || APP.demoMode) return;
+            if (!APP.firebaseUrl) return;
             try {
                 const res = await fetch(APP.firebaseUrl);
                 if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1342,35 +1605,35 @@
             }
         }
 
-        // Process incoming IoT data from Firebase or Demo
         function processIncomingData(d) {
-            // Lat Lng
+            // Coordinate GPS
             if (d.latitude !== undefined && d.longitude !== undefined) {
                 APP.coords = { lat: d.latitude, lng: d.longitude };
                 updateMarkerPosition(d.latitude, d.longitude);
             }
 
-            // Objek sekitar / deteksi
+            // Description / Objek sekitar
             if (d.objek_sekitar) {
                 const deteksiEl = document.getElementById('deteksi-trotoar');
                 if (deteksiEl) deteksiEl.textContent = d.objek_sekitar;
             }
 
-            // Foto
+            // Camera photo
             if (d.foto) {
                 const camImg = document.getElementById('live-cam-image');
                 if (camImg && camImg.src !== d.foto) camImg.src = d.foto;
             }
 
-            // SOS
+            // SOS Status from ESP32
             if (d.sos_aktif !== undefined) {
                 setSosState(!!d.sos_aktif);
             }
 
-            // Update time
             const nowStr = timeNowWib();
-            document.getElementById('time-update-pantau').textContent = 'Diperbarui baru saja (' + nowStr + ')';
-            document.getElementById('cam-overlay-info').textContent = nowStr + ' • Jl. Ir. H. Juanda';
+            const timeEl = document.getElementById('time-update-pantau');
+            if (timeEl) timeEl.textContent = 'Diperbarui baru saja (' + nowStr + ')';
+            const camOver = document.getElementById('cam-overlay-info');
+            if (camOver) camOver.textContent = nowStr + ' • Jl. Ir. H. Juanda';
         }
 
         function updateMarkerPosition(lat, lng) {
@@ -1381,76 +1644,8 @@
             if (APP.polylines.pantau) APP.polylines.pantau.setLatLngs(APP.trail);
         }
 
-        function setSosState(active) {
-            APP.sosActive = active;
-            const banner = document.getElementById('banner-sos-home');
-            const pill = document.getElementById('pill-sos-alert');
-            const dBadge = document.getElementById('sos-badge-d');
-
-            if (active) {
-                banner.classList.remove('hidden');
-                pill.classList.remove('hidden');
-                if (dBadge) dBadge.classList.remove('hidden');
-                playAlarmSound();
-            } else {
-                banner.classList.add('hidden');
-                pill.classList.add('hidden');
-                if (dBadge) dBadge.classList.add('hidden');
-                stopAlarmSound();
-            }
-        }
-
         // ============================================================
-        //  DEMO SIMULATION MODE
-        // ============================================================
-        function toggleDemo() {
-            APP.demoMode = !APP.demoMode;
-            const btn = document.getElementById('btn-mode-simulasi');
-            const dot = document.getElementById('simulasi-dot');
-
-            if (APP.demoMode) {
-                stopPolling();
-                btn.classList.add('bg-brand-900', 'text-white', 'border-brand-900');
-                btn.classList.remove('bg-white', 'text-slate-600');
-                dot.classList.add('bg-emerald-400');
-                APP.demoStep = 0;
-                runDemoStep();
-                APP.demoTimer = setInterval(runDemoStep, 2500);
-                toast('Mode Simulasi Lokal Berjalan!', 'success');
-            } else {
-                clearInterval(APP.demoTimer);
-                btn.classList.remove('bg-brand-900', 'text-white', 'border-brand-900');
-                btn.classList.add('bg-white', 'text-slate-600');
-                dot.classList.remove('bg-emerald-400');
-                setSosState(false);
-                if (APP.firebaseUrl) startPolling();
-                toast('Mode Simulasi Dimatikan', 'info');
-            }
-        }
-
-        function runDemoStep() {
-            const idx = APP.demoStep % DAGO_PATH.length;
-            const [lat, lng] = DAGO_PATH[idx];
-
-            const jarak = Math.floor(25 + Math.random() * 200);
-            const isSos = (idx === 3 || idx === 4); // SOS triggered at step 3 & 4
-
-            const demoData = {
-                latitude: lat,
-                longitude: lng,
-                jarak_cm: jarak,
-                status_bahaya: jarak < 80,
-                sos_aktif: isSos,
-                objek_sekitar: isSos ? '🚨 SOS AKTIF! Bantuan diperlukan!' : (jarak < 80 ? 'AWAS! Halangan berjarak ' + jarak + ' cm' : 'Jalur pejalan kaki terlihat aman & bersih'),
-                foto: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1000&q=80'
-            };
-
-            processIncomingData(demoData);
-            APP.demoStep++;
-        }
-
-        // ============================================================
-        //  UI INTERACTIONS & ACTIONS
+        //  UI INTERACTIONS
         // ============================================================
         function selectRouteTo(placeName, distanceM, minutes) {
             document.getElementById('rute-tujuan-nama').textContent = placeName;
@@ -1478,7 +1673,7 @@
             if (navigator.share) {
                 navigator.share({ title: 'Rekap Perjalanan Pak Budi', text: 'Lihat rekap aktivitas perjalanan di TemanJalan' });
             } else {
-                toast('Link rekap perjalanan disalin ke clipboard!', 'info');
+                toast('Link rekap disalin ke clipboard!', 'info');
             }
         }
 
@@ -1489,16 +1684,16 @@
             const sub = document.getElementById('txt-respon-sub');
 
             btn.disabled = true;
-            btn.classList.replace('bg-brand-900', 'bg-emerald-600');
+            btn.className = 'w-full py-3.5 px-4 rounded-2xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow';
             btn.innerHTML = '<i class="fas fa-check"></i> Sedang ditangani oleh Anda';
 
-            box.className = 'bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3';
+            box.className = 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 flex items-start gap-3';
             title.textContent = 'Keluarga telah merespons';
-            title.className = 'font-bold text-xs text-emerald-800';
+            title.className = 'font-bold text-xs text-emerald-800 dark:text-emerald-300';
             sub.textContent = 'Anda menandai sedang menangani panggilan ini pada ' + timeNowWib();
 
             stopAlarmSound();
-            toast('Terima kasih! Anda telah memberi kabar menangani SOS.', 'success');
+            toast('Terima kasih! Anda telah merespons panggilan.', 'success');
         }
 
         function openExternalGmaps() {
@@ -1511,7 +1706,7 @@
         }
 
         // ============================================================
-        //  AUDIO ALARM (Web Audio API)
+        //  AUDIO ALARM (WEB AUDIO API)
         // ============================================================
         let audioCtx = null;
         let alarmInterval = null;
@@ -1554,7 +1749,7 @@
         }
         function showConfigStatus(type, msg) {
             const el = document.getElementById('config-status');
-            const cls = { success: 'bg-emerald-50 text-emerald-700', error: 'bg-red-50 text-red-700', info: 'bg-slate-100 text-slate-700' };
+            const cls = { success: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300', error: 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300', info: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300' };
             el.className = 'px-4 py-2.5 rounded-xl text-xs font-semibold ' + (cls[type] || cls.info);
             el.textContent = msg;
             el.classList.remove('hidden');
@@ -1565,7 +1760,7 @@
             const box = document.getElementById('toast-box');
             const el = document.createElement('div');
             el.className = 'px-4 py-2.5 rounded-2xl shadow-lg text-white text-xs font-bold transition-all duration-300 pointer-events-auto flex items-center gap-2 ' +
-                (type === 'success' ? 'bg-brand-900' : (type === 'danger' ? 'bg-red-600' : 'bg-slate-800'));
+                (type === 'success' ? 'bg-brand-900' : (type === 'danger' ? 'bg-red-600' : 'bg-slate-800 dark:bg-slate-700'));
             el.innerHTML = '<i class="fas fa-circle-check"></i> ' + msg;
             box.appendChild(el);
             setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
