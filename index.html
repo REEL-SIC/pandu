@@ -1,27 +1,39 @@
 <!DOCTYPE html>
-<html lang="id" class="dark">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TEMAN JALAN — Smart Blind Stick Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TemanJalan — Ruang Keluarga</title>
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
-            darkMode: 'class',
             theme: {
                 extend: {
-                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-                    animation: {
-                        'sos-blink': 'sosBlink 0.6s ease-in-out infinite',
-                        'pulse-slow': 'pulse 2.5s cubic-bezier(0.4,0,0.6,1) infinite',
-                    },
-                    keyframes: {
-                        sosBlink: {
-                            '0%, 100%': { opacity: '1', backgroundColor: '#dc2626' },
-                            '50%': { opacity: '0.6', backgroundColor: '#991b1b' },
+                    colors: {
+                        brand: {
+                            50: '#f0f7f5',
+                            100: '#dceee9',
+                            200: '#bee0d6',
+                            500: '#1b7d6d',
+                            700: '#0f5247',
+                            800: '#0c4239',
+                            900: '#093c3b',
+                            950: '#042222',
+                        },
+                        appbg: '#f6f8f7',
+                        appcard: '#ffffff',
+                        danger: {
+                            50: '#fef2f2',
+                            100: '#fee2e2',
+                            600: '#dc2626',
+                            700: '#b91c1c',
+                            800: '#991b1b',
                         }
+                    },
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
                     }
                 }
             }
@@ -35,971 +47,1537 @@
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
 
-    <!-- Google Fonts -->
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <style>
-        /* ===== Pulsing Map Marker ===== */
-        .custom-marker { background: none !important; border: none !important; }
-        .marker-dot {
-            width: 20px; height: 20px; border-radius: 50%;
-            background: #10b981; border: 3px solid white;
-            box-shadow: 0 0 14px rgba(16,185,129,0.6);
-            position: relative;
-        }
-        .marker-ring {
-            position: absolute; width: 44px; height: 44px; border-radius: 50%;
-            background: rgba(16,185,129,0.25);
-            top: 50%; left: 50%; transform: translate(-50%,-50%);
-            animation: ringPulse 2s ease-out infinite;
-        }
-        @keyframes ringPulse {
-            0%   { transform: translate(-50%,-50%) scale(0.5); opacity: 1; }
-            100% { transform: translate(-50%,-50%) scale(2.2); opacity: 0; }
+        body {
+            background-color: #f6f8f7;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: #111827;
+            -webkit-tap-highlight-color: transparent;
         }
 
-        /* ===== SOS Marker ===== */
-        .marker-dot.sos { background: #ef4444; box-shadow: 0 0 20px rgba(239,68,68,0.8); }
-        .marker-ring.sos { background: rgba(239,68,68,0.3); }
-
-        /* ===== Map ===== */
-        #map { height: 420px; width: 100%; z-index: 1; }
-        @media (max-width: 768px) { #map { height: 300px; } }
-
-        /* ===== Leaflet Dark Mode ===== */
-        .dark .leaflet-control-zoom a { background: #1e293b; color: #e2e8f0; border-color: #334155; }
-        .dark .leaflet-control-zoom a:hover { background: #334155; }
-        .dark .leaflet-control-attribution { background: rgba(15,23,42,0.85) !important; color: #94a3b8; }
-        .dark .leaflet-control-attribution a { color: #60a5fa; }
-
-        /* ===== Fade In ===== */
-        .fade-in { animation: fadeIn 0.4s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-
-        /* ===== Toast ===== */
-        .toast-in  { animation: tIn 0.35s ease-out; }
-        .toast-out { animation: tOut 0.3s ease-in forwards; }
-        @keyframes tIn  { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-        @keyframes tOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
-
-        /* ===== Scrollbar ===== */
-        .nice-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
-        .nice-scroll::-webkit-scrollbar-track { background: transparent; }
-        .nice-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
-
-        /* ===== Distance Bar Glow ===== */
-        .bar-glow-green  { box-shadow: 0 0 8px rgba(34,197,94,0.4); }
-        .bar-glow-amber  { box-shadow: 0 0 8px rgba(245,158,11,0.4); }
-        .bar-glow-red    { box-shadow: 0 0 8px rgba(239,68,68,0.5); }
-
-        /* ===== Photo skeleton ===== */
-        .skeleton {
-            background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
-            background-size: 200% 100%; animation: shimmer 1.5s infinite;
+        /* Leaflet custom map appearance */
+        .leaflet-container {
+            background: #eef2ef;
+            font-family: inherit;
         }
-        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        .custom-person-marker {
+            background: none !important;
+            border: none !important;
+        }
+        .person-pin {
+            background: #093c3b;
+            color: white;
+            padding: 4px 10px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transform: translate(-50%, -100%);
+            margin-top: -8px;
+        }
+        .person-pin::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 5px 5px 0 5px;
+            border-style: solid;
+            border-color: #093c3b transparent transparent transparent;
+        }
+        .person-pin.sos {
+            background: #dc2626;
+            animation: pulse-sos 1s infinite;
+        }
+        .person-pin.sos::after {
+            border-color: #dc2626 transparent transparent transparent;
+        }
+        .pin-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #093c3b;
+            border: 3px solid white;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+            transform: translate(-50%, -50%);
+        }
+        .pin-dot.sos {
+            background: #dc2626;
+            box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.3);
+        }
 
-        /* ===== Modal Backdrop ===== */
-        .modal-backdrop { background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+        @keyframes pulse-sos {
+            0%, 100% { transform: translate(-50%, -100%) scale(1); }
+            50% { transform: translate(-50%, -100%) scale(1.06); }
+        }
+
+        /* Subtle scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+        /* Safe area support for mobile devices */
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 1rem); }
     </style>
 </head>
+<body class="min-h-screen flex flex-col lg:flex-row antialiased select-none">
 
-<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans min-h-screen transition-colors duration-300">
-
-<!-- ╔══════════════════════════════════════════════════════════╗ -->
-<!-- ║              SOS EMERGENCY BANNER                       ║ -->
-<!-- ╚══════════════════════════════════════════════════════════╝ -->
-<div id="sos-banner" class="hidden fixed top-0 inset-x-0 z-[100] animate-sos-blink bg-red-600 text-white py-4 px-6 shadow-2xl shadow-red-900/50">
-    <div class="max-w-7xl mx-auto flex items-center justify-center gap-4 flex-wrap">
-        <i class="fas fa-exclamation-triangle text-3xl animate-bounce"></i>
-        <div class="text-center">
-            <p class="text-xl sm:text-2xl font-black tracking-wide">🚨 DARURAT SOS!</p>
-            <p class="text-sm sm:text-base font-semibold opacity-90">PENGGUNA TONGKAT MEMBUTUHKAN BANTUAN SEGERA!</p>
-        </div>
-        <i class="fas fa-exclamation-triangle text-3xl animate-bounce"></i>
-    </div>
-    <button onclick="dismissSos()" class="absolute top-2 right-4 text-white/70 hover:text-white text-xl" title="Bisukan alarm (data tetap dipantau)">
-        <i class="fas fa-volume-xmark"></i>
-    </button>
-</div>
-
-<!-- ╔══════════════════════════════════════════════════════════╗ -->
-<!-- ║                      NAVBAR                             ║ -->
-<!-- ╚══════════════════════════════════════════════════════════╝ -->
-<nav id="navbar" class="sticky top-0 z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 transition-all">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
-        <!-- Brand -->
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-white text-lg shadow-lg shadow-emerald-500/25">
-                <i class="fas fa-blind"></i>
+    <!-- ╔══════════════════════════════════════════════════════════════╗ -->
+    <!-- ║                     DESKTOP SIDEBAR                          ║ -->
+    <!-- ╚══════════════════════════════════════════════════════════════╝ -->
+    <aside class="hidden lg:flex w-64 bg-white border-r border-slate-200/80 flex-col shrink-0 min-h-screen sticky top-0 h-screen z-30">
+        <!-- Logo Header -->
+        <div class="p-6 pb-2">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="switchTab('pantau')">
+                <span class="text-2xl font-black tracking-tight text-slate-900">Teman<span class="text-brand-900">Jalan</span></span>
             </div>
-            <div class="leading-tight">
-                <h1 class="text-base sm:text-lg font-black tracking-tight bg-gradient-to-r from-emerald-500 to-cyan-400 bg-clip-text text-transparent">TEMAN JALAN</h1>
-                <p class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">Smart Blind Stick IoT Dashboard</p>
-            </div>
+            <p class="text-xs text-slate-400 font-medium mt-0.5">Ruang keluarga</p>
         </div>
 
-        <!-- Controls -->
-        <div class="flex items-center gap-2">
-            <!-- Connection Status -->
-            <div id="conn-badge" class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-400">
-                <span id="conn-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-                <span id="conn-text">Belum Terhubung</span>
-            </div>
-            <!-- Config -->
-            <button onclick="openConfigModal()" class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition flex items-center justify-center" title="Pengaturan Firebase">
-                <i class="fas fa-gear text-sm"></i>
+        <!-- Navigation Group -->
+        <div class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 mb-2">Pemantauan</div>
+
+            <button onclick="switchTab('pantau')" id="nav-d-pantau" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+                <i class="far fa-compass text-base w-5 text-center"></i>
+                <span>Pantau lokasi</span>
             </button>
-            <!-- Demo Toggle -->
-            <button id="demo-btn" onclick="toggleDemo()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Mode Simulasi Lokal">
-                <i class="fas fa-flask mr-1"></i><span class="hidden sm:inline">Demo</span>
+
+            <button onclick="switchTab('kamera')" id="nav-d-kamera" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+                <i class="fas fa-video text-base w-5 text-center"></i>
+                <span>Kamera langsung</span>
             </button>
-            <!-- Theme -->
-            <button onclick="toggleTheme()" class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition flex items-center justify-center" title="Tema Gelap/Terang">
-                <i id="theme-icon" class="fas fa-sun text-sm"></i>
+
+            <button onclick="switchTab('sekitar')" id="nav-d-sekitar" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+                <i class="far fa-compass text-base w-5 text-center"></i>
+                <span>Area sekitar</span>
             </button>
-            <!-- Clock -->
-            <div id="clock" class="text-xs font-mono text-slate-400 hidden md:block w-[58px] text-right">--:--:--</div>
-        </div>
-    </div>
-</nav>
 
-<!-- ╔══════════════════════════════════════════════════════════╗ -->
-<!-- ║                 CONFIG MODAL                            ║ -->
-<!-- ╚══════════════════════════════════════════════════════════╝ -->
-<div id="config-modal" class="hidden fixed inset-0 z-[90] modal-backdrop flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg overflow-hidden fade-in">
-        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
-            <div class="flex items-center gap-2">
-                <i class="fas fa-database text-orange-500"></i>
-                <h3 class="font-bold text-base">Koneksi Firebase</h3>
-            </div>
-            <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"><i class="fas fa-xmark text-lg"></i></button>
-        </div>
-        <div class="px-6 py-5 space-y-4">
-            <div>
-                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Firebase Realtime Database URL</label>
-                <input id="firebase-url-input" type="url" placeholder="https://nama-project-default-rtdb.firebaseio.com/tongkat.json"
-                    class="w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition placeholder:text-slate-400" />
-                <p class="text-[11px] text-slate-400 mt-1.5">
-                    <i class="fas fa-circle-info mr-1"></i>Masukkan URL lengkap termasuk path <code class="bg-slate-200 dark:bg-slate-700 px-1 rounded">.json</code>.
-                    Dashboard akan melakukan GET setiap 2 detik.
-                </p>
-            </div>
+            <button onclick="switchTab('rute')" id="nav-d-rute" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+                <i class="fas fa-route text-base w-5 text-center"></i>
+                <span>Rute perjalanan</span>
+            </button>
 
-            <div id="config-status" class="hidden px-4 py-2.5 rounded-xl text-sm font-medium"></div>
+            <button onclick="switchTab('riwayat')" id="nav-d-riwayat" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-slate-600 hover:bg-slate-50">
+                <i class="fas fa-clock-rotate-left text-base w-5 text-center"></i>
+                <span>Riwayat</span>
+            </button>
 
-            <div class="flex gap-3">
-                <button onclick="saveFirebaseUrl()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition shadow-lg shadow-emerald-600/20">
-                    <i class="fas fa-floppy-disk mr-2"></i>Simpan & Hubungkan
-                </button>
-                <button onclick="clearFirebaseUrl()" class="px-4 py-2.5 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500/20 font-bold text-sm transition">
-                    <i class="fas fa-trash-can"></i>
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ╔══════════════════════════════════════════════════════════╗ -->
-<!-- ║                  MAIN CONTENT                           ║ -->
-<!-- ╚══════════════════════════════════════════════════════════╝ -->
-<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
-
-    <!-- ====== ROW 1: Peta + Foto ====== -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-
-        <!-- Peta Lokasi Real-Time -->
-        <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
-            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500"><i class="fas fa-map-location-dot text-sm"></i></div>
-                    <h2 class="font-bold text-sm">Peta Lokasi Real-Time</h2>
+            <button onclick="switchTab('sos')" id="nav-d-sos" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-red-600 hover:bg-red-50">
+                <div class="flex items-center gap-3.5">
+                    <i class="fas fa-triangle-exclamation text-base w-5 text-center"></i>
+                    <span>Pusat SOS</span>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button onclick="centerMap()" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition">
-                        <i class="fas fa-crosshairs mr-1"></i>Kunci Posisi
-                    </button>
-                    <button onclick="clearTrail()" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
-                        <i class="fas fa-eraser mr-1"></i>Hapus Jejak
+                <span id="sos-badge-d" class="hidden w-5 h-5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">1</span>
+            </button>
+        </div>
+
+        <!-- Device Status Card in Sidebar Bottom -->
+        <div class="p-4 border-t border-slate-100">
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 relative group">
+                <div class="flex items-center justify-between mb-1.5">
+                    <div class="flex items-center gap-2">
+                        <i class="fas fa-wand-magic-sparkles text-slate-400 text-xs"></i>
+                        <span class="font-bold text-xs text-slate-900">Tongkat Pak Budi</span>
+                    </div>
+                    <span id="conn-dot-d" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-500 font-medium">TJ-024 • Baterai <span id="bat-text-d">82%</span></p>
+                <div class="mt-2.5 flex items-center justify-between text-[10px] text-slate-400">
+                    <span>Akses khusus keluarga</span>
+                    <button onclick="openConfigModal()" title="Pengaturan Firebase" class="hover:text-slate-700 p-1">
+                        <i class="fas fa-gear"></i>
                     </button>
                 </div>
             </div>
-            <div id="map"></div>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 dark:text-slate-400 font-mono border-t border-slate-100 dark:border-slate-800">
-                <span><i class="fas fa-location-crosshairs mr-1 text-emerald-500"></i>Lat: <b id="coord-lat">—</b></span>
-                <span>Lng: <b id="coord-lng">—</b></span>
-                <span class="ml-auto"><i class="far fa-clock mr-1"></i><span id="coord-time">Menunggu data...</span></span>
-            </div>
         </div>
+    </aside>
 
-        <!-- Panel Foto Kamera -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col">
-            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+    <!-- ╔══════════════════════════════════════════════════════════════╗ -->
+    <!-- ║                     MAIN CONTENT AREA                        ║ -->
+    <!-- ╚══════════════════════════════════════════════════════════════╝ -->
+    <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-6">
+
+        <!-- Top Header Bar -->
+        <header class="bg-white/90 backdrop-blur border-b border-slate-200/80 px-4 sm:px-8 py-3.5 sticky top-0 z-20 flex items-center justify-between">
+            <!-- Mobile Brand or Desktop Breadcrumb -->
+            <div class="flex items-center gap-3">
+                <div class="lg:hidden flex items-center gap-2">
+                    <span class="text-xl font-black text-slate-900">Teman<span class="text-brand-900">Jalan</span></span>
+                </div>
+                <div class="hidden lg:flex items-center gap-2 text-xs font-medium text-slate-500">
+                    <span>Ruang keluarga</span>
+                    <span>/</span>
+                    <span id="breadcrumb-title" class="text-slate-900 font-semibold">Pantau lokasi</span>
+                </div>
+            </div>
+
+            <!-- Top Right Indicators -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Mode Simulasi Button -->
+                <button onclick="toggleDemo()" id="btn-mode-simulasi" class="px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition shadow-sm flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400" id="simulasi-dot"></span>
+                    <span>Mode simulasi</span>
+                </button>
+
+                <!-- SOS Top Pill Indicator -->
+                <button onclick="switchTab('sos')" id="pill-sos-alert" class="px-3 py-1.5 rounded-full text-xs font-bold border border-red-200 bg-red-50 text-red-600 transition flex items-center gap-1.5 animate-pulse">
+                    <i class="fas fa-triangle-exclamation"></i>
+                    <span>SOS aktif</span>
+                    <span id="sos-count-pill" class="w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ml-0.5">1</span>
+                </button>
+
+                <!-- Time -->
+                <div id="clock-wib" class="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-full font-mono">
+                    09.41 WIB
+                </div>
+
+                <!-- Config trigger for mobile -->
+                <button onclick="openConfigModal()" class="lg:hidden w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-xs">
+                    <i class="fas fa-gear"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Inner Container -->
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <!-- TAB 1: PANTAU LOKASI                                      -->
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <section id="view-pantau" class="tab-view space-y-6">
+                <!-- Page Title -->
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Tetap dekat, dari jauh.</h1>
+                    <p class="text-sm text-slate-500 mt-1 font-medium">Lokasi tongkat dalam satu genggaman</p>
+                </div>
+
+                <!-- SOS Alert Banner (shown when SOS active) -->
+                <div id="banner-sos-home" onclick="switchTab('sos')" class="cursor-pointer bg-red-50 border border-red-200/80 rounded-2xl p-4 flex items-center justify-between transition hover:bg-red-100/60 shadow-sm">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0">
+                            <i class="fas fa-triangle-exclamation text-sm"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-red-600">Simulasi • SOS Baru</span>
+                            </div>
+                            <p class="text-sm sm:text-base font-bold text-slate-900 mt-0.5">Pak Budi meminta bantuan</p>
+                            <p class="text-xs text-slate-500 font-medium mt-0.5"><span id="banner-sos-time">09.41 WIB</span> • Lihat & tanggapi</p>
+                        </div>
+                    </div>
+                    <button class="hidden sm:flex px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition shadow-sm shadow-red-600/20">
+                        Lihat & tanggapi
+                    </button>
+                    <i class="fas fa-chevron-right text-slate-400 sm:hidden"></i>
+                </div>
+
+                <!-- Grid Layout: Map & Stats -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+                    <!-- Map Card (2 cols) -->
+                    <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                        <!-- Card Header -->
+                        <div class="p-4 sm:p-5 pb-3 flex items-center justify-between border-b border-slate-100">
+                            <h2 class="font-bold text-base text-slate-900">Lokasi tongkat</h2>
+                            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span>GPS aktif</span>
+                            </div>
+                        </div>
+
+                        <!-- Map Container -->
+                        <div class="relative w-full h-[340px] sm:h-[420px] bg-slate-100">
+                            <div id="map-pantau" class="w-full h-full"></div>
+
+                            <!-- Map Floating Controls -->
+                            <div class="absolute bottom-4 right-4 z-[400] flex flex-col gap-2">
+                                <button onclick="recenterMap('pantau')" class="w-10 h-10 rounded-2xl bg-white shadow-md border border-slate-200 text-slate-700 flex items-center justify-center hover:bg-slate-50 active:scale-95 transition" title="Pusatkan posisi">
+                                    <i class="fas fa-crosshairs text-sm"></i>
+                                </button>
+                            </div>
+                            <div class="absolute bottom-4 left-4 z-[400] bg-white/95 backdrop-blur px-3 py-1.5 rounded-full shadow-sm border border-slate-200 text-[11px] font-semibold text-slate-600 flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                <span>GPS aktif • akurasi ±5 m</span>
+                            </div>
+                        </div>
+
+                        <!-- Card Footer: Address Info -->
+                        <div class="p-4 sm:p-5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-slate-100">
+                            <div>
+                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lokasi Terkini</p>
+                                <h3 id="addr-pantau" class="text-base font-extrabold text-slate-900 mt-0.5">Jl. Ir. H. Juanda No. 42</h3>
+                                <p class="text-xs text-slate-500 font-medium">Dago, Coblong, Kota Bandung</p>
+                            </div>
+                            <div class="text-xs text-slate-400 font-medium flex items-center gap-1 self-start sm:self-center">
+                                <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+                                <span id="time-update-pantau">Diperbarui 2 detik lalu</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Condition & Device Info -->
+                    <div class="space-y-6">
+                        <!-- Device Status Card -->
+                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-10 h-10 rounded-2xl bg-brand-50 flex items-center justify-center text-brand-900">
+                                        <i class="fas fa-wand-magic-sparkles text-sm"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-bold text-sm text-slate-900">Tongkat Pak Budi</h3>
+                                        <p class="text-xs text-slate-400 font-medium">TJ-024 • Baterai <span id="bat-text-p">82%</span></p>
+                                    </div>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 flex items-center gap-1">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Kondisi Saat Ini -->
+                        <div class="space-y-3">
+                            <h3 class="text-sm font-bold text-slate-900 px-1">Kondisi saat ini</h3>
+                            <div class="grid grid-cols-2 gap-3">
+                                <!-- Status Berjalan -->
+                                <div class="bg-brand-50/70 border border-brand-100 rounded-2xl p-4">
+                                    <div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-900 flex items-center justify-center mb-2.5">
+                                        <i class="fas fa-person-walking text-sm"></i>
+                                    </div>
+                                    <p id="kondisi-gerak" class="font-bold text-sm text-slate-900">Berjalan</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">Ke arah utara • 3 km/j</p>
+                                </div>
+
+                                <!-- Status Zona Aman -->
+                                <div class="bg-amber-50/60 border border-amber-100 rounded-2xl p-4">
+                                    <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center mb-2.5">
+                                        <i class="fas fa-shield-halved text-sm"></i>
+                                    </div>
+                                    <p id="kondisi-zona" class="font-bold text-sm text-slate-900">Di zona aman</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">Radius rumah 500 m</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Informasi Perangkat -->
+                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-3">
+                            <h3 class="text-sm font-bold text-slate-900 mb-1">Informasi perangkat</h3>
+                            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100">
+                                <span class="text-slate-500 font-medium">Perangkat</span>
+                                <span class="font-bold text-slate-900">TJ-024</span>
+                            </div>
+                            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100">
+                                <span class="text-slate-500 font-medium">Baterai</span>
+                                <span id="bat-info" class="font-bold text-slate-900">82%</span>
+                            </div>
+                            <div class="flex items-center justify-between text-xs py-1">
+                                <span class="text-slate-500 font-medium">Akurasi GPS</span>
+                                <span class="font-bold text-slate-900">±5 m</span>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="space-y-2.5">
+                            <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
+                                <i class="fas fa-phone text-xs"></i>
+                                <span>Hubungi Pak Budi</span>
+                            </a>
+                            <button onclick="switchTab('kamera')" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center gap-2 transition">
+                                <i class="fas fa-video text-xs"></i>
+                                <span>Lihat kamera</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <!-- TAB 2: KAMERA LANGSUNG                                    -->
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <section id="view-kamera" class="tab-view space-y-6 hidden">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Lihat dari sudutnya.</h1>
+                    <p class="text-sm text-slate-500 mt-1 font-medium">Pantau lingkungan lewat kamera tongkat</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Left: Camera Video Frame (2 cols) -->
+                    <div class="lg:col-span-2 space-y-4">
+                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden p-4 sm:p-5">
+                            <!-- Card Header -->
+                            <div class="flex items-center justify-between mb-3.5">
+                                <h3 class="font-bold text-base text-slate-900">Kamera tongkat Pak Budi</h3>
+                                <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">720p</span>
+                            </div>
+
+                            <!-- Live Camera Video Canvas/Image -->
+                            <div class="relative w-full aspect-video bg-slate-900 rounded-2xl overflow-hidden shadow-inner flex items-center justify-center">
+                                <img id="live-cam-image" src="https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1000&q=80" alt="ESP32 Live Camera" class="w-full h-full object-cover">
+
+                                <!-- Top Badges -->
+                                <div class="absolute top-3 left-3 flex items-center gap-2">
+                                    <div class="px-3 py-1 rounded-full bg-brand-900/80 backdrop-blur text-white text-xs font-bold flex items-center gap-1.5 shadow">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                        <span>SIMULASI • LIVE</span>
+                                    </div>
+                                </div>
+
+                                <!-- Bottom Info Overlay -->
+                                <div class="absolute bottom-0 inset-x-0 p-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white">
+                                    <p id="cam-overlay-info" class="text-xs sm:text-sm font-semibold">09:41:08 WIB • Jl. Ir. H. Juanda</p>
+                                </div>
+                            </div>
+
+                            <!-- Control Bar -->
+                            <div class="flex items-center justify-between mt-4 px-2">
+                                <div class="flex items-center gap-3">
+                                    <button class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 transition">
+                                        <i class="fas fa-pause text-xs"></i>
+                                    </button>
+                                    <div class="flex items-center gap-2">
+                                        <i class="fas fa-wifi text-emerald-600 text-sm"></i>
+                                        <div>
+                                            <p class="text-xs font-bold text-slate-900">Terhubung</p>
+                                            <p class="text-[10px] text-slate-400 font-medium">Jeda tayang ±2 detik</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 transition" title="Audio">
+                                        <i class="fas fa-volume-high text-xs"></i>
+                                    </button>
+                                    <button onclick="toggleFullscreenCam()" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 transition" title="Layar penuh">
+                                        <i class="fas fa-expand text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="text-xs text-slate-400 text-center font-medium">Kamera tidak menggantikan kewaspadaan pengguna.</p>
+                    </div>
+
+                    <!-- Right: AI Recognition / Detection Cards -->
+                    <div class="space-y-6">
+                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+                            <div>
+                                <h3 class="font-bold text-sm text-slate-900">Kondisi terpantau</h3>
+                                <p class="text-xs text-slate-400 font-medium mt-0.5">Gambaran lingkungan dari kamera</p>
+                            </div>
+
+                            <!-- Card 1 -->
+                            <div class="bg-brand-50/70 border border-brand-100 rounded-2xl p-4 flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-900 flex items-center justify-center shrink-0 mt-0.5">
+                                    <i class="fas fa-person-walking text-sm"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Trotoar di depan</h4>
+                                    <p id="deteksi-trotoar" class="text-xs text-slate-500 mt-0.5">Jalur pejalan kaki terlihat jelas</p>
+                                </div>
+                            </div>
+
+                            <!-- Card 2 -->
+                            <div class="bg-amber-50/60 border border-amber-100 rounded-2xl p-4 flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+                                    <i class="fas fa-car text-sm"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Lalu lintas ringan</h4>
+                                    <p class="text-xs text-slate-500 mt-0.5">Tetap waspada saat menyeberang</p>
+                                </div>
+                            </div>
+
+                            <!-- Privacy Notice -->
+                            <div class="bg-slate-50 border border-slate-100 rounded-2xl p-4 flex items-start gap-3">
+                                <i class="fas fa-lock text-slate-400 text-xs mt-1 shrink-0"></i>
+                                <div>
+                                    <h4 class="font-bold text-xs text-slate-800">Hanya untuk keluarga</h4>
+                                    <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                                        Kamera dibagikan atas persetujuan Pak Budi. Cuplikan ini adalah simulasi.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Button -->
+                        <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
+                            <i class="fas fa-phone text-xs"></i>
+                            <span>Hubungi Pak Budi</span>
+                        </a>
+                        <p class="text-xs text-slate-400 text-center font-medium">Akses kamera hanya untuk keluarga yang mendapat persetujuan Pak Budi.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <!-- TAB 3: AREA SEKITAR                                       -->
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <section id="view-sekitar" class="tab-view space-y-6 hidden">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Kenali area sekitar.</h1>
+                    <p class="text-sm text-slate-500 mt-1 font-medium">Tempat penting di dekat Pak Budi</p>
+                </div>
+
+                <!-- Search and Filter Bar -->
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                        <input type="text" placeholder="Cari tempat di sekitar Pak Budi" class="w-full pl-11 pr-4 py-3 bg-white rounded-2xl border border-slate-200/80 text-sm focus:outline-none focus:ring-2 focus:ring-brand-900">
+                    </div>
+                    <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+                        <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-brand-900 text-white whitespace-nowrap">Semua</button>
+                        <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">Kesehatan</button>
+                        <button class="px-5 py-2.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">Ruang publik</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Map Column -->
+                    <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                        <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100">
+                            <h3 class="font-bold text-base text-slate-900">Area sekitar Pak Budi</h3>
+                            <span class="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">Radius 1 km</span>
+                        </div>
+                        <div class="relative w-full h-[360px] sm:h-[420px] bg-slate-100">
+                            <div id="map-sekitar" class="w-full h-full"></div>
+                        </div>
+                        <div class="p-4 text-xs text-slate-400 flex items-center gap-2 border-t border-slate-100">
+                            <i class="fas fa-location-dot text-brand-900"></i>
+                            <span>Dari lokasi tongkat • Jarak & tempat simulasi</span>
+                        </div>
+                    </div>
+
+                    <!-- Places List Column -->
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between px-1">
+                            <h3 class="font-bold text-base text-slate-900">Dekat dari Pak Budi</h3>
+                            <span class="text-xs text-slate-400 font-medium">3 tempat</span>
+                        </div>
+
+                        <!-- Place 1: Taman Dago -->
+                        <div onclick="selectRouteTo('Taman Dago', 180, 4)" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-11 h-11 rounded-2xl bg-brand-50 text-brand-900 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-tree text-base"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-900 group-hover:text-brand-900 transition">Taman Dago</h4>
+                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Ruang publik • Jl. Ir. H. Juanda</p>
+                                    <p class="text-xs font-semibold text-brand-900 mt-1">180 m • ±4 menit berjalan</p>
+                                </div>
+                            </div>
+                            <i class="fas fa-chevron-right text-slate-400 group-hover:translate-x-1 transition text-xs"></i>
+                        </div>
+
+                        <!-- Place 2: Apotek Dago -->
+                        <div onclick="selectRouteTo('Apotek Dago', 450, 9)" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-plus text-base"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-900 group-hover:text-brand-900 transition">Apotek Dago</h4>
+                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Kesehatan • Jl. Ganesa</p>
+                                    <p class="text-xs font-semibold text-brand-900 mt-1">450 m • ±9 menit berjalan</p>
+                                </div>
+                            </div>
+                            <i class="fas fa-chevron-right text-slate-400 group-hover:translate-x-1 transition text-xs"></i>
+                        </div>
+
+                        <!-- Place 3: Puskesmas Dago -->
+                        <div onclick="selectRouteTo('Puskesmas Dago', 800, 16)" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-brand-500 shadow-sm transition flex items-center justify-between group">
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-hospital text-base"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-900 group-hover:text-brand-900 transition">Puskesmas Dago</h4>
+                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Kesehatan • Jl. Ir. H. Juanda</p>
+                                    <p class="text-xs font-semibold text-brand-900 mt-1">800 m • ±16 menit berjalan</p>
+                                </div>
+                            </div>
+                            <i class="fas fa-chevron-right text-slate-400 group-hover:translate-x-1 transition text-xs"></i>
+                        </div>
+
+                        <p class="text-xs text-slate-400 px-1 font-medium">Pilih tempat untuk melihat rute perjalanan.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <!-- TAB 4: RUTE PERJALANAN                                    -->
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <section id="view-rute" class="tab-view space-y-6 hidden">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Temani sampai tujuan.</h1>
+                    <p class="text-sm text-slate-500 mt-1 font-medium">Rencanakan perjalanan bersama</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Left: Route Map & Summary Card (2 cols) -->
+                    <div class="lg:col-span-2 space-y-4">
+                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                            <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100">
+                                <h3 class="font-bold text-base text-slate-900">Rute jalan kaki</h3>
+                                <span class="text-xs font-bold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full">Disarankan</span>
+                            </div>
+                            <div class="relative w-full h-[340px] sm:h-[400px] bg-slate-100">
+                                <div id="map-rute" class="w-full h-full"></div>
+                            </div>
+                            <!-- Route Stats Banner -->
+                            <div class="p-5 bg-brand-900 text-white rounded-b-3xl grid grid-cols-3 divide-x divide-white/10 text-center">
+                                <div>
+                                    <p class="text-xl sm:text-2xl font-black" id="rute-durasi">9 menit</p>
+                                    <p class="text-xs text-white/70 font-medium mt-0.5">Waktu tempuh</p>
+                                </div>
+                                <div>
+                                    <p class="text-xl sm:text-2xl font-black" id="rute-jarak">450 m</p>
+                                    <p class="text-xs text-white/70 font-medium mt-0.5">Jarak</p>
+                                </div>
+                                <div>
+                                    <p class="text-xl sm:text-2xl font-black" id="rute-langkah">±640</p>
+                                    <p class="text-xs text-white/70 font-medium mt-0.5">Langkah</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="text-xs text-slate-400 font-medium">Data simulasi • Langkah bergantung pada panjang langkah.</p>
+                    </div>
+
+                    <!-- Right: Directions & Turn-by-turn -->
+                    <div class="space-y-5">
+                        <!-- Origin & Destination Card -->
+                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+                            <h3 class="font-bold text-sm text-slate-900 mb-2">Rencanakan perjalanan</h3>
+
+                            <div class="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                                <div class="relative">
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-brand-900 border-2 border-white shadow"></span>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Dari Lokasi Tongkat</p>
+                                    <p class="text-sm font-bold text-slate-900">Pak Budi • Jl. Ir. H. Juanda</p>
+                                </div>
+                                <div class="relative">
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-white shadow"></span>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tujuan</p>
+                                    <p id="rute-tujuan-nama" class="text-sm font-bold text-slate-900">Apotek Dago</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Turn by Turn Instructions -->
+                        <div class="space-y-3">
+                            <h3 class="font-bold text-sm text-slate-900 px-1">Petunjuk perjalanan</h3>
+
+                            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-start gap-3.5">
+                                <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-900 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-arrow-up text-sm"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Lurus sejauh 300 m</h4>
+                                    <p class="text-xs text-slate-500 mt-0.5">Ikuti Jl. Ir. H. Juanda</p>
+                                </div>
+                            </div>
+
+                            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-start gap-3.5">
+                                <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-arrow-turn-down -rotate-90 text-sm"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-xs sm:text-sm text-slate-900">Belok kanan, lanjut 150 m</h4>
+                                    <p class="text-xs text-slate-500 mt-0.5">Apotek Dago berada di sebelah kiri</p>
+                                </div>
+                            </div>
+
+                            <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 flex items-center gap-2.5 text-xs text-amber-900 font-medium">
+                                <i class="fas fa-triangle-exclamation text-amber-600"></i>
+                                <span>1 penyeberangan • Konfirmasi kondisi jalan</span>
+                            </div>
+                        </div>
+
+                        <!-- Action Button -->
+                        <button onclick="startRuteNavigation()" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-brand-900/10">
+                            <i class="fas fa-person-walking text-sm"></i>
+                            <span>Mulai pantau perjalanan</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <!-- TAB 5: RIWAYAT PERJALANAN                                 -->
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <section id="view-riwayat" class="tab-view space-y-6 hidden">
+                <!-- Header with Date Pagination -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Jejak perjalanan.</h1>
+                        <p class="text-sm text-slate-500 mt-1 font-medium">Lihat kembali aktivitas harian Pak Budi</p>
+                    </div>
+
+                    <div class="flex items-center gap-2 self-start sm:self-auto">
+                        <div class="flex items-center bg-white border border-slate-200 rounded-2xl px-3 py-1.5 shadow-sm text-xs font-bold text-slate-700 gap-3">
+                            <button class="hover:text-brand-900"><i class="fas fa-chevron-left text-[10px]"></i></button>
+                            <span>Kamis, 26 November 2026</span>
+                            <button class="hover:text-brand-900"><i class="fas fa-chevron-right text-[10px]"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Date Filter Buttons -->
                 <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-500"><i class="fas fa-camera text-sm"></i></div>
-                    <h2 class="font-bold text-sm">Kamera ESP32-CAM</h2>
+                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50">Hari ini</button>
+                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-brand-900 text-white">Kemarin</button>
+                    <button class="px-5 py-2 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-1.5">
+                        <i class="far fa-calendar text-[11px]"></i>
+                        <span>Pilih tanggal</span>
+                    </button>
                 </div>
-                <span id="cam-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-400">Menunggu</span>
-            </div>
-            <div class="relative flex-1 min-h-[220px] bg-slate-100 dark:bg-slate-800/60 m-3 rounded-xl overflow-hidden flex items-center justify-center">
-                <div id="photo-placeholder" class="text-center text-slate-400 dark:text-slate-500">
-                    <i class="fas fa-image text-4xl mb-2 opacity-25"></i>
-                    <p class="text-xs">Belum ada foto</p>
+
+                <!-- Rekap Kemarin Stats Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div class="bg-brand-900 text-white rounded-3xl p-5 flex flex-col justify-between">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-white/70">Rekap Kemarin</span>
+                        <div class="mt-4">
+                            <p class="text-2xl font-black">3 perjalanan</p>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                        <span class="text-xs text-slate-400 font-medium">Total jarak</span>
+                        <div class="mt-3">
+                            <p class="text-2xl font-black text-slate-900">1,8 km</p>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                        <span class="text-xs text-slate-400 font-medium">Waktu berjalan</span>
+                        <div class="mt-3">
+                            <p class="text-2xl font-black text-slate-900">36 mnt</p>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                        <span class="text-xs text-slate-400 font-medium">Langkah</span>
+                        <div class="mt-3">
+                            <p class="text-2xl font-black text-slate-900">±2.570</p>
+                        </div>
+                    </div>
                 </div>
-                <div id="photo-loader" class="absolute inset-0 bg-slate-900/30 items-center justify-center hidden">
-                    <div class="w-8 h-8 border-[3px] border-white/20 border-t-white rounded-full animate-spin"></div>
+
+                <!-- Perjalanan Pak Budi List -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden p-5 space-y-4">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                        <h3 class="font-bold text-base text-slate-900">Perjalanan Pak Budi</h3>
+                        <span class="text-xs text-slate-400 font-medium">3 perjalanan • WIB</span>
+                    </div>
+
+                    <div class="space-y-3">
+                        <!-- Trip Item 1 -->
+                        <div onclick="openDetailRekap('Rumah → Taman Dago', '07.00 – 07.12', '600 m', '12 menit', '±860')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 hover:border-brand-500 hover:bg-slate-50 transition flex items-center justify-between">
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-person-walking text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-slate-400">07.00 – 07.12</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">✓ Selesai</span>
+                                    </div>
+                                    <h4 class="font-bold text-sm text-slate-900 mt-0.5">Rumah → Taman Dago</h4>
+                                    <p class="text-xs text-slate-400 font-medium">600 m • 12 menit • ±860 langkah</p>
+                                </div>
+                            </div>
+                            <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
+                        </div>
+
+                        <!-- Trip Item 2 -->
+                        <div onclick="openDetailRekap('Taman Dago → Apotek Dago', '07.30 – 07.39', '450 m', '9 menit', '±640')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 hover:border-brand-500 hover:bg-slate-50 transition flex items-center justify-between">
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-person-walking text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-slate-400">07.30 – 07.39</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">✓ Selesai</span>
+                                    </div>
+                                    <h4 class="font-bold text-sm text-slate-900 mt-0.5">Taman Dago → Apotek Dago</h4>
+                                    <p class="text-xs text-slate-400 font-medium">450 m • 9 menit • ±640 langkah</p>
+                                </div>
+                            </div>
+                            <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
+                        </div>
+
+                        <!-- Trip Item 3 -->
+                        <div onclick="openDetailRekap('Apotek Dago → Rumah', '07.50 – 08.05', '750 m', '15 menit', '±1.070')" class="cursor-pointer p-4 rounded-2xl border border-slate-100 hover:border-brand-500 hover:bg-slate-50 transition flex items-center justify-between">
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-person-walking text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-slate-400">07.50 – 08.05</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">✓ Selesai</span>
+                                    </div>
+                                    <h4 class="font-bold text-sm text-slate-900 mt-0.5">Apotek Dago → Rumah</h4>
+                                    <p class="text-xs text-slate-400 font-medium">750 m • 15 menit • ±1.070 langkah</p>
+                                </div>
+                            </div>
+                            <i class="fas fa-chevron-right text-slate-400 text-xs"></i>
+                        </div>
+                    </div>
                 </div>
-                <img id="foto-img" class="absolute inset-0 w-full h-full object-cover rounded-xl hidden" alt="Kamera ESP32-CAM" />
+
+                <p class="text-xs text-slate-400 text-center font-medium">Data simulasi • Riwayat lokasi hanya untuk keluarga.</p>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <!-- TAB 5B: DETAIL REKAP PERJALANAN (PAGE 5 / 11)              -->
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <section id="view-detail-rekap" class="tab-view space-y-6 hidden">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Rekap perjalanan.</h1>
+                        <p class="text-sm text-slate-500 mt-1 font-medium">Rute, waktu, dan tempat yang dikunjungi</p>
+                    </div>
+                    <button onclick="switchTab('riwayat')" class="flex items-center gap-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 px-4 py-2 rounded-xl hover:bg-slate-50 transition">
+                        <i class="fas fa-arrow-left"></i>
+                        <span>Kembali ke riwayat</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 space-y-4">
+                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                            <div class="p-5 flex items-center justify-between border-b border-slate-100">
+                                <div>
+                                    <h3 id="rekap-detail-title" class="font-extrabold text-base text-slate-900">Taman Dago → Apotek Dago</h3>
+                                    <p id="rekap-detail-date" class="text-xs text-slate-400 font-medium mt-0.5">26 Nov 2026 • 07.30 – 07.39 WIB</p>
+                                </div>
+                                <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full">✓ Selesai</span>
+                            </div>
+                            <div class="relative w-full h-[360px] bg-slate-100">
+                                <div id="map-rekap" class="w-full h-full"></div>
+                            </div>
+                            <div class="p-5 bg-white grid grid-cols-3 divide-x divide-slate-100 text-center border-t border-slate-100">
+                                <div>
+                                    <p id="rekap-d-jarak" class="text-xl sm:text-2xl font-black text-slate-900">450 m</p>
+                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Jarak ditempuh</p>
+                                </div>
+                                <div>
+                                    <p id="rekap-d-durasi" class="text-xl sm:text-2xl font-black text-slate-900">9 menit</p>
+                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Durasi</p>
+                                </div>
+                                <div>
+                                    <p id="rekap-d-langkah" class="text-xl sm:text-2xl font-black text-slate-900">±640</p>
+                                    <p class="text-xs text-slate-400 font-medium mt-0.5">Langkah</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-5">
+                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+                            <h3 class="font-bold text-sm text-slate-900">Linimasa perjalanan</h3>
+                            <div class="relative pl-6 space-y-5 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 text-xs">
+                                <div class="relative">
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-brand-900 border-2 border-white"></span>
+                                    <span class="font-bold text-slate-400">07.30</span>
+                                    <h4 class="font-bold text-slate-900 mt-0.5">Berangkat dari Taman Dago</h4>
+                                    <p class="text-slate-500 text-[11px]">Mulai berjalan menuju apotek</p>
+                                </div>
+                                <div class="relative">
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-slate-400 border-2 border-white"></span>
+                                    <span class="font-bold text-slate-400">07.34</span>
+                                    <h4 class="font-bold text-slate-900 mt-0.5">Melewati Jl. Ir. H. Juanda</h4>
+                                    <p class="text-slate-500 text-[11px]">Melanjutkan ke Jl. Ganesa</p>
+                                </div>
+                                <div class="relative">
+                                    <span class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
+                                    <span class="font-bold text-slate-400">07.39</span>
+                                    <h4 class="font-bold text-slate-900 mt-0.5">Tiba di Apotek Dago</h4>
+                                    <p class="text-slate-500 text-[11px]">Perjalanan selesai</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button onclick="shareRekap()" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center gap-2 transition">
+                            <i class="fas fa-share-nodes text-xs"></i>
+                            <span>Bagikan rekap perjalanan</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <!-- TAB 6: PUSAT SOS / PERINGATAN SOS (PAGE 4 / 8)             -->
+            <!-- ══════════════════════════════════════════════════════════ -->
+            <section id="view-sos" class="tab-view space-y-6 hidden">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Peringatan SOS</h1>
+                    <p class="text-sm text-slate-500 mt-1 font-medium">Segera konfirmasi kondisi Pak Budi</p>
+                </div>
+
+                <!-- Emergency SOS Card -->
+                <div class="bg-danger-700 text-white rounded-3xl p-6 sm:p-7 shadow-lg shadow-danger-700/20 relative overflow-hidden">
+                    <div class="flex items-start justify-between relative z-10">
+                        <div>
+                            <span class="text-[11px] font-black tracking-wider uppercase bg-white/20 px-3 py-1 rounded-full">
+                                SOS Diterima • Simulasi
+                            </span>
+                            <h2 class="text-2xl sm:text-4xl font-black mt-3 tracking-tight">Pak Budi meminta bantuan</h2>
+                            <p class="text-xs sm:text-sm text-white/80 font-medium mt-1">Tombol tongkat TJ-024 • <span id="sos-time-tag">09.41 WIB</span></p>
+                        </div>
+                        <i class="fas fa-triangle-exclamation text-4xl sm:text-5xl text-white/90"></i>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Map of SOS Location -->
+                    <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col">
+                        <div class="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100">
+                            <h3 class="font-bold text-base text-slate-900">Lokasi GPS Terakhir</h3>
+                            <span class="text-xs font-semibold text-red-600 bg-red-50 px-3 py-1 rounded-full animate-pulse">Pin Darurat</span>
+                        </div>
+                        <div class="relative w-full h-[340px] sm:h-[400px] bg-slate-100">
+                            <div id="map-sos" class="w-full h-full"></div>
+                        </div>
+                        <div class="p-4 sm:p-5 bg-white border-t border-slate-100">
+                            <h4 id="sos-addr" class="font-extrabold text-base text-slate-900">Jl. Ir. H. Juanda No. 42</h4>
+                            <p class="text-xs text-slate-500 font-medium mt-0.5">Dago, Bandung • Diperbarui 2 detik lalu</p>
+                        </div>
+                    </div>
+
+                    <!-- Actions & Response Panel -->
+                    <div class="space-y-5">
+                        <!-- Tanggapan Keluarga Box -->
+                        <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+                            <h3 class="font-bold text-sm text-slate-900">Tanggapan keluarga</h3>
+                            <div id="box-respon-status" class="bg-red-50/70 border border-red-100 rounded-2xl p-4 flex items-start gap-3">
+                                <div class="w-7 h-7 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0 mt-0.5">
+                                    <i class="far fa-clock text-xs"></i>
+                                </div>
+                                <div>
+                                    <h4 id="txt-respon-title" class="font-bold text-xs text-slate-900">Belum ada keluarga merespons</h4>
+                                    <p id="txt-respon-sub" class="text-[11px] text-slate-500 mt-0.5">Pilih "Saya tangani" untuk memberi kabar.</p>
+                                </div>
+                            </div>
+
+                            <button onclick="tanganiSos()" id="btn-tangani" class="w-full py-3.5 px-4 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow">
+                                <i class="fas fa-check"></i>
+                                <span>Saya tangani</span>
+                            </button>
+                        </div>
+
+                        <!-- Quick Actions -->
+                        <div class="space-y-2.5">
+                            <span class="text-xs font-bold text-slate-400 px-1 uppercase tracking-wider">Tindakan cepat</span>
+                            <a href="tel:08123456789" class="w-full py-3.5 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-md shadow-red-600/20">
+                                <i class="fas fa-phone text-xs"></i>
+                                <span>Hubungi Pak Budi</span>
+                            </a>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <button onclick="switchTab('kamera')" class="py-3 px-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                    <i class="fas fa-video text-xs"></i>
+                                    <span>Lihat kamera</span>
+                                </button>
+                                <button onclick="openExternalGmaps()" class="py-3 px-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                    <i class="fas fa-location-arrow text-xs"></i>
+                                    <span>Arah ke lokasi</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Emergency Contact Link -->
+                        <div class="text-center pt-2">
+                            <a href="tel:112" class="text-xs font-bold text-red-600 hover:underline">
+                                Hubungi layanan darurat setempat (112)
+                            </a>
+                            <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                                Konfirmasi kondisi Pak Budi. Bantuan darurat tidak dipanggil otomatis oleh aplikasi.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ╔══════════════════════════════════════════════════════════════╗ -->
+    <!-- ║                     MOBILE BOTTOM NAV                        ║ -->
+    <!-- ╚══════════════════════════════════════════════════════════════╝ -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 py-1.5 z-40 flex items-center justify-around pb-safe">
+        <button onclick="switchTab('pantau')" id="nav-m-pantau" class="nav-m-btn flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl transition text-slate-400">
+            <i class="fas fa-location-dot text-base"></i>
+            <span class="text-[10px] font-semibold">Pantau</span>
+        </button>
+
+        <button onclick="switchTab('kamera')" id="nav-m-kamera" class="nav-m-btn flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl transition text-slate-400">
+            <i class="fas fa-video text-base"></i>
+            <span class="text-[10px] font-semibold">Kamera</span>
+        </button>
+
+        <button onclick="switchTab('sekitar')" id="nav-m-sekitar" class="nav-m-btn flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl transition text-slate-400">
+            <i class="far fa-compass text-base"></i>
+            <span class="text-[10px] font-semibold">Sekitar</span>
+        </button>
+
+        <button onclick="switchTab('rute')" id="nav-m-rute" class="nav-m-btn flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl transition text-slate-400">
+            <i class="fas fa-route text-base"></i>
+            <span class="text-[10px] font-semibold">Rute</span>
+        </button>
+
+        <button onclick="switchTab('riwayat')" id="nav-m-riwayat" class="nav-m-btn flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl transition text-slate-400">
+            <i class="fas fa-clock-rotate-left text-base"></i>
+            <span class="text-[10px] font-semibold">Riwayat</span>
+        </button>
+    </nav>
+
+    <!-- ╔══════════════════════════════════════════════════════════════╗ -->
+    <!-- ║                 FIREBASE CONFIG MODAL                        ║ -->
+    <!-- ╚══════════════════════════════════════════════════════════════╝ -->
+    <div id="config-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-scale-in">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-brand-50 text-brand-900 flex items-center justify-center">
+                        <i class="fas fa-database text-sm"></i>
+                    </div>
+                    <h3 class="font-bold text-base text-slate-900">Pengaturan Firebase</h3>
+                </div>
+                <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-700 text-lg">
+                    <i class="fas fa-xmark"></i>
+                </button>
             </div>
-            <!-- Keterangan Objek -->
-            <div class="px-4 py-2 border-t border-slate-100 dark:border-slate-800">
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mb-1"><i class="fas fa-eye mr-1"></i>Objek Terlihat:</p>
-                <p id="cam-objek" class="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">—</p>
-            </div>
-            <div class="px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 flex items-center gap-2">
-                <i class="far fa-clock"></i>
-                <span id="foto-time">Belum diperbarui</span>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">URL Realtime Database</label>
+                    <input id="firebase-url-input" type="url" placeholder="https://project-id-default-rtdb.asia-southeast1.firebasedatabase.app"
+                        class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-900 transition" />
+                    <p class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+                        Cukup paste URL database Firebase Anda. Sistem akan otomatis menambahkan <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600 font-bold">/tongkat.json</code> jika belum ada.
+                    </p>
+                </div>
+
+                <div id="config-status" class="hidden px-4 py-2.5 rounded-xl text-xs font-semibold"></div>
+
+                <div class="flex gap-2.5 pt-2">
+                    <button onclick="saveFirebaseUrl()" class="flex-1 py-3 rounded-2xl bg-brand-900 hover:bg-brand-950 text-white font-bold text-sm transition shadow">
+                        Simpan & Hubungkan
+                    </button>
+                    <button onclick="clearFirebaseUrl()" class="px-4 py-3 rounded-2xl bg-red-50 text-red-600 hover:bg-red-100 font-bold text-sm transition" title="Hapus URL">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- ====== ROW 2: Sensor Jarak + Status ====== -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    <!-- Toast Notification Box -->
+    <div id="toast-box" class="fixed top-5 right-5 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
 
-        <!-- Sensor Jarak -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
-            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                <div class="flex items-center gap-2">
-                    <div id="dist-icon-box" class="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500 transition-colors"><i class="fas fa-ruler text-sm"></i></div>
-                    <h2 class="font-bold text-sm">Sensor Jarak Ultrasonik</h2>
-                </div>
-                <span id="dist-badge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 transition-colors">AMAN</span>
-            </div>
-            <div class="p-5">
-                <!-- Big Number -->
-                <div class="flex items-baseline gap-2 mb-4">
-                    <span id="dist-value" class="text-5xl font-black tabular-nums transition-colors text-emerald-500">—</span>
-                    <span class="text-lg font-bold text-slate-400">cm</span>
-                </div>
-                <!-- Distance Bar -->
-                <div class="relative h-5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden mb-4">
-                    <div id="dist-bar" class="absolute inset-y-0 left-0 rounded-full bg-emerald-500 transition-all duration-700 ease-out bar-glow-green" style="width: 0%">
-                    </div>
-                    <div class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white mix-blend-difference"><span id="dist-bar-text">0%</span></div>
-                </div>
-                <!-- Objek Sekitar -->
-                <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mb-1"><i class="fas fa-broadcast-tower mr-1"></i>Keterangan Objek Sekitar</p>
-                    <p id="objek-text" class="text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">Menunggu data sensor...</p>
-                </div>
-            </div>
-        </div>
+    <!-- ╔══════════════════════════════════════════════════════════════╗ -->
+    <!-- ║                     JAVASCRIPT LOGIC                         ║ -->
+    <!-- ╚══════════════════════════════════════════════════════════════╝ -->
+    <script>
+        // App State
+        const APP = {
+            currentTab: 'pantau',
+            maps: { pantau: null, sekitar: null, rute: null, rekap: null, sos: null },
+            markers: {},
+            polylines: {},
+            trail: [],
+            firebaseUrl: '',
+            fetchInterval: null,
+            demoMode: false,
+            demoTimer: null,
+            demoStep: 0,
+            sosActive: false,
+            alarmAudio: null,
+            coords: { lat: -6.8905, lng: 107.6105 }, // Bandung Dago area matching screenshots!
+            device: { name: 'Tongkat Pak Budi', id: 'TJ-024', battery: 82, online: true },
+        };
 
-        <!-- Status Bahaya & Ringkasan -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
-            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg bg-cyan-500/10 flex items-center justify-center text-cyan-500"><i class="fas fa-shield-halved text-sm"></i></div>
-                    <h2 class="font-bold text-sm">Status & Ringkasan</h2>
-                </div>
-            </div>
-            <div class="p-5 space-y-4">
-                <!-- Status Bahaya Indicator -->
-                <div id="status-box" class="rounded-xl p-4 text-center transition-all duration-500 bg-emerald-500/10 border-2 border-emerald-500/20">
-                    <div id="status-icon" class="text-4xl mb-2">🟢</div>
-                    <p id="status-label" class="text-xl font-black text-emerald-500 transition-colors">AMAN</p>
-                    <p id="status-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Tidak ada halangan terdeteksi</p>
-                </div>
+        // Real route coordinates in Jl. Ir. H. Juanda & Jl. Ganesa (Dago Bandung) matching screenshots
+        const DAGO_PATH = [
+            [-6.8890, 107.6100],
+            [-6.8895, 107.6102],
+            [-6.8900, 107.6104],
+            [-6.8905, 107.6105], // Jl. Ir. H. Juanda No. 42
+            [-6.8912, 107.6108],
+            [-6.8918, 107.6110], // Belok ke Jl. Ganesa
+            [-6.8920, 107.6100],
+            [-6.8922, 107.6092],
+            [-6.8924, 107.6085], // Apotek Dago
+            [-6.8922, 107.6092],
+            [-6.8918, 107.6110],
+            [-6.8905, 107.6105],
+        ];
 
-                <!-- Quick Stats Grid -->
-                <div class="grid grid-cols-2 gap-3">
-                    <!-- SOS -->
-                    <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-center">
-                        <p class="text-[10px] font-bold text-slate-400 mb-1">SOS</p>
-                        <p id="sos-status" class="text-lg font-black text-slate-400">NONAKTIF</p>
-                    </div>
-                    <!-- Data Count -->
-                    <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-center">
-                        <p class="text-[10px] font-bold text-slate-400 mb-1">DATA MASUK</p>
-                        <p id="data-count" class="text-lg font-black text-cyan-500">0</p>
-                    </div>
-                    <!-- Last Update -->
-                    <div class="col-span-2 bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-center">
-                        <p class="text-[10px] font-bold text-slate-400 mb-1">TERAKHIR DIPERBARUI</p>
-                        <p id="last-update" class="text-sm font-bold text-slate-600 dark:text-slate-300 font-mono">—</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+        // Init on DOM loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            initAllMaps();
+            loadStoredFirebase();
+            updateClock();
+            setInterval(updateClock, 1000);
+            switchTab('pantau');
+        });
 
-    <!-- ====== ROW 3: Riwayat Log Real-Time ====== -->
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-            <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-500"><i class="fas fa-clock-rotate-left text-sm"></i></div>
-                <h2 class="font-bold text-sm">Riwayat Log Real-Time</h2>
-                <span id="log-count" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-400">0 / 10</span>
-            </div>
-            <button onclick="clearLog()" class="text-xs text-slate-400 hover:text-red-400 transition font-semibold">
-                <i class="fas fa-trash-can mr-1"></i>Bersihkan
-            </button>
-        </div>
-        <div class="overflow-x-auto nice-scroll">
-            <table class="w-full text-sm">
-                <thead>
-                    <tr class="text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50 dark:bg-slate-800/40">
-                        <th class="px-4 py-2.5 text-left">No</th>
-                        <th class="px-4 py-2.5 text-left">Waktu</th>
-                        <th class="px-4 py-2.5 text-center">Jarak</th>
-                        <th class="px-4 py-2.5 text-center">Status</th>
-                        <th class="px-4 py-2.5 text-center">SOS</th>
-                        <th class="px-4 py-2.5 text-left">Objek Sekitar</th>
-                        <th class="px-4 py-2.5 text-left">Koordinat</th>
-                    </tr>
-                </thead>
-                <tbody id="log-body" class="divide-y divide-slate-100 dark:divide-slate-800">
-                    <tr id="log-empty">
-                        <td colspan="7" class="px-4 py-10 text-center text-slate-400 dark:text-slate-500">
-                            <i class="fas fa-inbox text-2xl mb-2 opacity-25 block"></i>
-                            Belum ada data masuk
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
+        // ============================================================
+        //  TAB SWITCHING LOGIC
+        // ============================================================
+        function switchTab(tabId) {
+            APP.currentTab = tabId;
 
-</main>
+            // Hide all tab views
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
 
-<!-- ====== Footer ====== -->
-<footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
-    <p>🦯 <b>TEMAN JALAN</b> — Tongkat Elektronik Mandiri Aman Navigasi untuk Jalan &copy; 2026</p>
-    <p class="mt-1 opacity-70">ESP32 &middot; Firebase RTDB &middot; Leaflet.js &middot; Tailwind CSS &middot; Web Audio API</p>
-</footer>
+            // Show selected view
+            const targetView = document.getElementById('view-' + tabId);
+            if (targetView) targetView.classList.remove('hidden');
 
-<!-- Toast Container -->
-<div id="toast-box" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 items-end"></div>
+            // Update Breadcrumb
+            const titles = {
+                pantau: 'Pantau lokasi',
+                kamera: 'Kamera langsung',
+                sekitar: 'Area sekitar',
+                rute: 'Rute perjalanan',
+                riwayat: 'Riwayat perjalanan',
+                'detail-rekap': 'Detail rekap perjalanan',
+                sos: 'Peringatan SOS'
+            };
+            const bc = document.getElementById('breadcrumb-title');
+            if (bc) bc.textContent = titles[tabId] || 'Pantau lokasi';
 
-<!-- ╔══════════════════════════════════════════════════════════════╗ -->
-<!-- ║                       JAVASCRIPT                            ║ -->
-<!-- ╚══════════════════════════════════════════════════════════════╝ -->
-<script>
-// ================================================================
-//  STATE
-// ================================================================
-const S = {
-    map: null, marker: null, circle: null, polyline: null, tileLayer: null,
-    trail: [], autoCenter: true, darkMode: true,
-    pos: { lat: -7.2575, lng: 112.7521 },       // default: Surabaya
-    firebaseUrl: '',
-    fetchTimer: null,
-    demoMode: false, demoTimer: null, demoStep: 0,
-    logEntries: [], dataCount: 0,
-    sosActive: false,
-    alarm: { ctx: null, osc: null, gain: null, interval: null, muted: false },
-};
+            // Desktop Nav Highlight
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.remove('bg-brand-50', 'text-brand-900', 'font-bold');
+                btn.classList.add('text-slate-600');
+            });
+            const dBtn = document.getElementById('nav-d-' + tabId);
+            if (dBtn && tabId !== 'sos') {
+                dBtn.classList.remove('text-slate-600');
+                dBtn.classList.add('bg-brand-50', 'text-brand-900', 'font-bold');
+            }
 
-// ================================================================
-//  DEMO PATH — Rute simulasi di sekitar ITS Surabaya
-// ================================================================
-const DEMO_PATH = [
-    [-7.2823, 112.7953], [-7.2820, 112.7958], [-7.2816, 112.7964],
-    [-7.2812, 112.7970], [-7.2808, 112.7976], [-7.2803, 112.7981],
-    [-7.2798, 112.7985], [-7.2792, 112.7989], [-7.2786, 112.7991],
-    [-7.2780, 112.7993], [-7.2774, 112.7993], [-7.2768, 112.7991],
-    [-7.2763, 112.7988], [-7.2758, 112.7983], [-7.2754, 112.7977],
-    [-7.2751, 112.7970], [-7.2749, 112.7963], [-7.2748, 112.7955],
-    [-7.2749, 112.7947], [-7.2751, 112.7940], [-7.2755, 112.7934],
-    [-7.2760, 112.7929], [-7.2766, 112.7925], [-7.2773, 112.7923],
-    [-7.2780, 112.7922], [-7.2787, 112.7923], [-7.2794, 112.7926],
-    [-7.2800, 112.7930], [-7.2805, 112.7936], [-7.2809, 112.7943],
-    [-7.2812, 112.7950], [-7.2813, 112.7957], [-7.2812, 112.7964],
-];
+            // Mobile Nav Highlight
+            document.querySelectorAll('.nav-m-btn').forEach(btn => {
+                btn.classList.remove('text-brand-900', 'bg-brand-50', 'font-bold');
+                btn.classList.add('text-slate-400');
+            });
+            const mBtn = document.getElementById('nav-m-' + tabId);
+            if (mBtn) {
+                mBtn.classList.remove('text-slate-400');
+                mBtn.classList.add('text-brand-900', 'bg-brand-50', 'font-bold');
+            }
 
-const DEMO_OBJECTS = [
-    "Jalan aman, trotoar lurus | Kamera: Tidak ada halangan",
-    "AWAS! Tiang listrik di depan | Kamera: Tiang berjarak dekat",
-    "Lubang di trotoar terdeteksi | Kamera: Permukaan tidak rata",
-    "Ada tangga turun di depan | Kamera: Penurunan 3 anak tangga",
-    "Halangan: tempat sampah | Kamera: Objek di sisi kanan jalan",
-    "Pejalan kaki mendekat | Kamera: Orang berjalan berlawanan arah",
-    "Penyeberangan jalan terdeteksi | Kamera: Zebra cross di depan",
-    "BAHAYA! Kendaraan mendekat | Kamera: Motor dari arah kiri",
-    "Jalan mendaki terdeteksi | Kamera: Tanjakan ringan 10 derajat",
-    "Trotoar sempit | Kamera: Lebar jalan kurang dari 1 meter",
-];
-
-const DEMO_PHOTOS = [
-    "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=500&q=80",
-    "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=500&q=80",
-    "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=500&q=80",
-    "https://images.unsplash.com/photo-1476357471311-43c0db9fb2b4?w=500&q=80",
-    "https://images.unsplash.com/photo-1518710843675-2540dd79065c?w=500&q=80",
-];
-
-// ================================================================
-//  INIT
-// ================================================================
-document.addEventListener('DOMContentLoaded', () => {
-    loadTheme();
-    initMap();
-    loadFirebaseUrl();
-    updateClock();
-    setInterval(updateClock, 1000);
-});
-
-// ================================================================
-//  FIREBASE CONNECTION (REST API — fetch GET every 2s)
-// ================================================================
-function loadFirebaseUrl() {
-    const saved = localStorage.getItem('tj-firebase-url');
-    if (saved) {
-        S.firebaseUrl = saved;
-        document.getElementById('firebase-url-input').value = saved;
-        startFetching();
-        toast('success', 'Firebase terhubung dari penyimpanan lokal');
-    }
-}
-
-function saveFirebaseUrl() {
-    let input = document.getElementById('firebase-url-input').value.trim();
-    if (!input) {
-        showConfigStatus('error', 'URL tidak boleh kosong!');
-        return;
-    }
-    // Bersihkan tanda petik jika user copy dengan tanda petik
-    input = input.replace(/^["']|["']$/g, '').trim();
-    if (!input.startsWith('http')) {
-        showConfigStatus('error', 'URL harus diawali http:// atau https://');
-        return;
-    }
-    // Otomatis tambahkan /tongkat.json jika belum ada
-    input = input.replace(/\/+$/, '');
-    if (!input.endsWith('.json')) {
-        if (input.endsWith('/tongkat')) {
-            input += '.json';
-        } else {
-            input += '/tongkat.json';
+            // Invalidate Leaflet Map Size for tab
+            setTimeout(() => {
+                if (tabId === 'pantau' && APP.maps.pantau) APP.maps.pantau.invalidateSize();
+                if (tabId === 'sekitar' && APP.maps.sekitar) APP.maps.sekitar.invalidateSize();
+                if (tabId === 'rute' && APP.maps.rute) APP.maps.rute.invalidateSize();
+                if (tabId === 'detail-rekap' && APP.maps.rekap) APP.maps.rekap.invalidateSize();
+                if (tabId === 'sos' && APP.maps.sos) APP.maps.sos.invalidateSize();
+            }, 100);
         }
-    }
-    document.getElementById('firebase-url-input').value = input;
-    S.firebaseUrl = input;
-    localStorage.setItem('tj-firebase-url', input);
-    showConfigStatus('success', 'URL berhasil disimpan: ' + input);
-    startFetching();
-    setTimeout(closeConfigModal, 1500);
-    toast('success', 'Firebase URL tersimpan & koneksi dimulai');
-}
 
-function clearFirebaseUrl() {
-    localStorage.removeItem('tj-firebase-url');
-    S.firebaseUrl = '';
-    document.getElementById('firebase-url-input').value = '';
-    stopFetching();
-    setConnUI('off');
-    showConfigStatus('info', 'URL dihapus.');
-    toast('info', 'Koneksi Firebase dihapus');
-}
+        // ============================================================
+        //  LEAFLET MAPS INITIALIZATION
+        // ============================================================
+        function initAllMaps() {
+            const tileUrl = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+            const tileOpt = { subdomains: 'abcd', maxZoom: 19, attribution: '&copy; OSM &copy; CARTO' };
 
-function showConfigStatus(type, msg) {
-    const el = document.getElementById('config-status');
-    const colors = { success: 'bg-emerald-500/10 text-emerald-500', error: 'bg-red-500/10 text-red-500', info: 'bg-blue-500/10 text-blue-500' };
-    el.className = `px-4 py-2.5 rounded-xl text-sm font-medium ${colors[type]}`;
-    el.textContent = msg;
-    el.classList.remove('hidden');
-    setTimeout(() => el.classList.add('hidden'), 4000);
-}
+            // 1. Map Pantau
+            APP.maps.pantau = L.map('map-pantau', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
+            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.pantau);
+            L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.pantau);
 
-function startFetching() {
-    stopFetching();
-    fetchData();  // immediate first call
-    S.fetchTimer = setInterval(fetchData, 2000);
-}
+            APP.markers.pantau = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.pantau);
+            APP.polylines.pantau = L.polyline([], { color: '#093c3b', weight: 4, opacity: 0.85, lineJoin: 'round' }).addTo(APP.maps.pantau);
 
-function stopFetching() {
-    if (S.fetchTimer) { clearInterval(S.fetchTimer); S.fetchTimer = null; }
-}
+            // 2. Map Sekitar
+            APP.maps.sekitar = L.map('map-sekitar', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
+            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.sekitar);
+            L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.sekitar);
+            createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.sekitar);
 
-async function fetchData() {
-    if (!S.firebaseUrl) return;
-    try {
-        const res = await fetch(S.firebaseUrl);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data) {
-            setConnUI('on');
-            processData(data);
-        } else {
-            setConnUI('empty');
+            // Add POI markers on Sekitar
+            addPoiMarker(APP.maps.sekitar, -6.8895, 107.6102, 'Taman Dago', 'tree', '#1b7d6d');
+            addPoiMarker(APP.maps.sekitar, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
+            addPoiMarker(APP.maps.sekitar, -6.8880, 107.6120, 'Puskesmas Dago', 'hospital', '#1d4ed8');
+
+            // 3. Map Rute
+            APP.maps.rute = L.map('map-rute', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
+            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.rute);
+            L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.rute);
+            createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.rute);
+            addPoiMarker(APP.maps.rute, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
+
+            const routePts = [
+                [-6.8905, 107.6105],
+                [-6.8918, 107.6110],
+                [-6.8924, 107.6085]
+            ];
+            L.polyline(routePts, { color: '#093c3b', weight: 5, opacity: 0.9 }).addTo(APP.maps.rute);
+
+            // 4. Map Rekap Detail
+            APP.maps.rekap = L.map('map-rekap', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
+            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.rekap);
+            createPersonMarker(APP.coords.lat, APP.coords.lng, 'Taman Dago').addTo(APP.maps.rekap);
+            addPoiMarker(APP.maps.rekap, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
+            L.polyline(routePts, { color: '#093c3b', weight: 5, opacity: 0.9 }).addTo(APP.maps.rekap);
+
+            // 5. Map SOS
+            APP.maps.sos = L.map('map-sos', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 17);
+            L.tileLayer(tileUrl, tileOpt).addTo(APP.maps.sos);
+            APP.markers.sos = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi', true).addTo(APP.maps.sos);
         }
-    } catch (err) {
-        console.error('Fetch error:', err);
-        setConnUI('error');
-    }
-}
 
-// ================================================================
-//  PROCESS INCOMING DATA
-// ================================================================
-function processData(d) {
-    S.dataCount++;
-    document.getElementById('data-count').textContent = S.dataCount;
-    document.getElementById('last-update').textContent = timeNow();
+        function createPersonMarker(lat, lng, label, isSos = false) {
+            const icon = L.divIcon({
+                className: 'custom-person-marker',
+                html: `
+                    <div class="person-pin ${isSos ? 'sos' : ''}">${label}</div>
+                    <div class="pin-dot ${isSos ? 'sos' : ''}"></div>
+                `,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+            return L.marker([lat, lng], { icon });
+        }
 
-    // GPS
-    if (d.latitude !== undefined && d.longitude !== undefined) {
-        moveMarker(d.latitude, d.longitude);
-        document.getElementById('coord-lat').textContent = d.latitude.toFixed(6);
-        document.getElementById('coord-lng').textContent = d.longitude.toFixed(6);
-        document.getElementById('coord-time').textContent = timeNow();
-    }
+        function addPoiMarker(map, lat, lng, title, iconName, color) {
+            const html = `
+                <div style="background: white; border: 2px solid ${color}; border-radius: 12px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: bold; color: ${color}; transform: translate(-50%, -100%);">
+                    <i class="fas fa-${iconName}"></i> ${title}
+                </div>
+            `;
+            const icon = L.divIcon({ className: 'custom-person-marker', html, iconSize: [20, 20], iconAnchor: [10, 10] });
+            return L.marker([lat, lng], { icon }).addTo(map);
+        }
 
-    // Jarak & Bar
-    if (d.jarak_cm !== undefined) setDistance(d.jarak_cm);
+        function recenterMap(mapName) {
+            if (APP.maps[mapName]) {
+                APP.maps[mapName].setView([APP.coords.lat, APP.coords.lng], 16, { animate: true });
+            }
+        }
 
-    // Status Bahaya
-    setDangerStatus(!!d.status_bahaya);
+        // ============================================================
+        //  FIREBASE REST POLLING
+        // ============================================================
+        function loadStoredFirebase() {
+            const saved = localStorage.getItem('tj-firebase-url');
+            if (saved) {
+                APP.firebaseUrl = saved;
+                document.getElementById('firebase-url-input').value = saved;
+                startPolling();
+            }
+        }
 
-    // Objek Sekitar
-    if (d.objek_sekitar) {
-        document.getElementById('objek-text').textContent = d.objek_sekitar;
-        // Extract kamera info for photo panel
-        const camMatch = d.objek_sekitar.match(/Kamera:\s*(.+)/i);
-        document.getElementById('cam-objek').textContent = camMatch ? camMatch[1] : d.objek_sekitar;
-    }
+        function saveFirebaseUrl() {
+            let input = document.getElementById('firebase-url-input').value.trim();
+            if (!input) {
+                showConfigStatus('error', 'URL tidak boleh kosong!');
+                return;
+            }
+            input = input.replace(/^["']|["']$/g, '').trim();
+            if (!input.startsWith('http')) {
+                showConfigStatus('error', 'URL harus diawali http:// atau https://');
+                return;
+            }
+            input = input.replace(/\/+$/, '');
+            if (!input.endsWith('.json')) {
+                if (input.endsWith('/tongkat')) {
+                    input += '.json';
+                } else {
+                    input += '/tongkat.json';
+                }
+            }
+            document.getElementById('firebase-url-input').value = input;
+            APP.firebaseUrl = input;
+            localStorage.setItem('tj-firebase-url', input);
+            showConfigStatus('success', 'Tersimpan: ' + input);
+            startPolling();
+            setTimeout(closeConfigModal, 1200);
+            toast('Firebase URL terhubung!', 'success');
+        }
 
-    // Foto
-    if (d.foto) setPhoto(d.foto);
+        function clearFirebaseUrl() {
+            localStorage.removeItem('tj-firebase-url');
+            APP.firebaseUrl = '';
+            document.getElementById('firebase-url-input').value = '';
+            stopPolling();
+            showConfigStatus('info', 'URL Firebase dihapus');
+        }
 
-    // SOS
-    handleSos(!!d.sos_aktif);
+        function startPolling() {
+            stopPolling();
+            fetchData();
+            APP.fetchInterval = setInterval(fetchData, 2000);
+        }
 
-    // Add to log
-    addLogEntry(d);
-}
+        function stopPolling() {
+            if (APP.fetchInterval) { clearInterval(APP.fetchInterval); APP.fetchInterval = null; }
+        }
 
-// ================================================================
-//  MAP (Leaflet.js + OpenStreetMap/CARTO)
-// ================================================================
-function initMap() {
-    S.map = L.map('map', {
-        center: [S.pos.lat, S.pos.lng], zoom: 17, zoomControl: false
-    });
-    L.control.zoom({ position: 'topright' }).addTo(S.map);
-    setMapTiles();
+        async function fetchData() {
+            if (!APP.firebaseUrl || APP.demoMode) return;
+            try {
+                const res = await fetch(APP.firebaseUrl);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                if (data) processIncomingData(data);
+            } catch (err) {
+                console.warn('Fetch data error:', err);
+            }
+        }
 
-    const icon = L.divIcon({
-        className: 'custom-marker',
-        html: '<div class="marker-dot" id="marker-dot"><div class="marker-ring" id="marker-ring"></div></div>',
-        iconSize: [30, 30], iconAnchor: [15, 15]
-    });
-    S.marker = L.marker([S.pos.lat, S.pos.lng], { icon }).addTo(S.map)
-        .bindPopup('<b>🦯 Tongkat Pintar</b><br>Posisi terakhir pengguna');
+        // Process incoming IoT data from Firebase or Demo
+        function processIncomingData(d) {
+            // Lat Lng
+            if (d.latitude !== undefined && d.longitude !== undefined) {
+                APP.coords = { lat: d.latitude, lng: d.longitude };
+                updateMarkerPosition(d.latitude, d.longitude);
+            }
 
-    S.circle = L.circle([S.pos.lat, S.pos.lng], {
-        radius: 10, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.08, weight: 1
-    }).addTo(S.map);
+            // Objek sekitar / deteksi
+            if (d.objek_sekitar) {
+                const deteksiEl = document.getElementById('deteksi-trotoar');
+                if (deteksiEl) deteksiEl.textContent = d.objek_sekitar;
+            }
 
-    S.polyline = L.polyline([], {
-        color: '#3b82f6', weight: 3, opacity: 0.6, smoothFactor: 1, dashArray: '8 5'
-    }).addTo(S.map);
+            // Foto
+            if (d.foto) {
+                const camImg = document.getElementById('live-cam-image');
+                if (camImg && camImg.src !== d.foto) camImg.src = d.foto;
+            }
 
-    S.map.on('dragstart', () => { S.autoCenter = false; });
-}
+            // SOS
+            if (d.sos_aktif !== undefined) {
+                setSosState(!!d.sos_aktif);
+            }
 
-function setMapTiles() {
-    if (S.tileLayer) S.map.removeLayer(S.tileLayer);
-    const url = S.darkMode
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-    S.tileLayer = L.tileLayer(url, {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
-        subdomains: 'abcd', maxZoom: 19
-    }).addTo(S.map);
-}
+            // Update time
+            const nowStr = timeNowWib();
+            document.getElementById('time-update-pantau').textContent = 'Diperbarui baru saja (' + nowStr + ')';
+            document.getElementById('cam-overlay-info').textContent = nowStr + ' • Jl. Ir. H. Juanda';
+        }
 
-function moveMarker(lat, lng) {
-    const from = [S.pos.lat, S.pos.lng];
-    const to = [lat, lng];
-    animateMarker(from, to, 800);
-    S.trail.push(to);
-    S.polyline.setLatLngs(S.trail);
-    S.circle.setLatLng(to);
-    S.pos = { lat, lng };
-    if (S.autoCenter) S.map.panTo(to, { animate: true, duration: 0.8 });
-}
+        function updateMarkerPosition(lat, lng) {
+            if (APP.markers.pantau) APP.markers.pantau.setLatLng([lat, lng]);
+            if (APP.markers.sos) APP.markers.sos.setLatLng([lat, lng]);
 
-function animateMarker(from, to, ms) {
-    const t0 = performance.now();
-    (function step(now) {
-        const p = Math.min((now - t0) / ms, 1);
-        const e = 1 - Math.pow(1 - p, 3);
-        S.marker.setLatLng([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
-        if (p < 1) requestAnimationFrame(step);
-    })(performance.now());
-}
+            APP.trail.push([lat, lng]);
+            if (APP.polylines.pantau) APP.polylines.pantau.setLatLngs(APP.trail);
+        }
 
-function centerMap() {
-    S.autoCenter = true;
-    S.map.flyTo([S.pos.lat, S.pos.lng], 17, { duration: 1 });
-    toast('info', 'Peta dikunci ke posisi tongkat');
-}
-function clearTrail() {
-    S.trail = [];
-    S.polyline.setLatLngs([]);
-    toast('info', 'Jejak perjalanan dihapus');
-}
+        function setSosState(active) {
+            APP.sosActive = active;
+            const banner = document.getElementById('banner-sos-home');
+            const pill = document.getElementById('pill-sos-alert');
+            const dBadge = document.getElementById('sos-badge-d');
 
-// ================================================================
-//  DISTANCE BAR
-// ================================================================
-function setDistance(cm) {
-    const val = document.getElementById('dist-value');
-    const bar = document.getElementById('dist-bar');
-    const barText = document.getElementById('dist-bar-text');
-    const badge = document.getElementById('dist-badge');
-    const iconBox = document.getElementById('dist-icon-box');
+            if (active) {
+                banner.classList.remove('hidden');
+                pill.classList.remove('hidden');
+                if (dBadge) dBadge.classList.remove('hidden');
+                playAlarmSound();
+            } else {
+                banner.classList.add('hidden');
+                pill.classList.add('hidden');
+                if (dBadge) dBadge.classList.add('hidden');
+                stopAlarmSound();
+            }
+        }
 
-    val.textContent = cm;
-    const pct = Math.min((cm / 400) * 100, 100);
-    bar.style.width = pct + '%';
-    barText.textContent = cm + ' cm';
+        // ============================================================
+        //  DEMO SIMULATION MODE
+        // ============================================================
+        function toggleDemo() {
+            APP.demoMode = !APP.demoMode;
+            const btn = document.getElementById('btn-mode-simulasi');
+            const dot = document.getElementById('simulasi-dot');
 
-    let color, label, glow;
-    if (cm < 30)       { color = 'red';     label = 'BAHAYA';  glow = 'bar-glow-red';   }
-    else if (cm < 100) { color = 'amber';   label = 'WASPADA'; glow = 'bar-glow-amber'; }
-    else               { color = 'emerald'; label = 'AMAN';    glow = 'bar-glow-green'; }
+            if (APP.demoMode) {
+                stopPolling();
+                btn.classList.add('bg-brand-900', 'text-white', 'border-brand-900');
+                btn.classList.remove('bg-white', 'text-slate-600');
+                dot.classList.add('bg-emerald-400');
+                APP.demoStep = 0;
+                runDemoStep();
+                APP.demoTimer = setInterval(runDemoStep, 2500);
+                toast('Mode Simulasi Lokal Berjalan!', 'success');
+            } else {
+                clearInterval(APP.demoTimer);
+                btn.classList.remove('bg-brand-900', 'text-white', 'border-brand-900');
+                btn.classList.add('bg-white', 'text-slate-600');
+                dot.classList.remove('bg-emerald-400');
+                setSosState(false);
+                if (APP.firebaseUrl) startPolling();
+                toast('Mode Simulasi Dimatikan', 'info');
+            }
+        }
 
-    val.className = `text-5xl font-black tabular-nums transition-colors text-${color}-500`;
-    bar.className = `absolute inset-y-0 left-0 rounded-full bg-${color}-500 transition-all duration-700 ease-out ${glow}`;
-    badge.textContent = label;
-    badge.className = `text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-${color}-500/10 text-${color}-500 transition-colors`;
-    iconBox.className = `w-8 h-8 rounded-lg bg-${color}-500/10 flex items-center justify-center text-${color}-500 transition-colors`;
-}
+        function runDemoStep() {
+            const idx = APP.demoStep % DAGO_PATH.length;
+            const [lat, lng] = DAGO_PATH[idx];
 
-// ================================================================
-//  DANGER STATUS
-// ================================================================
-function setDangerStatus(bahaya) {
-    const box = document.getElementById('status-box');
-    const icon = document.getElementById('status-icon');
-    const label = document.getElementById('status-label');
-    const desc = document.getElementById('status-desc');
+            const jarak = Math.floor(25 + Math.random() * 200);
+            const isSos = (idx === 3 || idx === 4); // SOS triggered at step 3 & 4
 
-    if (bahaya) {
-        box.className = 'rounded-xl p-4 text-center transition-all duration-500 bg-red-500/10 border-2 border-red-500/30 animate-pulse-slow';
-        icon.textContent = '🔴';
-        label.textContent = 'BAHAYA / WASPADA';
-        label.className = 'text-xl font-black text-red-500 transition-colors';
-        desc.textContent = 'Halangan terdeteksi! Hati-hati!';
-    } else {
-        box.className = 'rounded-xl p-4 text-center transition-all duration-500 bg-emerald-500/10 border-2 border-emerald-500/20';
-        icon.textContent = '🟢';
-        label.textContent = 'AMAN';
-        label.className = 'text-xl font-black text-emerald-500 transition-colors';
-        desc.textContent = 'Tidak ada halangan terdeteksi';
-    }
-}
+            const demoData = {
+                latitude: lat,
+                longitude: lng,
+                jarak_cm: jarak,
+                status_bahaya: jarak < 80,
+                sos_aktif: isSos,
+                objek_sekitar: isSos ? '🚨 SOS AKTIF! Bantuan diperlukan!' : (jarak < 80 ? 'AWAS! Halangan berjarak ' + jarak + ' cm' : 'Jalur pejalan kaki terlihat aman & bersih'),
+                foto: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1000&q=80'
+            };
 
-// ================================================================
-//  SOS ALARM (Web Audio API)
-// ================================================================
-function handleSos(active) {
-    const banner = document.getElementById('sos-banner');
-    const navbar = document.getElementById('navbar');
-    const sosEl = document.getElementById('sos-status');
-    const dot = document.getElementById('marker-dot');
-    const ring = document.getElementById('marker-ring');
+            processIncomingData(demoData);
+            APP.demoStep++;
+        }
 
-    if (active && !S.sosActive) {
-        // SOS activated
-        S.sosActive = true;
-        banner.classList.remove('hidden');
-        navbar.classList.add('mt-[76px]', 'sm:mt-[68px]');
-        sosEl.textContent = '🚨 AKTIF';
-        sosEl.className = 'text-lg font-black text-red-500 animate-pulse';
-        if (dot) { dot.classList.add('sos'); }
-        if (ring) { ring.classList.add('sos'); }
-        if (!S.alarm.muted) startAlarm();
-        toast('danger', '🚨 SOS AKTIF — Pengguna butuh bantuan!');
-    } else if (!active && S.sosActive) {
-        // SOS deactivated
-        S.sosActive = false;
-        banner.classList.add('hidden');
-        navbar.classList.remove('mt-[76px]', 'sm:mt-[68px]');
-        sosEl.textContent = 'NONAKTIF';
-        sosEl.className = 'text-lg font-black text-slate-400';
-        if (dot) { dot.classList.remove('sos'); }
-        if (ring) { ring.classList.remove('sos'); }
-        stopAlarm();
-        toast('success', 'SOS dinonaktifkan');
-    }
-}
+        // ============================================================
+        //  UI INTERACTIONS & ACTIONS
+        // ============================================================
+        function selectRouteTo(placeName, distanceM, minutes) {
+            document.getElementById('rute-tujuan-nama').textContent = placeName;
+            document.getElementById('rute-jarak').textContent = distanceM + ' m';
+            document.getElementById('rute-durasi').textContent = minutes + ' menit';
+            document.getElementById('rute-langkah').textContent = '±' + Math.round(distanceM / 0.7);
+            switchTab('rute');
+        }
 
-function startAlarm() {
-    try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = 'sawtooth';
-        gain.gain.value = 0.12;
-        osc.start();
+        function startRuteNavigation() {
+            toast('Memulai navigasi panduan rute...', 'success');
+            setTimeout(() => switchTab('pantau'), 800);
+        }
 
-        const intv = setInterval(() => {
-            if (ctx.state === 'closed') { clearInterval(intv); return; }
-            const t = ctx.currentTime;
-            osc.frequency.setValueAtTime(600, t);
-            osc.frequency.linearRampToValueAtTime(1100, t + 0.4);
-            osc.frequency.linearRampToValueAtTime(600, t + 0.8);
-        }, 800);
+        function openDetailRekap(title, dateStr, jarak, durasi, langkah) {
+            document.getElementById('rekap-detail-title').textContent = title;
+            document.getElementById('rekap-detail-date').textContent = '26 Nov 2026 • ' + dateStr + ' WIB';
+            document.getElementById('rekap-d-jarak').textContent = jarak;
+            document.getElementById('rekap-d-durasi').textContent = durasi;
+            document.getElementById('rekap-d-langkah').textContent = langkah;
+            switchTab('detail-rekap');
+        }
 
-        S.alarm = { ctx, osc, gain, interval: intv, muted: false };
-    } catch (e) {
-        console.warn('Web Audio API not supported:', e);
-    }
-}
+        function shareRekap() {
+            if (navigator.share) {
+                navigator.share({ title: 'Rekap Perjalanan Pak Budi', text: 'Lihat rekap aktivitas perjalanan di TemanJalan' });
+            } else {
+                toast('Link rekap perjalanan disalin ke clipboard!', 'info');
+            }
+        }
 
-function stopAlarm() {
-    if (S.alarm.interval) clearInterval(S.alarm.interval);
-    if (S.alarm.osc) try { S.alarm.osc.stop(); } catch (_) {}
-    if (S.alarm.ctx) try { S.alarm.ctx.close(); } catch (_) {}
-    S.alarm = { ctx: null, osc: null, gain: null, interval: null, muted: false };
-}
+        function tanganiSos() {
+            const btn = document.getElementById('btn-tangani');
+            const box = document.getElementById('box-respon-status');
+            const title = document.getElementById('txt-respon-title');
+            const sub = document.getElementById('txt-respon-sub');
 
-function dismissSos() {
-    // Mute alarm but keep banner visible (data-driven)
-    stopAlarm();
-    S.alarm.muted = true;
-    toast('info', 'Alarm dimatikan. Banner tetap aktif selama SOS masih true.');
-}
+            btn.disabled = true;
+            btn.classList.replace('bg-brand-900', 'bg-emerald-600');
+            btn.innerHTML = '<i class="fas fa-check"></i> Sedang ditangani oleh Anda';
 
-// ================================================================
-//  PHOTO
-// ================================================================
-function setPhoto(src) {
-    const img = document.getElementById('foto-img');
-    const ph = document.getElementById('photo-placeholder');
-    const ld = document.getElementById('photo-loader');
-    const badge = document.getElementById('cam-badge');
+            box.className = 'bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3';
+            title.textContent = 'Keluarga telah merespons';
+            title.className = 'font-bold text-xs text-emerald-800';
+            sub.textContent = 'Anda menandai sedang menangani panggilan ini pada ' + timeNowWib();
 
-    if (img.src === src) return; // no change
+            stopAlarmSound();
+            toast('Terima kasih! Anda telah memberi kabar menangani SOS.', 'success');
+        }
 
-    ld.classList.remove('hidden');
-    ld.classList.add('flex');
+        function openExternalGmaps() {
+            window.open(`https://www.google.com/maps/search/?api=1&query=${APP.coords.lat},${APP.coords.lng}`, '_blank');
+        }
 
-    img.onload = () => {
-        ld.classList.add('hidden');
-        ld.classList.remove('flex');
-        img.classList.remove('hidden');
-        ph.classList.add('hidden');
-        badge.textContent = 'Live';
-        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500';
-        document.getElementById('foto-time').textContent = timeNow();
-    };
-    img.onerror = () => {
-        ld.classList.add('hidden');
-        ld.classList.remove('flex');
-        badge.textContent = 'Error';
-        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/10 text-red-500';
-    };
-    img.src = src;
-}
+        function toggleFullscreenCam() {
+            const img = document.getElementById('live-cam-image');
+            if (img.requestFullscreen) img.requestFullscreen();
+        }
 
-// ================================================================
-//  HISTORY LOG TABLE (last 10)
-// ================================================================
-function addLogEntry(d) {
-    const empty = document.getElementById('log-empty');
-    if (empty) empty.remove();
+        // ============================================================
+        //  AUDIO ALARM (Web Audio API)
+        // ============================================================
+        let audioCtx = null;
+        let alarmInterval = null;
 
-    S.logEntries.unshift({
-        time: timeNow(),
-        jarak: d.jarak_cm ?? '—',
-        status: d.status_bahaya,
-        sos: d.sos_aktif,
-        objek: d.objek_sekitar || '—',
-        lat: d.latitude?.toFixed(5) ?? '—',
-        lng: d.longitude?.toFixed(5) ?? '—',
-    });
+        function playAlarmSound() {
+            if (alarmInterval) return;
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                alarmInterval = setInterval(() => {
+                    if (!audioCtx) return;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(700, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(1100, audioCtx.currentTime + 0.3);
+                    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.35);
+                }, 600);
+            } catch (e) {
+                console.warn('Audio API:', e);
+            }
+        }
 
-    // Keep max 10
-    if (S.logEntries.length > 10) S.logEntries.pop();
+        function stopAlarmSound() {
+            if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
+            if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
+        }
 
-    renderLog();
-}
+        // ============================================================
+        //  CONFIG MODAL & UTILS
+        // ============================================================
+        function openConfigModal() {
+            document.getElementById('config-modal').classList.remove('hidden');
+        }
+        function closeConfigModal() {
+            document.getElementById('config-modal').classList.add('hidden');
+        }
+        function showConfigStatus(type, msg) {
+            const el = document.getElementById('config-status');
+            const cls = { success: 'bg-emerald-50 text-emerald-700', error: 'bg-red-50 text-red-700', info: 'bg-slate-100 text-slate-700' };
+            el.className = 'px-4 py-2.5 rounded-xl text-xs font-semibold ' + (cls[type] || cls.info);
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 3500);
+        }
 
-function renderLog() {
-    const tbody = document.getElementById('log-body');
-    tbody.innerHTML = '';
+        function toast(msg, type = 'info') {
+            const box = document.getElementById('toast-box');
+            const el = document.createElement('div');
+            el.className = 'px-4 py-2.5 rounded-2xl shadow-lg text-white text-xs font-bold transition-all duration-300 pointer-events-auto flex items-center gap-2 ' +
+                (type === 'success' ? 'bg-brand-900' : (type === 'danger' ? 'bg-red-600' : 'bg-slate-800'));
+            el.innerHTML = '<i class="fas fa-circle-check"></i> ' + msg;
+            box.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
+        }
 
-    S.logEntries.forEach((e, i) => {
-        const statusBg = e.status ? 'bg-red-500/10 text-red-500' : 'bg-emerald-500/10 text-emerald-500';
-        const statusText = e.status ? 'BAHAYA' : 'AMAN';
-        const sosBg = e.sos ? 'bg-red-500/10 text-red-500' : 'bg-slate-200 dark:bg-slate-800 text-slate-400';
-        const sosText = e.sos ? '🚨 AKTIF' : '—';
-
-        const tr = document.createElement('tr');
-        tr.className = 'text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition ' + (i === 0 ? 'fade-in' : '');
-        tr.innerHTML = `
-            <td class="px-4 py-2.5 font-bold text-slate-400">${i + 1}</td>
-            <td class="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">${e.time}</td>
-            <td class="px-4 py-2.5 text-center font-black">${e.jarak} <span class="font-normal text-slate-400">cm</span></td>
-            <td class="px-4 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBg}">${statusText}</span></td>
-            <td class="px-4 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${sosBg}">${sosText}</span></td>
-            <td class="px-4 py-2.5 text-slate-600 dark:text-slate-300 max-w-[200px] truncate" title="${e.objek}">${e.objek}</td>
-            <td class="px-4 py-2.5 font-mono text-[11px] text-slate-400 whitespace-nowrap">${e.lat}, ${e.lng}</td>
-        `;
-        tbody.appendChild(tr);
-    });
-
-    document.getElementById('log-count').textContent = `${S.logEntries.length} / 10`;
-}
-
-function clearLog() {
-    S.logEntries = [];
-    document.getElementById('log-body').innerHTML = `
-        <tr id="log-empty"><td colspan="7" class="px-4 py-10 text-center text-slate-400 dark:text-slate-500">
-            <i class="fas fa-inbox text-2xl mb-2 opacity-25 block"></i>Belum ada data masuk</td></tr>`;
-    document.getElementById('log-count').textContent = '0 / 10';
-}
-
-// ================================================================
-//  CONNECTION UI
-// ================================================================
-function setConnUI(state) {
-    const badge = document.getElementById('conn-badge');
-    const dot = document.getElementById('conn-dot');
-    const txt = document.getElementById('conn-text');
-
-    const styles = {
-        on:    { bg: 'bg-emerald-500/10 text-emerald-400', dot: 'bg-emerald-400', txt: 'Terhubung' },
-        off:   { bg: 'bg-slate-200 dark:bg-slate-800 text-slate-400', dot: 'bg-slate-400', txt: 'Belum Terhubung' },
-        error: { bg: 'bg-red-500/10 text-red-400', dot: 'bg-red-400', txt: 'Gagal Fetch' },
-        empty: { bg: 'bg-amber-500/10 text-amber-400', dot: 'bg-amber-400', txt: 'Data Kosong' },
-        demo:  { bg: 'bg-purple-500/10 text-purple-400', dot: 'bg-purple-400', txt: 'Demo Mode' },
-    };
-    const s = styles[state] || styles.off;
-    badge.className = `hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${s.bg}`;
-    dot.className = `w-2 h-2 rounded-full ${s.dot}`;
-    txt.textContent = s.txt;
-}
-
-// ================================================================
-//  DEMO MODE
-// ================================================================
-function toggleDemo() {
-    S.demoMode = !S.demoMode;
-    const btn = document.getElementById('demo-btn');
-
-    if (S.demoMode) {
-        stopFetching();
-        btn.classList.add('!bg-purple-500/15', '!text-purple-400');
-        setConnUI('demo');
-        S.demoStep = 0;
-        clearTrail();
-        S.dataCount = 0;
-        runDemo();
-        S.demoTimer = setInterval(runDemo, 2000);
-        toast('success', 'Mode Simulasi Lokal aktif — data demo berjalan');
-    } else {
-        clearInterval(S.demoTimer);
-        S.demoTimer = null;
-        btn.classList.remove('!bg-purple-500/15', '!text-purple-400');
-        handleSos(false); // reset SOS
-        if (S.firebaseUrl) { startFetching(); setConnUI('on'); }
-        else setConnUI('off');
-        toast('info', 'Mode Demo dimatikan');
-    }
-}
-
-function runDemo() {
-    const idx = S.demoStep % DEMO_PATH.length;
-    const [lat, lng] = DEMO_PATH[idx];
-
-    const jarak = Math.floor(10 + Math.random() * 290);
-    const bahaya = jarak < 80;
-    // SOS on steps 10 and 11 to demonstrate
-    const sos = (idx === 10 || idx === 11);
-    const objIdx = S.demoStep % DEMO_OBJECTS.length;
-    const fotoIdx = S.demoStep % DEMO_PHOTOS.length;
-
-    const data = {
-        latitude: lat,
-        longitude: lng,
-        jarak_cm: jarak,
-        status_bahaya: bahaya,
-        sos_aktif: sos,
-        objek_sekitar: `${bahaya ? 'AWAS! ' : ''}Halangan berjarak ${jarak} cm | ${DEMO_OBJECTS[objIdx]}`,
-        foto: DEMO_PHOTOS[fotoIdx],
-    };
-
-    processData(data);
-    S.demoStep++;
-}
-
-// ================================================================
-//  THEME
-// ================================================================
-function loadTheme() {
-    const saved = localStorage.getItem('tj-theme');
-    S.darkMode = saved ? saved === 'dark' : true;
-    applyTheme();
-}
-function toggleTheme() {
-    S.darkMode = !S.darkMode;
-    localStorage.setItem('tj-theme', S.darkMode ? 'dark' : 'light');
-    applyTheme();
-}
-function applyTheme() {
-    document.documentElement.classList.toggle('dark', S.darkMode);
-    document.getElementById('theme-icon').className = S.darkMode ? 'fas fa-sun text-sm' : 'fas fa-moon text-sm';
-    if (S.map) setMapTiles();
-}
-
-// ================================================================
-//  CONFIG MODAL
-// ================================================================
-function openConfigModal() {
-    document.getElementById('config-modal').classList.remove('hidden');
-    document.getElementById('firebase-url-input').value = S.firebaseUrl;
-}
-function closeConfigModal() {
-    document.getElementById('config-modal').classList.add('hidden');
-}
-// Close modal on backdrop click
-document.addEventListener('click', e => {
-    if (e.target.id === 'config-modal') closeConfigModal();
-});
-
-// ================================================================
-//  TOAST
-// ================================================================
-function toast(type, msg) {
-    const box = document.getElementById('toast-box');
-    const colors = { danger: 'bg-red-600', warning: 'bg-amber-500', info: 'bg-blue-600', success: 'bg-emerald-600' };
-    const icons = { danger: 'fa-circle-exclamation', warning: 'fa-triangle-exclamation', info: 'fa-circle-info', success: 'fa-circle-check' };
-    const el = document.createElement('div');
-    el.className = `toast-in flex items-center gap-2.5 px-4 py-2.5 rounded-xl shadow-lg text-white text-sm font-medium max-w-xs ${colors[type] || colors.info}`;
-    el.innerHTML = `<i class="fas ${icons[type] || icons.info}"></i><span class="flex-1">${msg}</span>`;
-    box.appendChild(el);
-    setTimeout(() => { el.classList.replace('toast-in', 'toast-out'); setTimeout(() => el.remove(), 350); }, 4500);
-}
-
-// ================================================================
-//  UTILITIES
-// ================================================================
-function timeNow() {
-    return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-function updateClock() {
-    document.getElementById('clock').textContent = timeNow();
-}
-</script>
+        function timeNowWib() {
+            return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+        }
+        function updateClock() {
+            const el = document.getElementById('clock-wib');
+            if (el) el.textContent = timeNowWib();
+        }
+    </script>
 </body>
 </html>
