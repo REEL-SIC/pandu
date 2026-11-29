@@ -58,6 +58,19 @@
             -webkit-tap-highlight-color: transparent;
         }
 
+        /* Ukuran tinggi pasti untuk kontainer peta agar tidak 0px */
+        #map, #map-pantau, #map-sekitar, #map-rute, #map-rekap, #map-sos {
+            height: 420px;
+            width: 100%;
+            display: block;
+            position: relative;
+        }
+        @media (max-width: 640px) {
+            #map, #map-pantau, #map-sekitar, #map-rute, #map-rekap, #map-sos {
+                height: 340px;
+            }
+        }
+
         /* Leaflet custom map appearance */
         .leaflet-container {
             background: #eef2ef;
@@ -1361,6 +1374,10 @@
             APP.maps.sos = L.map('map-sos', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 17);
             APP.tileLayers.sos = L.tileLayer(url, opt).addTo(APP.maps.sos);
             APP.markers.sos = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi', false).addTo(APP.maps.sos);
+
+            // Ekspor shortcut global untuk akses instan dari konsol / skrip
+            window.map = APP.maps.pantau;
+            window.marker = APP.markers.pantau;
         }
 
         function updateAllMapTiles() {
@@ -1637,11 +1654,28 @@
         }
 
         function updateMarkerPosition(lat, lng) {
-            if (APP.markers.pantau) APP.markers.pantau.setLatLng([lat, lng]);
-            if (APP.markers.sos) APP.markers.sos.setLatLng([lat, lng]);
+            const posisiBaru = [lat, lng];
 
-            APP.trail.push([lat, lng]);
-            if (APP.polylines.pantau) APP.polylines.pantau.setLatLngs(APP.trail);
+            // 1. Menggeser pin ke koordinat baru dari Wokwi / Firebase
+            if (APP.markers.pantau) {
+                APP.markers.pantau.setLatLng(posisiBaru);
+            }
+            // 2. Menggeser kamera peta mengikuti pin
+            if (APP.maps.pantau) {
+                APP.maps.pantau.panTo(posisiBaru, { animate: true, duration: 0.8 });
+            }
+
+            if (APP.markers.sos) {
+                APP.markers.sos.setLatLng(posisiBaru);
+            }
+            if (APP.maps.sos && APP.sosActive) {
+                APP.maps.sos.panTo(posisiBaru, { animate: true, duration: 0.8 });
+            }
+
+            APP.trail.push(posisiBaru);
+            if (APP.polylines.pantau) {
+                APP.polylines.pantau.setLatLngs(APP.trail);
+            }
         }
 
         // ============================================================
