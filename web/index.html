@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TEMAN JALAN — Smart Blind Stick Dashboard</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+        };
+    </script>
+
+    <!-- Leaflet.js -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Firebase v8 (compat) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        /* ===== Custom Marker ===== */
+        .custom-marker { background: none; border: none; }
+        .marker-pin {
+            width: 22px; height: 22px; border-radius: 50%;
+            background: #10b981; border: 3px solid #fff;
+            box-shadow: 0 0 12px rgba(16,185,129,.55);
+            position: relative;
+        }
+        .marker-pulse {
+            position: absolute; width: 44px; height: 44px; border-radius: 50%;
+            background: rgba(16,185,129,.25);
+            top: 50%; left: 50%; transform: translate(-50%,-50%);
+            animation: pulse 2s ease-out infinite;
+        }
+        @keyframes pulse {
+            0%   { transform: translate(-50%,-50%) scale(.5); opacity:1 }
+            100% { transform: translate(-50%,-50%) scale(2.2); opacity:0 }
+        }
+
+        /* ===== Map ===== */
+        #map { height: 420px; width: 100%; z-index: 1; border-radius: 0 0 0.75rem 0.75rem; }
+        @media (max-width: 768px) { #map { height: 300px; } }
+
+        /* ===== Leaflet dark overrides ===== */
+        .dark .leaflet-control-zoom a {
+            background: #1e293b; color: #e2e8f0; border-color: #334155;
+        }
+        .dark .leaflet-control-zoom a:hover { background: #334155; }
+        .dark .leaflet-control-attribution {
+            background: rgba(15,23,42,.8) !important; color: #94a3b8;
+        }
+        .dark .leaflet-control-attribution a { color: #60a5fa; }
+
+        /* ===== Animations ===== */
+        .danger-pulse { animation: dangerBlink 1s ease-in-out infinite; }
+        @keyframes dangerBlink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+        .fade-in { animation: fadeIn .4s ease-out; }
+        @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+        /* ===== Toast ===== */
+        .toast-enter { animation: slideIn .35s ease-out; }
+        .toast-exit  { animation: slideOut .3s ease-in forwards; }
+        @keyframes slideIn  { from{transform:translateX(110%);opacity:0} to{transform:translateX(0);opacity:1} }
+        @keyframes slideOut { from{transform:translateX(0);opacity:1} to{transform:translateX(110%);opacity:0} }
+
+        /* ===== Scrollbar ===== */
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+
+        /* ===== Photo skeleton ===== */
+        .skeleton {
+            background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        .light .skeleton {
+            background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+            background-size: 200% 100%;
+        }
+        @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+        /* ===== Sensor value transition ===== */
+        .val-transition { transition: color .3s ease, transform .15s ease; }
+    </style>
+</head>
+
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 min-h-screen">
+
+<!-- ╔══════════════════════════════════════════════════════╗ -->
+<!-- ║                     NAVBAR                          ║ -->
+<!-- ╚══════════════════════════════════════════════════════╝ -->
+<nav class="fixed top-0 inset-x-0 z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-white text-lg shadow-lg shadow-emerald-500/20">
+                <i class="fas fa-blind"></i>
+            </div>
+            <div class="leading-tight">
+                <h1 class="text-base sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-emerald-500 to-cyan-400 bg-clip-text text-transparent">TEMAN JALAN</h1>
+                <p class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">Smart Blind Stick Dashboard</p>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Connection -->
+            <div id="conn-badge" class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-400">
+                <span id="conn-dot" class="w-2 h-2 rounded-full bg-red-400"></span>
+                <span id="conn-text">Offline</span>
+            </div>
+            <!-- Demo -->
+            <button id="demo-btn" onclick="toggleDemo()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                <i class="fas fa-flask mr-1"></i><span class="hidden sm:inline">Demo</span>
+            </button>
+            <!-- Theme -->
+            <button onclick="toggleTheme()" class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition flex items-center justify-center">
+                <i id="theme-icon" class="fas fa-sun text-sm"></i>
+            </button>
+            <!-- Clock -->
+            <div id="clock" class="text-xs font-mono text-slate-400 hidden md:block w-16 text-right">--:--:--</div>
+        </div>
+    </div>
+</nav>
+
+<!-- Spacer for fixed navbar -->
+<div class="h-16"></div>
+
+<!-- ╔══════════════════════════════════════════════════════╗ -->
+<!-- ║                  MAIN CONTENT                       ║ -->
+<!-- ╚══════════════════════════════════════════════════════╝ -->
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+    <!-- ====== ROW 1: Map + Photo ====== -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        <!-- Map Card -->
+        <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl shadow-lg shadow-slate-200/50 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
+            <!-- Map Header -->
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500"><i class="fas fa-map-location-dot"></i></div>
+                    <h2 class="font-semibold text-sm">Peta Lokasi Real-Time</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="centerMap()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition" title="Fokus ke posisi tongkat">
+                        <i class="fas fa-crosshairs mr-1"></i>Center
+                    </button>
+                    <button onclick="clearTrail()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Hapus jejak perjalanan">
+                        <i class="fas fa-eraser mr-1"></i>Hapus Jejak
+                    </button>
+                </div>
+            </div>
+            <!-- Map Container -->
+            <div id="map"></div>
+            <!-- Coordinate Footer -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                <span><i class="fas fa-location-crosshairs mr-1 text-emerald-500"></i>Lat: <span id="coord-lat">—</span></span>
+                <span>Lng: <span id="coord-lng">—</span></span>
+                <span class="ml-auto"><i class="far fa-clock mr-1"></i><span id="coord-time">—</span></span>
+            </div>
+        </div>
+
+        <!-- Photo Card -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl shadow-lg shadow-slate-200/50 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col">
+            <!-- Photo Header -->
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-500"><i class="fas fa-camera"></i></div>
+                    <h2 class="font-semibold text-sm">Foto Lokasi</h2>
+                </div>
+                <span id="photo-status" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">Menunggu...</span>
+            </div>
+            <!-- Photo Container -->
+            <div class="relative flex-1 min-h-[240px] bg-slate-100 dark:bg-slate-800 m-3 rounded-lg overflow-hidden flex items-center justify-center">
+                <!-- Placeholder -->
+                <div id="photo-placeholder" class="text-center text-slate-400 dark:text-slate-500">
+                    <i class="fas fa-image text-4xl mb-2 opacity-30"></i>
+                    <p class="text-xs">Belum ada foto</p>
+                </div>
+                <!-- Loading overlay -->
+                <div id="photo-loading" class="absolute inset-0 bg-slate-900/40 flex items-center justify-center hidden">
+                    <div class="w-8 h-8 border-3 border-white/30 border-t-white rounded-full animate-spin"></div>
+                </div>
+                <!-- Actual image -->
+                <img id="foto-img" class="absolute inset-0 w-full h-full object-cover hidden" alt="ESP32-CAM Foto">
+            </div>
+            <!-- Photo Footer -->
+            <div class="px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <i class="far fa-clock"></i>
+                <span id="photo-time">Belum diperbarui</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====== ROW 2: Sensor Cards ====== -->
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+
+        <!-- Jarak Depan -->
+        <div id="card-depan" class="sensor-card bg-white dark:bg-slate-900 rounded-xl p-4 shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-800 transition-all hover:scale-[1.02]">
+            <div class="flex items-center justify-between mb-3">
+                <div id="icon-depan" class="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500 transition-colors">
+                    <i class="fas fa-ruler-horizontal text-sm"></i>
+                </div>
+                <span id="status-depan" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 transition-colors">AMAN</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Jarak Depan</p>
+            <p class="text-2xl font-extrabold mt-1 val-transition"><span id="val-depan">—</span> <span class="text-sm font-medium text-slate-400">cm</span></p>
+        </div>
+
+        <!-- Jarak Bawah -->
+        <div id="card-bawah" class="sensor-card bg-white dark:bg-slate-900 rounded-xl p-4 shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-800 transition-all hover:scale-[1.02]">
+            <div class="flex items-center justify-between mb-3">
+                <div id="icon-bawah" class="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500 transition-colors">
+                    <i class="fas fa-ruler-vertical text-sm"></i>
+                </div>
+                <span id="status-bawah" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 transition-colors">AMAN</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Jarak Bawah</p>
+            <p class="text-2xl font-extrabold mt-1 val-transition"><span id="val-bawah">—</span> <span class="text-sm font-medium text-slate-400">cm</span></p>
+        </div>
+
+        <!-- Buzzer -->
+        <div class="sensor-card bg-white dark:bg-slate-900 rounded-xl p-4 shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-800 transition-all hover:scale-[1.02]">
+            <div class="flex items-center justify-between mb-3">
+                <div id="icon-buzzer" class="w-9 h-9 rounded-lg bg-slate-500/10 flex items-center justify-center text-slate-400 transition-colors">
+                    <i class="fas fa-bell text-sm"></i>
+                </div>
+                <span id="status-buzzer" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-400 transition-colors">OFF</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Buzzer</p>
+            <p id="val-buzzer" class="text-2xl font-extrabold mt-1 val-transition text-slate-400">MATI</p>
+        </div>
+
+        <!-- Getaran -->
+        <div class="sensor-card bg-white dark:bg-slate-900 rounded-xl p-4 shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-800 transition-all hover:scale-[1.02]">
+            <div class="flex items-center justify-between mb-3">
+                <div id="icon-getaran" class="w-9 h-9 rounded-lg bg-slate-500/10 flex items-center justify-center text-slate-400 transition-colors">
+                    <i class="fas fa-wave-square text-sm"></i>
+                </div>
+                <span id="status-getaran" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-400 transition-colors">OFF</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Getaran</p>
+            <p id="val-getaran" class="text-2xl font-extrabold mt-1 val-transition text-slate-400">MATI</p>
+        </div>
+
+        <!-- Baterai -->
+        <div class="sensor-card bg-white dark:bg-slate-900 rounded-xl p-4 shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-800 transition-all hover:scale-[1.02]">
+            <div class="flex items-center justify-between mb-3">
+                <div id="icon-baterai" class="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500 transition-colors">
+                    <i class="fas fa-battery-three-quarters text-sm"></i>
+                </div>
+                <span id="status-baterai" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 transition-colors">OK</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Baterai</p>
+            <p class="text-2xl font-extrabold mt-1 val-transition"><span id="val-baterai">—</span><span class="text-sm font-medium text-slate-400">%</span></p>
+            <div class="mt-2 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                <div id="bar-baterai" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width:0%"></div>
+            </div>
+        </div>
+
+        <!-- Status Perangkat -->
+        <div class="sensor-card bg-white dark:bg-slate-900 rounded-xl p-4 shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-800 transition-all hover:scale-[1.02]">
+            <div class="flex items-center justify-between mb-3">
+                <div id="icon-device" class="w-9 h-9 rounded-lg bg-slate-500/10 flex items-center justify-center text-slate-400 transition-colors">
+                    <i class="fas fa-microchip text-sm"></i>
+                </div>
+                <span id="status-device" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-400 transition-colors">N/A</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Perangkat</p>
+            <p id="val-device" class="text-xl font-extrabold mt-1 val-transition text-slate-400">—</p>
+            <p class="text-[10px] text-slate-400 mt-1"><i class="far fa-clock mr-1"></i><span id="last-seen">—</span></p>
+        </div>
+    </div>
+
+    <!-- ====== ROW 3: Alert Log ====== -->
+    <div class="bg-white dark:bg-slate-900 rounded-xl shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-500"><i class="fas fa-triangle-exclamation"></i></div>
+                <h2 class="font-semibold text-sm">Log Peringatan</h2>
+                <span id="alert-count" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">0</span>
+            </div>
+            <button onclick="clearAlerts()" class="text-xs text-slate-400 hover:text-red-400 transition"><i class="fas fa-trash-can mr-1"></i>Bersihkan</button>
+        </div>
+        <div id="alert-log" class="max-h-56 overflow-y-auto custom-scroll">
+            <div id="alert-empty" class="py-10 text-center text-slate-400 dark:text-slate-500 text-sm">
+                <i class="fas fa-check-circle text-2xl mb-2 opacity-30"></i>
+                <p>Belum ada peringatan</p>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- ====== Footer ====== -->
+<footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+    <p><i class="fas fa-heart text-red-400 mr-1"></i> TEMAN JALAN — Proyek Smart Blind Stick &copy; 2026</p>
+    <p class="mt-1">ESP32 &middot; Firebase Realtime DB &middot; Leaflet.js &middot; Tailwind CSS</p>
+</footer>
+
+<!-- ====== Toast Container ====== -->
+<div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 items-end"></div>
+
+<!-- ╔══════════════════════════════════════════════════════╗ -->
+<!-- ║                   JAVASCRIPT                        ║ -->
+<!-- ╚══════════════════════════════════════════════════════╝ -->
+<script>
+// ============================================================
+//  🔧 KONFIGURASI FIREBASE — GANTI DENGAN DATA PROYEK ANDA
+//  Lihat README.md untuk petunjuk lengkap cara mendapatkannya.
+// ============================================================
+const FIREBASE_CONFIG = {
+    apiKey:            "GANTI_DENGAN_API_KEY_ANDA",
+    authDomain:        "GANTI_DENGAN_PROJECT_ID.firebaseapp.com",
+    databaseURL:       "https://GANTI_DENGAN_PROJECT_ID-default-rtdb.firebaseio.com",
+    projectId:         "GANTI_DENGAN_PROJECT_ID",
+    storageBucket:     "GANTI_DENGAN_PROJECT_ID.appspot.com",
+    messagingSenderId: "123456789012",
+    appId:             "1:123456789012:web:abcdef1234567890"
+};
+
+// Path root data di Firebase
+const DB_ROOT = 'smartStick';
+
+// ============================================================
+//  STATE APLIKASI
+// ============================================================
+const APP = {
+    map: null,
+    marker: null,
+    circle: null,
+    polyline: null,
+    trail: [],
+    autoCenter: true,
+    pos: { lat: -6.2088, lng: 106.8456 },   // default: Jakarta
+    darkMode: true,
+    demoMode: false,
+    demoTimer: null,
+    demoStep: 0,
+    alerts: [],
+    db: null,
+    connected: false,
+    tileLayer: null,
+    lastSensor: {}
+};
+
+// ============================================================
+//  DEMO-MODE DATA (simulasi jalan di sekitar Monas, Jakarta)
+// ============================================================
+const DEMO_PATH = [
+    [-6.17560, 106.82720], [-6.17555, 106.82740], [-6.17548, 106.82760],
+    [-6.17540, 106.82785], [-6.17530, 106.82810], [-6.17518, 106.82835],
+    [-6.17510, 106.82855], [-6.17500, 106.82875], [-6.17488, 106.82895],
+    [-6.17475, 106.82915], [-6.17460, 106.82930], [-6.17445, 106.82945],
+    [-6.17428, 106.82958], [-6.17410, 106.82968], [-6.17390, 106.82975],
+    [-6.17370, 106.82980], [-6.17350, 106.82982], [-6.17330, 106.82980],
+    [-6.17312, 106.82975], [-6.17295, 106.82965], [-6.17280, 106.82950],
+    [-6.17270, 106.82935], [-6.17262, 106.82915], [-6.17258, 106.82895],
+    [-6.17255, 106.82875], [-6.17255, 106.82855], [-6.17258, 106.82835],
+    [-6.17264, 106.82815], [-6.17272, 106.82798], [-6.17282, 106.82780],
+    [-6.17295, 106.82765], [-6.17310, 106.82752], [-6.17328, 106.82742],
+    [-6.17348, 106.82735], [-6.17370, 106.82732], [-6.17390, 106.82730],
+    [-6.17410, 106.82732], [-6.17430, 106.82738], [-6.17448, 106.82748],
+    [-6.17465, 106.82760], [-6.17480, 106.82775], [-6.17492, 106.82792],
+    [-6.17502, 106.82810], [-6.17510, 106.82830], [-6.17516, 106.82850],
+    [-6.17520, 106.82870], [-6.17522, 106.82890], [-6.17522, 106.82910],
+    [-6.17518, 106.82928], [-6.17512, 106.82945], [-6.17503, 106.82960],
+    [-6.17492, 106.82972], [-6.17478, 106.82982], [-6.17462, 106.82988],
+    [-6.17445, 106.82990], [-6.17425, 106.82988], [-6.17408, 106.82982],
+    [-6.17392, 106.82972], [-6.17378, 106.82958], [-6.17368, 106.82942],
+    [-6.17360, 106.82922], [-6.17356, 106.82900], [-6.17355, 106.82878],
+    [-6.17358, 106.82855], [-6.17365, 106.82835], [-6.17374, 106.82818],
+    [-6.17386, 106.82802], [-6.17400, 106.82790], [-6.17416, 106.82780],
+    [-6.17434, 106.82774], [-6.17452, 106.82770], [-6.17472, 106.82770],
+    [-6.17490, 106.82774], [-6.17508, 106.82780], [-6.17524, 106.82790],
+    [-6.17538, 106.82804], [-6.17548, 106.82820], [-6.17555, 106.82838],
+    [-6.17560, 106.82855], [-6.17562, 106.82875], [-6.17560, 106.82895],
+];
+
+// ============================================================
+//  INISIALISASI
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+    loadTheme();
+    initMap();
+    initFirebase();
+    updateClock();
+    setInterval(updateClock, 1000);
+});
+
+// ============================================================
+//  FIREBASE
+// ============================================================
+function initFirebase() {
+    if (FIREBASE_CONFIG.apiKey.startsWith('GANTI')) {
+        console.warn('⚠️  Firebase belum dikonfigurasi. Gunakan Demo Mode untuk melihat dashboard.');
+        showToast('info', 'Firebase belum dikonfigurasi — aktifkan Demo Mode untuk preview.');
+        return;
+    }
+    try {
+        firebase.initializeApp(FIREBASE_CONFIG);
+        APP.db = firebase.database();
+        listenRealtime();
+        monitorConnection();
+    } catch (e) {
+        console.error('Firebase error:', e);
+        showToast('error', 'Gagal menghubungkan Firebase.');
+    }
+}
+
+function listenRealtime() {
+    const ref = APP.db.ref(DB_ROOT);
+
+    // GPS
+    ref.child('gps').on('value', snap => {
+        const d = snap.val();
+        if (!d) return;
+        updatePosition(d.latitude, d.longitude);
+        setCoordDisplay(d.latitude, d.longitude, d.timestamp);
+    });
+
+    // Sensor
+    ref.child('sensor').on('value', snap => {
+        const d = snap.val();
+        if (!d) return;
+        processSensors(d);
+    });
+
+    // Foto (URL atau base64)
+    ref.child('foto').on('value', snap => {
+        const v = snap.val();
+        if (v) setPhoto(v);
+    });
+    ref.child('foto_timestamp').on('value', snap => {
+        const v = snap.val();
+        if (v) setPhotoTime(v);
+    });
+
+    // Baterai
+    ref.child('battery').on('value', snap => {
+        const v = snap.val();
+        if (v !== null) setBattery(v);
+    });
+
+    // Status perangkat
+    ref.child('status').on('value', snap => setDeviceStatus(snap.val()));
+    ref.child('last_seen').on('value', snap => {
+        const v = snap.val();
+        if (v) document.getElementById('last-seen').textContent = timeAgo(v);
+    });
+}
+
+function monitorConnection() {
+    APP.db.ref('.info/connected').on('value', snap => {
+        APP.connected = snap.val() === true;
+        setConnectionUI(APP.connected);
+    });
+}
+
+// ============================================================
+//  PETA (LEAFLET.JS)
+// ============================================================
+function initMap() {
+    APP.map = L.map('map', {
+        center: [APP.pos.lat, APP.pos.lng],
+        zoom: 17,
+        zoomControl: false
+    });
+
+    L.control.zoom({ position: 'topright' }).addTo(APP.map);
+    applyMapTiles();
+
+    // Custom pulsing marker
+    const icon = L.divIcon({
+        className: 'custom-marker',
+        html: '<div class="marker-pin"><div class="marker-pulse"></div></div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+    });
+
+    APP.marker = L.marker([APP.pos.lat, APP.pos.lng], { icon }).addTo(APP.map);
+    APP.marker.bindPopup('<b>🦯 Tongkat Pintar</b><br>Posisi terakhir pengguna');
+
+    // Accuracy circle
+    APP.circle = L.circle([APP.pos.lat, APP.pos.lng], {
+        radius: 8, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.1, weight: 1
+    }).addTo(APP.map);
+
+    // Trail polyline
+    APP.polyline = L.polyline([], {
+        color: '#3b82f6', weight: 3, opacity: 0.65, smoothFactor: 1,
+        dashArray: '8 4'
+    }).addTo(APP.map);
+}
+
+function applyMapTiles() {
+    if (APP.tileLayer) APP.map.removeLayer(APP.tileLayer);
+    const url = APP.darkMode
+        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+    APP.tileLayer = L.tileLayer(url, {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+        subdomains: 'abcd', maxZoom: 19
+    }).addTo(APP.map);
+}
+
+function updatePosition(lat, lng) {
+    const from = [APP.pos.lat, APP.pos.lng];
+    const to   = [lat, lng];
+
+    animateMarker(from, to, 900);
+    APP.trail.push(to);
+    APP.polyline.setLatLngs(APP.trail);
+    APP.circle.setLatLng(to);
+    APP.pos = { lat, lng };
+
+    if (APP.autoCenter) {
+        APP.map.panTo(to, { animate: true, duration: 0.8 });
+    }
+}
+
+function animateMarker(from, to, ms) {
+    const t0 = performance.now();
+    (function step(now) {
+        const p = Math.min((now - t0) / ms, 1);
+        const e = 1 - Math.pow(1 - p, 3);           // ease-out cubic
+        APP.marker.setLatLng([
+            from[0] + (to[0] - from[0]) * e,
+            from[1] + (to[1] - from[1]) * e
+        ]);
+        if (p < 1) requestAnimationFrame(step);
+    })(performance.now());
+}
+
+function centerMap() {
+    APP.autoCenter = true;
+    APP.map.flyTo([APP.pos.lat, APP.pos.lng], 17, { duration: 1.2 });
+    showToast('info', 'Peta difokuskan ke posisi tongkat');
+}
+
+function clearTrail() {
+    APP.trail = [];
+    APP.polyline.setLatLngs([]);
+    showToast('info', 'Jejak perjalanan dihapus');
+}
+
+// ============================================================
+//  SENSOR UPDATE
+// ============================================================
+function processSensors(d) {
+    APP.lastSensor = d;
+    setDistanceCard('depan', d.jarak_depan);
+    setDistanceCard('bawah', d.jarak_bawah);
+    setToggleCard('buzzer',  d.buzzer);
+    setToggleCard('getaran', d.getaran);
+
+    // Alert rules
+    if (d.jarak_depan < 30) addAlert('danger', `Halangan di depan! Jarak: ${d.jarak_depan} cm`);
+    else if (d.jarak_depan < 50) addAlert('warning', `Objek mendekat dari depan: ${d.jarak_depan} cm`);
+
+    if (d.jarak_bawah < 20) addAlert('danger', `Lubang/tangga terdeteksi! Jarak bawah: ${d.jarak_bawah} cm`);
+}
+
+function setDistanceCard(key, val) {
+    const v = document.getElementById('val-' + key);
+    const s = document.getElementById('status-' + key);
+    const ic = document.getElementById('icon-' + key);
+    if (!v) return;
+    v.textContent = val;
+
+    let label, color;
+    if (val < 30)       { label = 'BAHAYA';  color = 'red';    }
+    else if (val < 80)  { label = 'WASPADA'; color = 'amber';  }
+    else                { label = 'AMAN';    color = 'emerald'; }
+
+    s.textContent = label;
+    s.className = `text-[10px] font-bold px-2 py-0.5 rounded-full bg-${color}-500/10 text-${color}-500 transition-colors`;
+    ic.className = `w-9 h-9 rounded-lg bg-${color}-500/10 flex items-center justify-center text-${color}-500 transition-colors`;
+
+    const card = document.getElementById('card-' + key);
+    if (card) {
+        card.classList.toggle('danger-pulse', val < 30);
+        card.classList.toggle('border-red-500/50', val < 30);
+    }
+}
+
+function setToggleCard(key, on) {
+    const v = document.getElementById('val-' + key);
+    const s = document.getElementById('status-' + key);
+    const ic = document.getElementById('icon-' + key);
+    if (!v) return;
+
+    if (on) {
+        v.textContent = 'AKTIF';
+        v.className = 'text-2xl font-extrabold mt-1 val-transition text-orange-500';
+        s.textContent = 'ON';
+        s.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-500 transition-colors';
+        ic.className = 'w-9 h-9 rounded-lg bg-orange-500/10 flex items-center justify-center text-orange-500 transition-colors';
+    } else {
+        v.textContent = 'MATI';
+        v.className = 'text-2xl font-extrabold mt-1 val-transition text-slate-400';
+        s.textContent = 'OFF';
+        s.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-400 transition-colors';
+        ic.className = 'w-9 h-9 rounded-lg bg-slate-500/10 flex items-center justify-center text-slate-400 transition-colors';
+    }
+}
+
+// ============================================================
+//  FOTO
+// ============================================================
+function setPhoto(src) {
+    const img = document.getElementById('foto-img');
+    const ph  = document.getElementById('photo-placeholder');
+    const ld  = document.getElementById('photo-loading');
+    const st  = document.getElementById('photo-status');
+
+    ld.classList.remove('hidden');
+
+    img.onload = () => {
+        ld.classList.add('hidden');
+        img.classList.remove('hidden');
+        ph.classList.add('hidden');
+        st.textContent = 'Live';
+        st.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500';
+    };
+    img.onerror = () => {
+        ld.classList.add('hidden');
+        st.textContent = 'Error';
+        st.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-500/10 text-red-500';
+    };
+    img.src = src;
+}
+
+function setPhotoTime(ts) {
+    document.getElementById('photo-time').textContent = formatDateTime(ts);
+}
+
+// ============================================================
+//  BATERAI & STATUS PERANGKAT
+// ============================================================
+function setBattery(pct) {
+    document.getElementById('val-baterai').textContent = pct;
+    document.getElementById('bar-baterai').style.width = pct + '%';
+
+    let color, label, barColor;
+    if (pct > 60)      { color = 'emerald'; label = 'OK';    barColor = '#10b981'; }
+    else if (pct > 20) { color = 'amber';   label = 'LOW';   barColor = '#f59e0b'; }
+    else               { color = 'red';     label = 'KRITIS'; barColor = '#ef4444'; }
+
+    document.getElementById('bar-baterai').style.backgroundColor = barColor;
+    document.getElementById('status-baterai').textContent = label;
+    document.getElementById('status-baterai').className = `text-[10px] font-bold px-2 py-0.5 rounded-full bg-${color}-500/10 text-${color}-500 transition-colors`;
+    document.getElementById('icon-baterai').className   = `w-9 h-9 rounded-lg bg-${color}-500/10 flex items-center justify-center text-${color}-500 transition-colors`;
+
+    if (pct <= 20) addAlert('warning', `Baterai kritis: ${pct}%`);
+}
+
+function setDeviceStatus(status) {
+    const v  = document.getElementById('val-device');
+    const s  = document.getElementById('status-device');
+    const ic = document.getElementById('icon-device');
+    if (!v) return;
+
+    const on = status === 'online';
+    v.textContent = on ? 'ONLINE' : 'OFFLINE';
+    v.className   = 'text-xl font-extrabold mt-1 val-transition ' + (on ? 'text-emerald-500' : 'text-red-400');
+    s.textContent = on ? 'AKTIF' : 'MATI';
+    s.className   = `text-[10px] font-bold px-2 py-0.5 rounded-full ${on ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-400'} transition-colors`;
+    ic.className  = `w-9 h-9 rounded-lg ${on ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-400'} flex items-center justify-center transition-colors`;
+}
+
+// ============================================================
+//  COORDINATE DISPLAY
+// ============================================================
+function setCoordDisplay(lat, lng, ts) {
+    document.getElementById('coord-lat').textContent  = lat.toFixed(6);
+    document.getElementById('coord-lng').textContent  = lng.toFixed(6);
+    document.getElementById('coord-time').textContent = ts ? formatDateTime(ts) : formatTime();
+}
+
+// ============================================================
+//  CONNECTION UI
+// ============================================================
+function setConnectionUI(online) {
+    const badge = document.getElementById('conn-badge');
+    const dot   = document.getElementById('conn-dot');
+    const txt   = document.getElementById('conn-text');
+    if (online) {
+        badge.className = 'hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400';
+        dot.className   = 'w-2 h-2 rounded-full bg-emerald-400';
+        txt.textContent = 'Online';
+    } else {
+        badge.className = 'hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-400';
+        dot.className   = 'w-2 h-2 rounded-full bg-red-400';
+        txt.textContent = 'Offline';
+    }
+}
+
+// ============================================================
+//  ALERT LOG
+// ============================================================
+function addAlert(type, msg) {
+    // Throttle: skip duplicate within 5 s
+    const now = Date.now();
+    if (APP.alerts.length > 0) {
+        const last = APP.alerts[APP.alerts.length - 1];
+        if (last.msg === msg && now - last.ts < 5000) return;
+    }
+
+    APP.alerts.push({ type, msg, ts: now });
+    if (APP.alerts.length > 100) APP.alerts.shift();
+
+    const log   = document.getElementById('alert-log');
+    const empty = document.getElementById('alert-empty');
+    if (empty) empty.style.display = 'none';
+
+    const icons  = { danger: 'fa-circle-exclamation text-red-500', warning: 'fa-triangle-exclamation text-amber-500', info: 'fa-circle-info text-blue-400' };
+    const bg     = { danger: 'bg-red-500/5', warning: 'bg-amber-500/5', info: 'bg-blue-500/5' };
+
+    const row = document.createElement('div');
+    row.className = `flex items-start gap-3 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800/60 text-sm fade-in ${bg[type] || ''}`;
+    row.innerHTML = `
+        <i class="fas ${icons[type] || icons.info} mt-0.5"></i>
+        <span class="flex-1">${msg}</span>
+        <span class="text-[10px] text-slate-400 font-mono whitespace-nowrap">${formatTime()}</span>
+    `;
+    log.prepend(row);
+
+    document.getElementById('alert-count').textContent = APP.alerts.length;
+
+    // Toast for danger
+    if (type === 'danger') showToast('danger', msg);
+}
+
+function clearAlerts() {
+    APP.alerts = [];
+    const log = document.getElementById('alert-log');
+    log.innerHTML = `<div id="alert-empty" class="py-10 text-center text-slate-400 dark:text-slate-500 text-sm">
+        <i class="fas fa-check-circle text-2xl mb-2 opacity-30"></i><p>Belum ada peringatan</p></div>`;
+    document.getElementById('alert-count').textContent = '0';
+}
+
+// ============================================================
+//  TOAST NOTIFICATIONS
+// ============================================================
+function showToast(type, msg) {
+    const container = document.getElementById('toast-container');
+    const colors = {
+        danger: 'bg-red-600', warning: 'bg-amber-500', info: 'bg-blue-600', success: 'bg-emerald-600'
+    };
+    const icons = {
+        danger: 'fa-circle-exclamation', warning: 'fa-triangle-exclamation',
+        info: 'fa-circle-info', success: 'fa-circle-check'
+    };
+
+    const el = document.createElement('div');
+    el.className = `toast-enter flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-lg text-white text-sm font-medium ${colors[type] || colors.info}`;
+    el.innerHTML = `<i class="fas ${icons[type] || icons.info}"></i><span>${msg}</span>`;
+    container.appendChild(el);
+
+    setTimeout(() => {
+        el.classList.replace('toast-enter', 'toast-exit');
+        setTimeout(() => el.remove(), 350);
+    }, 4000);
+}
+
+// ============================================================
+//  DEMO MODE
+// ============================================================
+function toggleDemo() {
+    APP.demoMode = !APP.demoMode;
+    const btn = document.getElementById('demo-btn');
+    if (APP.demoMode) {
+        btn.classList.add('!bg-emerald-500/20', '!text-emerald-400');
+        showToast('success', 'Demo Mode aktif — data simulasi berjalan');
+        setConnectionUI(true);
+        setDeviceStatus('online');
+        setBattery(87);
+        APP.demoStep = 0;
+        clearTrail();
+        runDemo();
+        APP.demoTimer = setInterval(runDemo, 2500);
+    } else {
+        btn.classList.remove('!bg-emerald-500/20', '!text-emerald-400');
+        clearInterval(APP.demoTimer);
+        APP.demoTimer = null;
+        showToast('info', 'Demo Mode dimatikan');
+        if (!APP.connected) setConnectionUI(false);
+    }
+}
+
+function runDemo() {
+    const idx = APP.demoStep % DEMO_PATH.length;
+    const [lat, lng] = DEMO_PATH[idx];
+
+    // Simulate GPS
+    updatePosition(lat, lng);
+    setCoordDisplay(lat, lng, Date.now());
+
+    // Simulate sensors
+    const jd = 20 + Math.floor(Math.random() * 180);
+    const jb = 15 + Math.floor(Math.random() * 150);
+    const buzzerOn  = jd < 30 || jb < 20;
+    const getarOn   = jd < 50;
+    processSensors({ jarak_depan: jd, jarak_bawah: jb, buzzer: buzzerOn, getaran: getarOn });
+
+    // Simulate battery drain
+    const bat = Math.max(5, 87 - Math.floor(APP.demoStep * 0.3));
+    setBattery(bat);
+    document.getElementById('last-seen').textContent = 'baru saja';
+
+    // Simulate photo every 5 steps
+    if (APP.demoStep % 5 === 0) {
+        setPhoto(generateDemoPhoto(lat, lng));
+        setPhotoTime(Date.now());
+    }
+
+    APP.demoStep++;
+}
+
+function generateDemoPhoto(lat, lng) {
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 480;
+    const ctx = c.getContext('2d');
+
+    // Background
+    const g = ctx.createLinearGradient(0, 0, 640, 480);
+    g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#1e293b');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 640, 480);
+
+    // Grid lines
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+    for (let i = 0; i < 640; i += 40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 480); ctx.stroke(); }
+    for (let j = 0; j < 480; j += 40) { ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(640, j); ctx.stroke(); }
+
+    // Camera frame
+    ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, 600, 440);
+
+    // Crosshair
+    ctx.strokeStyle = '#10b98180'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(320, 100); ctx.lineTo(320, 380); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(120, 240); ctx.lineTo(520, 240); ctx.stroke();
+
+    // Text
+    ctx.fillStyle = '#10b981'; ctx.font = 'bold 22px Inter, monospace'; ctx.textAlign = 'center';
+    ctx.fillText('📷 ESP32-CAM Simulasi', 320, 220);
+    ctx.fillStyle = '#64748b'; ctx.font = '14px monospace';
+    ctx.fillText(`LAT ${lat.toFixed(5)}  LNG ${lng.toFixed(5)}`, 320, 260);
+    ctx.fillText(new Date().toLocaleTimeString('id-ID'), 320, 285);
+
+    // REC indicator
+    ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(50, 50, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'left';
+    ctx.fillText('REC', 65, 55);
+
+    return c.toDataURL('image/jpeg', 0.75);
+}
+
+// ============================================================
+//  THEME
+// ============================================================
+function loadTheme() {
+    const saved = localStorage.getItem('tj-theme');
+    APP.darkMode = saved ? saved === 'dark' : true;
+    applyTheme();
+}
+
+function toggleTheme() {
+    APP.darkMode = !APP.darkMode;
+    localStorage.setItem('tj-theme', APP.darkMode ? 'dark' : 'light');
+    applyTheme();
+}
+
+function applyTheme() {
+    document.documentElement.classList.toggle('dark', APP.darkMode);
+    document.getElementById('theme-icon').className = APP.darkMode ? 'fas fa-sun text-sm' : 'fas fa-moon text-sm';
+    if (APP.map) applyMapTiles();
+}
+
+// ============================================================
+//  UTILITY
+// ============================================================
+function formatTime() {
+    return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function formatDateTime(ts) {
+    return new Date(ts).toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+}
+
+function timeAgo(ts) {
+    const diff = Math.floor((Date.now() - ts) / 1000);
+    if (diff < 5)    return 'baru saja';
+    if (diff < 60)   return diff + ' detik lalu';
+    if (diff < 3600) return Math.floor(diff / 60) + ' menit lalu';
+    if (diff < 86400) return Math.floor(diff / 3600) + ' jam lalu';
+    return Math.floor(diff / 86400) + ' hari lalu';
+}
+
+function updateClock() {
+    document.getElementById('clock').textContent = formatTime();
+}
+
+// Disable auto-center when user manually drags the map
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        if (APP.map) {
+            APP.map.on('dragstart', () => { APP.autoCenter = false; });
+        }
+    }, 500);
+});
+</script>
+</body>
+</html>

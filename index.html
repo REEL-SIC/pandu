@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TEMAN JALAN — Smart Blind Stick Dashboard</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+                    animation: {
+                        'sos-blink': 'sosBlink 0.6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 2.5s cubic-bezier(0.4,0,0.6,1) infinite',
+                    },
+                    keyframes: {
+                        sosBlink: {
+                            '0%, 100%': { opacity: '1', backgroundColor: '#dc2626' },
+                            '50%': { opacity: '0.6', backgroundColor: '#991b1b' },
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <!-- Leaflet.js -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        /* ===== Pulsing Map Marker ===== */
+        .custom-marker { background: none !important; border: none !important; }
+        .marker-dot {
+            width: 20px; height: 20px; border-radius: 50%;
+            background: #10b981; border: 3px solid white;
+            box-shadow: 0 0 14px rgba(16,185,129,0.6);
+            position: relative;
+        }
+        .marker-ring {
+            position: absolute; width: 44px; height: 44px; border-radius: 50%;
+            background: rgba(16,185,129,0.25);
+            top: 50%; left: 50%; transform: translate(-50%,-50%);
+            animation: ringPulse 2s ease-out infinite;
+        }
+        @keyframes ringPulse {
+            0%   { transform: translate(-50%,-50%) scale(0.5); opacity: 1; }
+            100% { transform: translate(-50%,-50%) scale(2.2); opacity: 0; }
+        }
+
+        /* ===== SOS Marker ===== */
+        .marker-dot.sos { background: #ef4444; box-shadow: 0 0 20px rgba(239,68,68,0.8); }
+        .marker-ring.sos { background: rgba(239,68,68,0.3); }
+
+        /* ===== Map ===== */
+        #map { height: 420px; width: 100%; z-index: 1; }
+        @media (max-width: 768px) { #map { height: 300px; } }
+
+        /* ===== Leaflet Dark Mode ===== */
+        .dark .leaflet-control-zoom a { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+        .dark .leaflet-control-zoom a:hover { background: #334155; }
+        .dark .leaflet-control-attribution { background: rgba(15,23,42,0.85) !important; color: #94a3b8; }
+        .dark .leaflet-control-attribution a { color: #60a5fa; }
+
+        /* ===== Fade In ===== */
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* ===== Toast ===== */
+        .toast-in  { animation: tIn 0.35s ease-out; }
+        .toast-out { animation: tOut 0.3s ease-in forwards; }
+        @keyframes tIn  { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes tOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
+
+        /* ===== Scrollbar ===== */
+        .nice-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+        .nice-scroll::-webkit-scrollbar-track { background: transparent; }
+        .nice-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+
+        /* ===== Distance Bar Glow ===== */
+        .bar-glow-green  { box-shadow: 0 0 8px rgba(34,197,94,0.4); }
+        .bar-glow-amber  { box-shadow: 0 0 8px rgba(245,158,11,0.4); }
+        .bar-glow-red    { box-shadow: 0 0 8px rgba(239,68,68,0.5); }
+
+        /* ===== Photo skeleton ===== */
+        .skeleton {
+            background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+            background-size: 200% 100%; animation: shimmer 1.5s infinite;
+        }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+        /* ===== Modal Backdrop ===== */
+        .modal-backdrop { background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+    </style>
+</head>
+
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans min-h-screen transition-colors duration-300">
+
+<!-- ╔══════════════════════════════════════════════════════════╗ -->
+<!-- ║              SOS EMERGENCY BANNER                       ║ -->
+<!-- ╚══════════════════════════════════════════════════════════╝ -->
+<div id="sos-banner" class="hidden fixed top-0 inset-x-0 z-[100] animate-sos-blink bg-red-600 text-white py-4 px-6 shadow-2xl shadow-red-900/50">
+    <div class="max-w-7xl mx-auto flex items-center justify-center gap-4 flex-wrap">
+        <i class="fas fa-exclamation-triangle text-3xl animate-bounce"></i>
+        <div class="text-center">
+            <p class="text-xl sm:text-2xl font-black tracking-wide">🚨 DARURAT SOS!</p>
+            <p class="text-sm sm:text-base font-semibold opacity-90">PENGGUNA TONGKAT MEMBUTUHKAN BANTUAN SEGERA!</p>
+        </div>
+        <i class="fas fa-exclamation-triangle text-3xl animate-bounce"></i>
+    </div>
+    <button onclick="dismissSos()" class="absolute top-2 right-4 text-white/70 hover:text-white text-xl" title="Bisukan alarm (data tetap dipantau)">
+        <i class="fas fa-volume-xmark"></i>
+    </button>
+</div>
+
+<!-- ╔══════════════════════════════════════════════════════════╗ -->
+<!-- ║                      NAVBAR                             ║ -->
+<!-- ╚══════════════════════════════════════════════════════════╝ -->
+<nav id="navbar" class="sticky top-0 z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 transition-all">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-white text-lg shadow-lg shadow-emerald-500/25">
+                <i class="fas fa-blind"></i>
+            </div>
+            <div class="leading-tight">
+                <h1 class="text-base sm:text-lg font-black tracking-tight bg-gradient-to-r from-emerald-500 to-cyan-400 bg-clip-text text-transparent">TEMAN JALAN</h1>
+                <p class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">Smart Blind Stick IoT Dashboard</p>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex items-center gap-2">
+            <!-- Connection Status -->
+            <div id="conn-badge" class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-400">
+                <span id="conn-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span id="conn-text">Belum Terhubung</span>
+            </div>
+            <!-- Config -->
+            <button onclick="openConfigModal()" class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition flex items-center justify-center" title="Pengaturan Firebase">
+                <i class="fas fa-gear text-sm"></i>
+            </button>
+            <!-- Demo Toggle -->
+            <button id="demo-btn" onclick="toggleDemo()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Mode Simulasi Lokal">
+                <i class="fas fa-flask mr-1"></i><span class="hidden sm:inline">Demo</span>
+            </button>
+            <!-- Theme -->
+            <button onclick="toggleTheme()" class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition flex items-center justify-center" title="Tema Gelap/Terang">
+                <i id="theme-icon" class="fas fa-sun text-sm"></i>
+            </button>
+            <!-- Clock -->
+            <div id="clock" class="text-xs font-mono text-slate-400 hidden md:block w-[58px] text-right">--:--:--</div>
+        </div>
+    </div>
+</nav>
+
+<!-- ╔══════════════════════════════════════════════════════════╗ -->
+<!-- ║                 CONFIG MODAL                            ║ -->
+<!-- ╚══════════════════════════════════════════════════════════╝ -->
+<div id="config-modal" class="hidden fixed inset-0 z-[90] modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg overflow-hidden fade-in">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-database text-orange-500"></i>
+                <h3 class="font-bold text-base">Koneksi Firebase</h3>
+            </div>
+            <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"><i class="fas fa-xmark text-lg"></i></button>
+        </div>
+        <div class="px-6 py-5 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Firebase Realtime Database URL</label>
+                <input id="firebase-url-input" type="url" placeholder="https://nama-project-default-rtdb.firebaseio.com/tongkat.json"
+                    class="w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition placeholder:text-slate-400" />
+                <p class="text-[11px] text-slate-400 mt-1.5">
+                    <i class="fas fa-circle-info mr-1"></i>Masukkan URL lengkap termasuk path <code class="bg-slate-200 dark:bg-slate-700 px-1 rounded">.json</code>.
+                    Dashboard akan melakukan GET setiap 2 detik.
+                </p>
+            </div>
+
+            <div id="config-status" class="hidden px-4 py-2.5 rounded-xl text-sm font-medium"></div>
+
+            <div class="flex gap-3">
+                <button onclick="saveFirebaseUrl()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition shadow-lg shadow-emerald-600/20">
+                    <i class="fas fa-floppy-disk mr-2"></i>Simpan & Hubungkan
+                </button>
+                <button onclick="clearFirebaseUrl()" class="px-4 py-2.5 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500/20 font-bold text-sm transition">
+                    <i class="fas fa-trash-can"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ╔══════════════════════════════════════════════════════════╗ -->
+<!-- ║                  MAIN CONTENT                           ║ -->
+<!-- ╚══════════════════════════════════════════════════════════╝ -->
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+    <!-- ====== ROW 1: Peta + Foto ====== -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        <!-- Peta Lokasi Real-Time -->
+        <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500"><i class="fas fa-map-location-dot text-sm"></i></div>
+                    <h2 class="font-bold text-sm">Peta Lokasi Real-Time</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="centerMap()" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition">
+                        <i class="fas fa-crosshairs mr-1"></i>Kunci Posisi
+                    </button>
+                    <button onclick="clearTrail()" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                        <i class="fas fa-eraser mr-1"></i>Hapus Jejak
+                    </button>
+                </div>
+            </div>
+            <div id="map"></div>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 dark:text-slate-400 font-mono border-t border-slate-100 dark:border-slate-800">
+                <span><i class="fas fa-location-crosshairs mr-1 text-emerald-500"></i>Lat: <b id="coord-lat">—</b></span>
+                <span>Lng: <b id="coord-lng">—</b></span>
+                <span class="ml-auto"><i class="far fa-clock mr-1"></i><span id="coord-time">Menunggu data...</span></span>
+            </div>
+        </div>
+
+        <!-- Panel Foto Kamera -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-500"><i class="fas fa-camera text-sm"></i></div>
+                    <h2 class="font-bold text-sm">Kamera ESP32-CAM</h2>
+                </div>
+                <span id="cam-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-400">Menunggu</span>
+            </div>
+            <div class="relative flex-1 min-h-[220px] bg-slate-100 dark:bg-slate-800/60 m-3 rounded-xl overflow-hidden flex items-center justify-center">
+                <div id="photo-placeholder" class="text-center text-slate-400 dark:text-slate-500">
+                    <i class="fas fa-image text-4xl mb-2 opacity-25"></i>
+                    <p class="text-xs">Belum ada foto</p>
+                </div>
+                <div id="photo-loader" class="absolute inset-0 bg-slate-900/30 items-center justify-center hidden">
+                    <div class="w-8 h-8 border-[3px] border-white/20 border-t-white rounded-full animate-spin"></div>
+                </div>
+                <img id="foto-img" class="absolute inset-0 w-full h-full object-cover rounded-xl hidden" alt="Kamera ESP32-CAM" />
+            </div>
+            <!-- Keterangan Objek -->
+            <div class="px-4 py-2 border-t border-slate-100 dark:border-slate-800">
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mb-1"><i class="fas fa-eye mr-1"></i>Objek Terlihat:</p>
+                <p id="cam-objek" class="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">—</p>
+            </div>
+            <div class="px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 flex items-center gap-2">
+                <i class="far fa-clock"></i>
+                <span id="foto-time">Belum diperbarui</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====== ROW 2: Sensor Jarak + Status ====== -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+        <!-- Sensor Jarak -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                    <div id="dist-icon-box" class="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500 transition-colors"><i class="fas fa-ruler text-sm"></i></div>
+                    <h2 class="font-bold text-sm">Sensor Jarak Ultrasonik</h2>
+                </div>
+                <span id="dist-badge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 transition-colors">AMAN</span>
+            </div>
+            <div class="p-5">
+                <!-- Big Number -->
+                <div class="flex items-baseline gap-2 mb-4">
+                    <span id="dist-value" class="text-5xl font-black tabular-nums transition-colors text-emerald-500">—</span>
+                    <span class="text-lg font-bold text-slate-400">cm</span>
+                </div>
+                <!-- Distance Bar -->
+                <div class="relative h-5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden mb-4">
+                    <div id="dist-bar" class="absolute inset-y-0 left-0 rounded-full bg-emerald-500 transition-all duration-700 ease-out bar-glow-green" style="width: 0%">
+                    </div>
+                    <div class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white mix-blend-difference"><span id="dist-bar-text">0%</span></div>
+                </div>
+                <!-- Objek Sekitar -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mb-1"><i class="fas fa-broadcast-tower mr-1"></i>Keterangan Objek Sekitar</p>
+                    <p id="objek-text" class="text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">Menunggu data sensor...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status Bahaya & Ringkasan -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-cyan-500/10 flex items-center justify-center text-cyan-500"><i class="fas fa-shield-halved text-sm"></i></div>
+                    <h2 class="font-bold text-sm">Status & Ringkasan</h2>
+                </div>
+            </div>
+            <div class="p-5 space-y-4">
+                <!-- Status Bahaya Indicator -->
+                <div id="status-box" class="rounded-xl p-4 text-center transition-all duration-500 bg-emerald-500/10 border-2 border-emerald-500/20">
+                    <div id="status-icon" class="text-4xl mb-2">🟢</div>
+                    <p id="status-label" class="text-xl font-black text-emerald-500 transition-colors">AMAN</p>
+                    <p id="status-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Tidak ada halangan terdeteksi</p>
+                </div>
+
+                <!-- Quick Stats Grid -->
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- SOS -->
+                    <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-slate-400 mb-1">SOS</p>
+                        <p id="sos-status" class="text-lg font-black text-slate-400">NONAKTIF</p>
+                    </div>
+                    <!-- Data Count -->
+                    <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-slate-400 mb-1">DATA MASUK</p>
+                        <p id="data-count" class="text-lg font-black text-cyan-500">0</p>
+                    </div>
+                    <!-- Last Update -->
+                    <div class="col-span-2 bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-center">
+                        <p class="text-[10px] font-bold text-slate-400 mb-1">TERAKHIR DIPERBARUI</p>
+                        <p id="last-update" class="text-sm font-bold text-slate-600 dark:text-slate-300 font-mono">—</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====== ROW 3: Riwayat Log Real-Time ====== -->
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-slate-200/40 dark:shadow-black/30 overflow-hidden border border-slate-200 dark:border-slate-800">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-500"><i class="fas fa-clock-rotate-left text-sm"></i></div>
+                <h2 class="font-bold text-sm">Riwayat Log Real-Time</h2>
+                <span id="log-count" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-400">0 / 10</span>
+            </div>
+            <button onclick="clearLog()" class="text-xs text-slate-400 hover:text-red-400 transition font-semibold">
+                <i class="fas fa-trash-can mr-1"></i>Bersihkan
+            </button>
+        </div>
+        <div class="overflow-x-auto nice-scroll">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50 dark:bg-slate-800/40">
+                        <th class="px-4 py-2.5 text-left">No</th>
+                        <th class="px-4 py-2.5 text-left">Waktu</th>
+                        <th class="px-4 py-2.5 text-center">Jarak</th>
+                        <th class="px-4 py-2.5 text-center">Status</th>
+                        <th class="px-4 py-2.5 text-center">SOS</th>
+                        <th class="px-4 py-2.5 text-left">Objek Sekitar</th>
+                        <th class="px-4 py-2.5 text-left">Koordinat</th>
+                    </tr>
+                </thead>
+                <tbody id="log-body" class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tr id="log-empty">
+                        <td colspan="7" class="px-4 py-10 text-center text-slate-400 dark:text-slate-500">
+                            <i class="fas fa-inbox text-2xl mb-2 opacity-25 block"></i>
+                            Belum ada data masuk
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</main>
+
+<!-- ====== Footer ====== -->
+<footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+    <p>🦯 <b>TEMAN JALAN</b> — Tongkat Elektronik Mandiri Aman Navigasi untuk Jalan &copy; 2026</p>
+    <p class="mt-1 opacity-70">ESP32 &middot; Firebase RTDB &middot; Leaflet.js &middot; Tailwind CSS &middot; Web Audio API</p>
+</footer>
+
+<!-- Toast Container -->
+<div id="toast-box" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 items-end"></div>
+
+<!-- ╔══════════════════════════════════════════════════════════════╗ -->
+<!-- ║                       JAVASCRIPT                            ║ -->
+<!-- ╚══════════════════════════════════════════════════════════════╝ -->
+<script>
+// ================================================================
+//  STATE
+// ================================================================
+const S = {
+    map: null, marker: null, circle: null, polyline: null, tileLayer: null,
+    trail: [], autoCenter: true, darkMode: true,
+    pos: { lat: -7.2575, lng: 112.7521 },       // default: Surabaya
+    firebaseUrl: '',
+    fetchTimer: null,
+    demoMode: false, demoTimer: null, demoStep: 0,
+    logEntries: [], dataCount: 0,
+    sosActive: false,
+    alarm: { ctx: null, osc: null, gain: null, interval: null, muted: false },
+};
+
+// ================================================================
+//  DEMO PATH — Rute simulasi di sekitar ITS Surabaya
+// ================================================================
+const DEMO_PATH = [
+    [-7.2823, 112.7953], [-7.2820, 112.7958], [-7.2816, 112.7964],
+    [-7.2812, 112.7970], [-7.2808, 112.7976], [-7.2803, 112.7981],
+    [-7.2798, 112.7985], [-7.2792, 112.7989], [-7.2786, 112.7991],
+    [-7.2780, 112.7993], [-7.2774, 112.7993], [-7.2768, 112.7991],
+    [-7.2763, 112.7988], [-7.2758, 112.7983], [-7.2754, 112.7977],
+    [-7.2751, 112.7970], [-7.2749, 112.7963], [-7.2748, 112.7955],
+    [-7.2749, 112.7947], [-7.2751, 112.7940], [-7.2755, 112.7934],
+    [-7.2760, 112.7929], [-7.2766, 112.7925], [-7.2773, 112.7923],
+    [-7.2780, 112.7922], [-7.2787, 112.7923], [-7.2794, 112.7926],
+    [-7.2800, 112.7930], [-7.2805, 112.7936], [-7.2809, 112.7943],
+    [-7.2812, 112.7950], [-7.2813, 112.7957], [-7.2812, 112.7964],
+];
+
+const DEMO_OBJECTS = [
+    "Jalan aman, trotoar lurus | Kamera: Tidak ada halangan",
+    "AWAS! Tiang listrik di depan | Kamera: Tiang berjarak dekat",
+    "Lubang di trotoar terdeteksi | Kamera: Permukaan tidak rata",
+    "Ada tangga turun di depan | Kamera: Penurunan 3 anak tangga",
+    "Halangan: tempat sampah | Kamera: Objek di sisi kanan jalan",
+    "Pejalan kaki mendekat | Kamera: Orang berjalan berlawanan arah",
+    "Penyeberangan jalan terdeteksi | Kamera: Zebra cross di depan",
+    "BAHAYA! Kendaraan mendekat | Kamera: Motor dari arah kiri",
+    "Jalan mendaki terdeteksi | Kamera: Tanjakan ringan 10 derajat",
+    "Trotoar sempit | Kamera: Lebar jalan kurang dari 1 meter",
+];
+
+const DEMO_PHOTOS = [
+    "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=500&q=80",
+    "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=500&q=80",
+    "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=500&q=80",
+    "https://images.unsplash.com/photo-1476357471311-43c0db9fb2b4?w=500&q=80",
+    "https://images.unsplash.com/photo-1518710843675-2540dd79065c?w=500&q=80",
+];
+
+// ================================================================
+//  INIT
+// ================================================================
+document.addEventListener('DOMContentLoaded', () => {
+    loadTheme();
+    initMap();
+    loadFirebaseUrl();
+    updateClock();
+    setInterval(updateClock, 1000);
+});
+
+// ================================================================
+//  FIREBASE CONNECTION (REST API — fetch GET every 2s)
+// ================================================================
+function loadFirebaseUrl() {
+    const saved = localStorage.getItem('tj-firebase-url');
+    if (saved) {
+        S.firebaseUrl = saved;
+        document.getElementById('firebase-url-input').value = saved;
+        startFetching();
+        toast('success', 'Firebase terhubung dari penyimpanan lokal');
+    }
+}
+
+function saveFirebaseUrl() {
+    const input = document.getElementById('firebase-url-input').value.trim();
+    if (!input) {
+        showConfigStatus('error', 'URL tidak boleh kosong!');
+        return;
+    }
+    if (!input.startsWith('http')) {
+        showConfigStatus('error', 'URL harus diawali http:// atau https://');
+        return;
+    }
+    S.firebaseUrl = input;
+    localStorage.setItem('tj-firebase-url', input);
+    showConfigStatus('success', 'URL berhasil disimpan! Memulai koneksi...');
+    startFetching();
+    setTimeout(closeConfigModal, 1200);
+    toast('success', 'Firebase URL disimpan & koneksi dimulai');
+}
+
+function clearFirebaseUrl() {
+    localStorage.removeItem('tj-firebase-url');
+    S.firebaseUrl = '';
+    document.getElementById('firebase-url-input').value = '';
+    stopFetching();
+    setConnUI('off');
+    showConfigStatus('info', 'URL dihapus.');
+    toast('info', 'Koneksi Firebase dihapus');
+}
+
+function showConfigStatus(type, msg) {
+    const el = document.getElementById('config-status');
+    const colors = { success: 'bg-emerald-500/10 text-emerald-500', error: 'bg-red-500/10 text-red-500', info: 'bg-blue-500/10 text-blue-500' };
+    el.className = `px-4 py-2.5 rounded-xl text-sm font-medium ${colors[type]}`;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 4000);
+}
+
+function startFetching() {
+    stopFetching();
+    fetchData();  // immediate first call
+    S.fetchTimer = setInterval(fetchData, 2000);
+}
+
+function stopFetching() {
+    if (S.fetchTimer) { clearInterval(S.fetchTimer); S.fetchTimer = null; }
+}
+
+async function fetchData() {
+    if (!S.firebaseUrl) return;
+    try {
+        const res = await fetch(S.firebaseUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data) {
+            setConnUI('on');
+            processData(data);
+        } else {
+            setConnUI('empty');
+        }
+    } catch (err) {
+        console.error('Fetch error:', err);
+        setConnUI('error');
+    }
+}
+
+// ================================================================
+//  PROCESS INCOMING DATA
+// ================================================================
+function processData(d) {
+    S.dataCount++;
+    document.getElementById('data-count').textContent = S.dataCount;
+    document.getElementById('last-update').textContent = timeNow();
+
+    // GPS
+    if (d.latitude !== undefined && d.longitude !== undefined) {
+        moveMarker(d.latitude, d.longitude);
+        document.getElementById('coord-lat').textContent = d.latitude.toFixed(6);
+        document.getElementById('coord-lng').textContent = d.longitude.toFixed(6);
+        document.getElementById('coord-time').textContent = timeNow();
+    }
+
+    // Jarak & Bar
+    if (d.jarak_cm !== undefined) setDistance(d.jarak_cm);
+
+    // Status Bahaya
+    setDangerStatus(!!d.status_bahaya);
+
+    // Objek Sekitar
+    if (d.objek_sekitar) {
+        document.getElementById('objek-text').textContent = d.objek_sekitar;
+        // Extract kamera info for photo panel
+        const camMatch = d.objek_sekitar.match(/Kamera:\s*(.+)/i);
+        document.getElementById('cam-objek').textContent = camMatch ? camMatch[1] : d.objek_sekitar;
+    }
+
+    // Foto
+    if (d.foto) setPhoto(d.foto);
+
+    // SOS
+    handleSos(!!d.sos_aktif);
+
+    // Add to log
+    addLogEntry(d);
+}
+
+// ================================================================
+//  MAP (Leaflet.js + OpenStreetMap/CARTO)
+// ================================================================
+function initMap() {
+    S.map = L.map('map', {
+        center: [S.pos.lat, S.pos.lng], zoom: 17, zoomControl: false
+    });
+    L.control.zoom({ position: 'topright' }).addTo(S.map);
+    setMapTiles();
+
+    const icon = L.divIcon({
+        className: 'custom-marker',
+        html: '<div class="marker-dot" id="marker-dot"><div class="marker-ring" id="marker-ring"></div></div>',
+        iconSize: [30, 30], iconAnchor: [15, 15]
+    });
+    S.marker = L.marker([S.pos.lat, S.pos.lng], { icon }).addTo(S.map)
+        .bindPopup('<b>🦯 Tongkat Pintar</b><br>Posisi terakhir pengguna');
+
+    S.circle = L.circle([S.pos.lat, S.pos.lng], {
+        radius: 10, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.08, weight: 1
+    }).addTo(S.map);
+
+    S.polyline = L.polyline([], {
+        color: '#3b82f6', weight: 3, opacity: 0.6, smoothFactor: 1, dashArray: '8 5'
+    }).addTo(S.map);
+
+    S.map.on('dragstart', () => { S.autoCenter = false; });
+}
+
+function setMapTiles() {
+    if (S.tileLayer) S.map.removeLayer(S.tileLayer);
+    const url = S.darkMode
+        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+    S.tileLayer = L.tileLayer(url, {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+        subdomains: 'abcd', maxZoom: 19
+    }).addTo(S.map);
+}
+
+function moveMarker(lat, lng) {
+    const from = [S.pos.lat, S.pos.lng];
+    const to = [lat, lng];
+    animateMarker(from, to, 800);
+    S.trail.push(to);
+    S.polyline.setLatLngs(S.trail);
+    S.circle.setLatLng(to);
+    S.pos = { lat, lng };
+    if (S.autoCenter) S.map.panTo(to, { animate: true, duration: 0.8 });
+}
+
+function animateMarker(from, to, ms) {
+    const t0 = performance.now();
+    (function step(now) {
+        const p = Math.min((now - t0) / ms, 1);
+        const e = 1 - Math.pow(1 - p, 3);
+        S.marker.setLatLng([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
+        if (p < 1) requestAnimationFrame(step);
+    })(performance.now());
+}
+
+function centerMap() {
+    S.autoCenter = true;
+    S.map.flyTo([S.pos.lat, S.pos.lng], 17, { duration: 1 });
+    toast('info', 'Peta dikunci ke posisi tongkat');
+}
+function clearTrail() {
+    S.trail = [];
+    S.polyline.setLatLngs([]);
+    toast('info', 'Jejak perjalanan dihapus');
+}
+
+// ================================================================
+//  DISTANCE BAR
+// ================================================================
+function setDistance(cm) {
+    const val = document.getElementById('dist-value');
+    const bar = document.getElementById('dist-bar');
+    const barText = document.getElementById('dist-bar-text');
+    const badge = document.getElementById('dist-badge');
+    const iconBox = document.getElementById('dist-icon-box');
+
+    val.textContent = cm;
+    const pct = Math.min((cm / 400) * 100, 100);
+    bar.style.width = pct + '%';
+    barText.textContent = cm + ' cm';
+
+    let color, label, glow;
+    if (cm < 30)       { color = 'red';     label = 'BAHAYA';  glow = 'bar-glow-red';   }
+    else if (cm < 100) { color = 'amber';   label = 'WASPADA'; glow = 'bar-glow-amber'; }
+    else               { color = 'emerald'; label = 'AMAN';    glow = 'bar-glow-green'; }
+
+    val.className = `text-5xl font-black tabular-nums transition-colors text-${color}-500`;
+    bar.className = `absolute inset-y-0 left-0 rounded-full bg-${color}-500 transition-all duration-700 ease-out ${glow}`;
+    badge.textContent = label;
+    badge.className = `text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-${color}-500/10 text-${color}-500 transition-colors`;
+    iconBox.className = `w-8 h-8 rounded-lg bg-${color}-500/10 flex items-center justify-center text-${color}-500 transition-colors`;
+}
+
+// ================================================================
+//  DANGER STATUS
+// ================================================================
+function setDangerStatus(bahaya) {
+    const box = document.getElementById('status-box');
+    const icon = document.getElementById('status-icon');
+    const label = document.getElementById('status-label');
+    const desc = document.getElementById('status-desc');
+
+    if (bahaya) {
+        box.className = 'rounded-xl p-4 text-center transition-all duration-500 bg-red-500/10 border-2 border-red-500/30 animate-pulse-slow';
+        icon.textContent = '🔴';
+        label.textContent = 'BAHAYA / WASPADA';
+        label.className = 'text-xl font-black text-red-500 transition-colors';
+        desc.textContent = 'Halangan terdeteksi! Hati-hati!';
+    } else {
+        box.className = 'rounded-xl p-4 text-center transition-all duration-500 bg-emerald-500/10 border-2 border-emerald-500/20';
+        icon.textContent = '🟢';
+        label.textContent = 'AMAN';
+        label.className = 'text-xl font-black text-emerald-500 transition-colors';
+        desc.textContent = 'Tidak ada halangan terdeteksi';
+    }
+}
+
+// ================================================================
+//  SOS ALARM (Web Audio API)
+// ================================================================
+function handleSos(active) {
+    const banner = document.getElementById('sos-banner');
+    const navbar = document.getElementById('navbar');
+    const sosEl = document.getElementById('sos-status');
+    const dot = document.getElementById('marker-dot');
+    const ring = document.getElementById('marker-ring');
+
+    if (active && !S.sosActive) {
+        // SOS activated
+        S.sosActive = true;
+        banner.classList.remove('hidden');
+        navbar.classList.add('mt-[76px]', 'sm:mt-[68px]');
+        sosEl.textContent = '🚨 AKTIF';
+        sosEl.className = 'text-lg font-black text-red-500 animate-pulse';
+        if (dot) { dot.classList.add('sos'); }
+        if (ring) { ring.classList.add('sos'); }
+        if (!S.alarm.muted) startAlarm();
+        toast('danger', '🚨 SOS AKTIF — Pengguna butuh bantuan!');
+    } else if (!active && S.sosActive) {
+        // SOS deactivated
+        S.sosActive = false;
+        banner.classList.add('hidden');
+        navbar.classList.remove('mt-[76px]', 'sm:mt-[68px]');
+        sosEl.textContent = 'NONAKTIF';
+        sosEl.className = 'text-lg font-black text-slate-400';
+        if (dot) { dot.classList.remove('sos'); }
+        if (ring) { ring.classList.remove('sos'); }
+        stopAlarm();
+        toast('success', 'SOS dinonaktifkan');
+    }
+}
+
+function startAlarm() {
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sawtooth';
+        gain.gain.value = 0.12;
+        osc.start();
+
+        const intv = setInterval(() => {
+            if (ctx.state === 'closed') { clearInterval(intv); return; }
+            const t = ctx.currentTime;
+            osc.frequency.setValueAtTime(600, t);
+            osc.frequency.linearRampToValueAtTime(1100, t + 0.4);
+            osc.frequency.linearRampToValueAtTime(600, t + 0.8);
+        }, 800);
+
+        S.alarm = { ctx, osc, gain, interval: intv, muted: false };
+    } catch (e) {
+        console.warn('Web Audio API not supported:', e);
+    }
+}
+
+function stopAlarm() {
+    if (S.alarm.interval) clearInterval(S.alarm.interval);
+    if (S.alarm.osc) try { S.alarm.osc.stop(); } catch (_) {}
+    if (S.alarm.ctx) try { S.alarm.ctx.close(); } catch (_) {}
+    S.alarm = { ctx: null, osc: null, gain: null, interval: null, muted: false };
+}
+
+function dismissSos() {
+    // Mute alarm but keep banner visible (data-driven)
+    stopAlarm();
+    S.alarm.muted = true;
+    toast('info', 'Alarm dimatikan. Banner tetap aktif selama SOS masih true.');
+}
+
+// ================================================================
+//  PHOTO
+// ================================================================
+function setPhoto(src) {
+    const img = document.getElementById('foto-img');
+    const ph = document.getElementById('photo-placeholder');
+    const ld = document.getElementById('photo-loader');
+    const badge = document.getElementById('cam-badge');
+
+    if (img.src === src) return; // no change
+
+    ld.classList.remove('hidden');
+    ld.classList.add('flex');
+
+    img.onload = () => {
+        ld.classList.add('hidden');
+        ld.classList.remove('flex');
+        img.classList.remove('hidden');
+        ph.classList.add('hidden');
+        badge.textContent = 'Live';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500';
+        document.getElementById('foto-time').textContent = timeNow();
+    };
+    img.onerror = () => {
+        ld.classList.add('hidden');
+        ld.classList.remove('flex');
+        badge.textContent = 'Error';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/10 text-red-500';
+    };
+    img.src = src;
+}
+
+// ================================================================
+//  HISTORY LOG TABLE (last 10)
+// ================================================================
+function addLogEntry(d) {
+    const empty = document.getElementById('log-empty');
+    if (empty) empty.remove();
+
+    S.logEntries.unshift({
+        time: timeNow(),
+        jarak: d.jarak_cm ?? '—',
+        status: d.status_bahaya,
+        sos: d.sos_aktif,
+        objek: d.objek_sekitar || '—',
+        lat: d.latitude?.toFixed(5) ?? '—',
+        lng: d.longitude?.toFixed(5) ?? '—',
+    });
+
+    // Keep max 10
+    if (S.logEntries.length > 10) S.logEntries.pop();
+
+    renderLog();
+}
+
+function renderLog() {
+    const tbody = document.getElementById('log-body');
+    tbody.innerHTML = '';
+
+    S.logEntries.forEach((e, i) => {
+        const statusBg = e.status ? 'bg-red-500/10 text-red-500' : 'bg-emerald-500/10 text-emerald-500';
+        const statusText = e.status ? 'BAHAYA' : 'AMAN';
+        const sosBg = e.sos ? 'bg-red-500/10 text-red-500' : 'bg-slate-200 dark:bg-slate-800 text-slate-400';
+        const sosText = e.sos ? '🚨 AKTIF' : '—';
+
+        const tr = document.createElement('tr');
+        tr.className = 'text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition ' + (i === 0 ? 'fade-in' : '');
+        tr.innerHTML = `
+            <td class="px-4 py-2.5 font-bold text-slate-400">${i + 1}</td>
+            <td class="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">${e.time}</td>
+            <td class="px-4 py-2.5 text-center font-black">${e.jarak} <span class="font-normal text-slate-400">cm</span></td>
+            <td class="px-4 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBg}">${statusText}</span></td>
+            <td class="px-4 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${sosBg}">${sosText}</span></td>
+            <td class="px-4 py-2.5 text-slate-600 dark:text-slate-300 max-w-[200px] truncate" title="${e.objek}">${e.objek}</td>
+            <td class="px-4 py-2.5 font-mono text-[11px] text-slate-400 whitespace-nowrap">${e.lat}, ${e.lng}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    document.getElementById('log-count').textContent = `${S.logEntries.length} / 10`;
+}
+
+function clearLog() {
+    S.logEntries = [];
+    document.getElementById('log-body').innerHTML = `
+        <tr id="log-empty"><td colspan="7" class="px-4 py-10 text-center text-slate-400 dark:text-slate-500">
+            <i class="fas fa-inbox text-2xl mb-2 opacity-25 block"></i>Belum ada data masuk</td></tr>`;
+    document.getElementById('log-count').textContent = '0 / 10';
+}
+
+// ================================================================
+//  CONNECTION UI
+// ================================================================
+function setConnUI(state) {
+    const badge = document.getElementById('conn-badge');
+    const dot = document.getElementById('conn-dot');
+    const txt = document.getElementById('conn-text');
+
+    const styles = {
+        on:    { bg: 'bg-emerald-500/10 text-emerald-400', dot: 'bg-emerald-400', txt: 'Terhubung' },
+        off:   { bg: 'bg-slate-200 dark:bg-slate-800 text-slate-400', dot: 'bg-slate-400', txt: 'Belum Terhubung' },
+        error: { bg: 'bg-red-500/10 text-red-400', dot: 'bg-red-400', txt: 'Gagal Fetch' },
+        empty: { bg: 'bg-amber-500/10 text-amber-400', dot: 'bg-amber-400', txt: 'Data Kosong' },
+        demo:  { bg: 'bg-purple-500/10 text-purple-400', dot: 'bg-purple-400', txt: 'Demo Mode' },
+    };
+    const s = styles[state] || styles.off;
+    badge.className = `hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${s.bg}`;
+    dot.className = `w-2 h-2 rounded-full ${s.dot}`;
+    txt.textContent = s.txt;
+}
+
+// ================================================================
+//  DEMO MODE
+// ================================================================
+function toggleDemo() {
+    S.demoMode = !S.demoMode;
+    const btn = document.getElementById('demo-btn');
+
+    if (S.demoMode) {
+        stopFetching();
+        btn.classList.add('!bg-purple-500/15', '!text-purple-400');
+        setConnUI('demo');
+        S.demoStep = 0;
+        clearTrail();
+        S.dataCount = 0;
+        runDemo();
+        S.demoTimer = setInterval(runDemo, 2000);
+        toast('success', 'Mode Simulasi Lokal aktif — data demo berjalan');
+    } else {
+        clearInterval(S.demoTimer);
+        S.demoTimer = null;
+        btn.classList.remove('!bg-purple-500/15', '!text-purple-400');
+        handleSos(false); // reset SOS
+        if (S.firebaseUrl) { startFetching(); setConnUI('on'); }
+        else setConnUI('off');
+        toast('info', 'Mode Demo dimatikan');
+    }
+}
+
+function runDemo() {
+    const idx = S.demoStep % DEMO_PATH.length;
+    const [lat, lng] = DEMO_PATH[idx];
+
+    const jarak = Math.floor(10 + Math.random() * 290);
+    const bahaya = jarak < 80;
+    // SOS on steps 10 and 11 to demonstrate
+    const sos = (idx === 10 || idx === 11);
+    const objIdx = S.demoStep % DEMO_OBJECTS.length;
+    const fotoIdx = S.demoStep % DEMO_PHOTOS.length;
+
+    const data = {
+        latitude: lat,
+        longitude: lng,
+        jarak_cm: jarak,
+        status_bahaya: bahaya,
+        sos_aktif: sos,
+        objek_sekitar: `${bahaya ? 'AWAS! ' : ''}Halangan berjarak ${jarak} cm | ${DEMO_OBJECTS[objIdx]}`,
+        foto: DEMO_PHOTOS[fotoIdx],
+    };
+
+    processData(data);
+    S.demoStep++;
+}
+
+// ================================================================
+//  THEME
+// ================================================================
+function loadTheme() {
+    const saved = localStorage.getItem('tj-theme');
+    S.darkMode = saved ? saved === 'dark' : true;
+    applyTheme();
+}
+function toggleTheme() {
+    S.darkMode = !S.darkMode;
+    localStorage.setItem('tj-theme', S.darkMode ? 'dark' : 'light');
+    applyTheme();
+}
+function applyTheme() {
+    document.documentElement.classList.toggle('dark', S.darkMode);
+    document.getElementById('theme-icon').className = S.darkMode ? 'fas fa-sun text-sm' : 'fas fa-moon text-sm';
+    if (S.map) setMapTiles();
+}
+
+// ================================================================
+//  CONFIG MODAL
+// ================================================================
+function openConfigModal() {
+    document.getElementById('config-modal').classList.remove('hidden');
+    document.getElementById('firebase-url-input').value = S.firebaseUrl;
+}
+function closeConfigModal() {
+    document.getElementById('config-modal').classList.add('hidden');
+}
+// Close modal on backdrop click
+document.addEventListener('click', e => {
+    if (e.target.id === 'config-modal') closeConfigModal();
+});
+
+// ================================================================
+//  TOAST
+// ================================================================
+function toast(type, msg) {
+    const box = document.getElementById('toast-box');
+    const colors = { danger: 'bg-red-600', warning: 'bg-amber-500', info: 'bg-blue-600', success: 'bg-emerald-600' };
+    const icons = { danger: 'fa-circle-exclamation', warning: 'fa-triangle-exclamation', info: 'fa-circle-info', success: 'fa-circle-check' };
+    const el = document.createElement('div');
+    el.className = `toast-in flex items-center gap-2.5 px-4 py-2.5 rounded-xl shadow-lg text-white text-sm font-medium max-w-xs ${colors[type] || colors.info}`;
+    el.innerHTML = `<i class="fas ${icons[type] || icons.info}"></i><span class="flex-1">${msg}</span>`;
+    box.appendChild(el);
+    setTimeout(() => { el.classList.replace('toast-in', 'toast-out'); setTimeout(() => el.remove(), 350); }, 4500);
+}
+
+// ================================================================
+//  UTILITIES
+// ================================================================
+function timeNow() {
+    return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function updateClock() {
+    document.getElementById('clock').textContent = timeNow();
+}
+</script>
+</body>
+</html>
