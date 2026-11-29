@@ -1,16 +1,17 @@
 /*
- * ╔══════════════════════════════════════════════════════════╗
- * ║  TEMAN JALAN — Smart Blind Stick (Tongkat Tunanetra)    ║
- * ║  Firmware ESP32 untuk Simulator Wokwi                   ║
- * ║                                                         ║
- * ║  Komponen:                                              ║
- * ║  - 2× HC-SR04 (sensor jarak depan & bawah)              ║
- * ║  - 1× Buzzer pasif                                      ║
- * ║  - 1× LED (simulasi motor getar)                        ║
- * ║  - 1× Push Button (tombol SOS/panik)                    ║
- * ║                                                         ║
- * ║  Koneksi: WiFi → Firebase Realtime Database (REST API)  ║
- * ╚══════════════════════════════════════════════════════════╝
+ * ╔══════════════════════════════════════════════════════════════╗
+ * ║  TEMAN JALAN — Smart Blind Stick (Tongkat Bantu Tunanetra)   ║
+ * ║  Firmware ESP32 Simulator Wokwi + Firebase Realtime DB       ║
+ * ║                                                              ║
+ * ║  Komponen:                                                   ║
+ * ║  - 1× HC-SR04 Sensor Jarak Depan (TRIG: 5, ECHO: 18)         ║
+ * ║  - 1× HC-SR04 Sensor Bawah/Tangga (TRIG: 19, ECHO: 21)      ║
+ * ║  - 1× Buzzer Pasif (Pin 22)                                 ║
+ * ║  - 1× Motor Getar / LED (Pin 23)                            ║
+ * ║  - 1× Push Button SOS Darurat (Pin 4, Internal PULLUP)      ║
+ * ║                                                              ║
+ * ║  Koneksi: WiFi Wokwi-GUEST -> Firebase REST API (PUT)        ║
+ * ╚══════════════════════════════════════════════════════════════╝
  */
 
 #include <WiFi.h>
@@ -18,92 +19,112 @@
 #include <ArduinoJson.h>
 
 // ============================================================
-//  KONFIGURASI — SESUAIKAN DENGAN PROYEK ANDA
+//  1. KONFIGURASI WIFI & FIREBASE REALTIME DATABASE
 // ============================================================
 
-// WiFi (Wokwi menggunakan "Wokwi-GUEST" tanpa password)
+// WiFi Wokwi (SSID Wokwi-GUEST tanpa password)
 const char* WIFI_SSID     = "Wokwi-GUEST";
 const char* WIFI_PASSWORD = "";
 
-// Firebase Realtime Database
-// Ganti URL di bawah dengan URL database Firebase Anda
-// Format: https://NAMA-PROYEK-default-rtdb.firebaseio.com
-const char* FIREBASE_URL = "https://GANTI-DENGAN-PROJECT-ID-default-rtdb.firebaseio.com";
+// URL Firebase Realtime Database
+// Ganti dengan URL project Firebase Anda sendiri!
+// Format: https://<PROJECT_ID>-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json
+// atau:   https://<PROJECT_ID>.firebaseio.com/tongkat.json
+const char* FIREBASE_URL = "https://smart-blind-stick-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json";
 
-// Opsional: Database Secret untuk autentikasi
-// Dapatkan dari Firebase Console → Project Settings → Service Accounts → Database Secrets
-// Kosongkan jika rules database diset ke public (untuk testing)
+// Opsional: Database Secret / Auth Token jika Firebase Rules tidak diset publik
+// Kosongkan "" jika menggunakan Test Mode (read & write = true)
 const char* FIREBASE_AUTH = "";
 
 // ============================================================
-//  PIN ASSIGNMENT
+//  2. PIN ASSIGNMENT
 // ============================================================
-#define TRIG_FRONT    5     // HC-SR04 depan — trigger
-#define ECHO_FRONT    18    // HC-SR04 depan — echo
-#define TRIG_BOTTOM   19    // HC-SR04 bawah — trigger
-#define ECHO_BOTTOM   21    // HC-SR04 bawah — echo
-#define BUZZER_PIN    22    // Buzzer pasif
-#define VIBRATION_PIN 23    // LED (simulasi motor getar)
-#define SOS_PIN       4     // Tombol SOS (active LOW, internal pull-up)
+#define TRIG_FRONT    5     // HC-SR04 Depan (Trigger)
+#define ECHO_FRONT    18    // HC-SR04 Depan (Echo)
+#define TRIG_BOTTOM   19    // HC-SR04 Bawah (Trigger)
+#define ECHO_BOTTOM   21    // HC-SR04 Bawah (Echo)
+#define BUZZER_PIN    22    // Buzzer Pasif
+#define VIBRATION_PIN 23    // LED Indikator / Motor Getar
+#define SOS_PIN       4     // Tombol Push Button SOS (Active LOW)
 
 // ============================================================
-//  KONSTANTA & THRESHOLD
+//  3. KONSTANTA & THRESHOLD
 // ============================================================
-#define DANGER_FRONT_CM   30    // Jarak bahaya depan (cm)
-#define WARNING_FRONT_CM  80    // Jarak waspada depan (cm)
-#define DANGER_BOTTOM_CM  20    // Jarak bahaya bawah (lubang/tangga)
-#define SEND_INTERVAL_MS  2000  // Interval kirim data (ms)
-#define SENSOR_SAMPLES    3     // Jumlah sampel sensor untuk rata-rata
-#define BUZZER_FREQ_HIGH  2000  // Frekuensi buzzer bahaya (Hz)
-#define BUZZER_FREQ_LOW   800   // Frekuensi buzzer waspada (Hz)
-#define MAX_DISTANCE_CM   400   // Jarak maksimum sensor
+#define DANGER_DISTANCE_CM  80    // Di bawah 80 cm dianggap bahaya/waspada
+#define CRITICAL_DISTANCE_CM 30   // Di bawah 30 cm dianggap sangat kritis
+#define SEND_INTERVAL_MS    2000  // Kirim data ke Firebase tiap 2 detik
 
 // ============================================================
-//  SIMULASI GPS — Rute di sekitar Monas, Jakarta
-//  (Pada perangkat asli, gunakan modul GPS NEO-6M via Serial)
+//  4. SIMULASI GPS (RUTE SEKITAR KOTA SURABAYA)
 // ============================================================
-const float GPS_PATH[][2] = {
-    {-6.17560, 106.82720}, {-6.17555, 106.82740}, {-6.17548, 106.82760},
-    {-6.17540, 106.82785}, {-6.17530, 106.82810}, {-6.17518, 106.82835},
-    {-6.17510, 106.82855}, {-6.17500, 106.82875}, {-6.17488, 106.82895},
-    {-6.17475, 106.82915}, {-6.17460, 106.82930}, {-6.17445, 106.82945},
-    {-6.17428, 106.82958}, {-6.17410, 106.82968}, {-6.17390, 106.82975},
-    {-6.17370, 106.82980}, {-6.17350, 106.82982}, {-6.17330, 106.82980},
-    {-6.17312, 106.82975}, {-6.17295, 106.82965}, {-6.17280, 106.82950},
-    {-6.17270, 106.82935}, {-6.17262, 106.82915}, {-6.17258, 106.82895},
-    {-6.17255, 106.82875}, {-6.17255, 106.82855}, {-6.17258, 106.82835},
-    {-6.17264, 106.82815}, {-6.17272, 106.82798}, {-6.17282, 106.82780},
-    {-6.17295, 106.82765}, {-6.17310, 106.82752}, {-6.17328, 106.82742},
-    {-6.17348, 106.82735}, {-6.17370, 106.82732}, {-6.17390, 106.82730},
-    {-6.17410, 106.82732}, {-6.17430, 106.82738}, {-6.17448, 106.82748},
-    {-6.17465, 106.82760}, {-6.17480, 106.82775}, {-6.17492, 106.82792},
-    {-6.17502, 106.82810}, {-6.17510, 106.82830}, {-6.17516, 106.82850},
-    {-6.17520, 106.82870}, {-6.17522, 106.82890}, {-6.17522, 106.82910},
+const float GPS_COORDINATES[][2] = {
+    {-7.257500, 112.752100},
+    {-7.257850, 112.752520},
+    {-7.258200, 112.752940},
+    {-7.258550, 112.753360},
+    {-7.258900, 112.753800},
+    {-7.259250, 112.754200},
+    {-7.259600, 112.754600},
+    {-7.259950, 112.755000},
+    {-7.260300, 112.755400},
+    {-7.260650, 112.755800},
+    {-7.261000, 112.756200},
+    {-7.260700, 112.756700},
+    {-7.260400, 112.757100},
+    {-7.260000, 112.757400},
+    {-7.259500, 112.757700},
+    {-7.258900, 112.757900},
+    {-7.258300, 112.757800},
+    {-7.257800, 112.757400},
+    {-7.257400, 112.756800},
+    {-7.257200, 112.756000}
 };
-const int GPS_PATH_LEN = sizeof(GPS_PATH) / sizeof(GPS_PATH[0]);
-int gpsIndex = 0;
+const int TOTAL_GPS_POINTS = sizeof(GPS_COORDINATES) / sizeof(GPS_COORDINATES[0]);
+int currentGpsIndex = 0;
+
+// Daftar simulasi foto kamera jalan
+const char* FOTO_LIST[] = {
+    "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=500&q=80",
+    "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=500&q=80",
+    "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=500&q=80",
+    "https://images.unsplash.com/photo-1476357471311-43c0db9fb2b4?w=500&q=80"
+};
+const int TOTAL_FOTO = sizeof(FOTO_LIST) / sizeof(FOTO_LIST[0]);
+int currentFotoIndex = 0;
+
+// Variabel Waktu
+unsigned long lastSendTime = 0;
 
 // ============================================================
-//  VARIABEL GLOBAL
+//  FUNGSI BACA SENSOR ULTRASONIK (HC-SR04)
 // ============================================================
-unsigned long lastSendTime = 0;
-float batteryLevel = 100.0;
-bool sosPressed = false;
-bool buzzerActive = false;
-bool vibrationActive = false;
+int readUltrasonicDistance(int trigPin, int echoPin) {
+    digitalWrite(trigPin, LOW);
+    delayMicroseconds(2);
+    digitalWrite(trigPin, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(trigPin, LOW);
+
+    long duration = pulseIn(echoPin, HIGH, 30000); // Timeout 30ms (maks ~5 meter)
+    if (duration == 0) {
+        return 400; // Tidak ada halangan (jarak maksimal 400 cm)
+    }
+    int distance = duration * 0.034 / 2;
+    return constrain(distance, 2, 400);
+}
 
 // ============================================================
 //  SETUP
 // ============================================================
 void setup() {
     Serial.begin(115200);
-    Serial.println();
-    Serial.println("╔══════════════════════════════════════╗");
-    Serial.println("║  TEMAN JALAN — Smart Blind Stick     ║");
-    Serial.println("║  Firmware v1.0 (Wokwi Simulator)     ║");
-    Serial.println("╚══════════════════════════════════════╝");
+    delay(500);
+    Serial.println("\n==============================================");
+    Serial.println("  TEMAN JALAN - SMART BLIND STICK ESP32");
+    Serial.println("  Integrasi Simulator Wokwi & Firebase RTDB");
+    Serial.println("==============================================");
 
-    // Setup pin modes
+    // Konfigurasi Pin
     pinMode(TRIG_FRONT, OUTPUT);
     pinMode(ECHO_FRONT, INPUT);
     pinMode(TRIG_BOTTOM, OUTPUT);
@@ -112,237 +133,159 @@ void setup() {
     pinMode(VIBRATION_PIN, OUTPUT);
     pinMode(SOS_PIN, INPUT_PULLUP);
 
-    // Matikan output saat awal
     digitalWrite(BUZZER_PIN, LOW);
     digitalWrite(VIBRATION_PIN, LOW);
 
-    // Koneksi WiFi
-    connectWiFi();
-}
-
-// ============================================================
-//  LOOP UTAMA
-// ============================================================
-void loop() {
-    // Pastikan WiFi terhubung
-    if (WiFi.status() != WL_CONNECTED) {
-        Serial.println("⚠️  WiFi terputus, mencoba reconnect...");
-        connectWiFi();
-    }
-
-    // Baca sensor ultrasonik
-    float jarakDepan = readDistanceAvg(TRIG_FRONT, ECHO_FRONT);
-    float jarakBawah = readDistanceAvg(TRIG_BOTTOM, ECHO_BOTTOM);
-
-    // Baca tombol SOS
-    sosPressed = (digitalRead(SOS_PIN) == LOW);
-
-    // Logika peringatan
-    handleAlerts(jarakDepan, jarakBawah);
-
-    // Simulasi GPS (pindah ke titik berikutnya)
-    float latitude  = GPS_PATH[gpsIndex][0];
-    float longitude = GPS_PATH[gpsIndex][1];
-
-    // Simulasi drain baterai
-    batteryLevel = max(5.0f, batteryLevel - 0.05f);
-
-    // Cetak ke Serial Monitor
-    Serial.printf("📏 Depan: %.1f cm | Bawah: %.1f cm | 🔔 Buzzer: %s | 📳 Getar: %s | 🔋 Bat: %.0f%%\n",
-                  jarakDepan, jarakBawah,
-                  buzzerActive ? "ON" : "OFF",
-                  vibrationActive ? "ON" : "OFF",
-                  batteryLevel);
-    Serial.printf("📍 GPS: %.5f, %.5f (simulasi titik %d/%d)\n",
-                  latitude, longitude, gpsIndex + 1, GPS_PATH_LEN);
-
-    if (sosPressed) {
-        Serial.println("🆘 TOMBOL SOS DITEKAN!");
-    }
-
-    // Kirim data ke Firebase setiap SEND_INTERVAL_MS
-    unsigned long now = millis();
-    if (now - lastSendTime >= SEND_INTERVAL_MS) {
-        lastSendTime = now;
-        sendToFirebase(latitude, longitude, jarakDepan, jarakBawah);
-
-        // Majukan GPS ke titik berikutnya
-        gpsIndex = (gpsIndex + 1) % GPS_PATH_LEN;
-    }
-
-    delay(100);
+    // Hubungkan ke WiFi
+    connectToWiFi();
 }
 
 // ============================================================
 //  KONEKSI WIFI
 // ============================================================
-void connectWiFi() {
-    Serial.printf("🔗 Menghubungkan ke WiFi '%s'...\n", WIFI_SSID);
+void connectToWiFi() {
+    Serial.print("Menghubungkan ke WiFi '");
+    Serial.print(WIFI_SSID);
+    Serial.print("'");
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
     int attempts = 0;
-    while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+    while (WiFi.status() != WL_CONNECTED && attempts < 25) {
         delay(500);
         Serial.print(".");
         attempts++;
     }
 
     if (WiFi.status() == WL_CONNECTED) {
-        Serial.println();
-        Serial.printf("✅ WiFi terhubung! IP: %s\n", WiFi.localIP().toString().c_str());
+        Serial.println("\n[WiFi] Terhubung!");
+        Serial.print("[WiFi] IP Address: ");
+        Serial.println(WiFi.localIP());
     } else {
-        Serial.println();
-        Serial.println("❌ Gagal menghubungkan WiFi!");
+        Serial.println("\n[WiFi] Gagal terhubung (Akan mencoba lagi di loop).");
     }
 }
 
 // ============================================================
-//  BACA SENSOR ULTRASONIK (HC-SR04)
+//  LOOP UTAMA
 // ============================================================
-float readDistance(int trigPin, int echoPin) {
-    // Kirim pulse trigger 10μs
-    digitalWrite(trigPin, LOW);
-    delayMicroseconds(2);
-    digitalWrite(trigPin, HIGH);
-    delayMicroseconds(10);
-    digitalWrite(trigPin, LOW);
+void loop() {
+    // 1. Baca Jarak Depan dan Bawah
+    int jarakDepan = readUltrasonicDistance(TRIG_FRONT, ECHO_FRONT);
+    int jarakBawah = readUltrasonicDistance(TRIG_BOTTOM, ECHO_BOTTOM);
+    
+    // Pilih jarak terkecil sebagai halangan utama
+    int jarakCm = min(jarakDepan, jarakBawah);
 
-    // Baca durasi echo (timeout 30ms ≈ ~510 cm)
-    long duration = pulseIn(echoPin, HIGH, 30000);
+    // 2. Baca Tombol SOS (Active LOW)
+    bool sosAktif = (digitalRead(SOS_PIN) == LOW);
 
-    if (duration == 0) {
-        return MAX_DISTANCE_CM;  // Tidak ada objek terdeteksi
-    }
+    // 3. Tentukan Status Bahaya
+    bool statusBahaya = (jarakCm < DANGER_DISTANCE_CM) || sosAktif;
 
-    // Hitung jarak: kecepatan suara 343 m/s → 0.0343 cm/μs
-    // Bagi 2 karena pulang-pergi
-    float distance = (duration * 0.0343) / 2.0;
-
-    return constrain(distance, 0, MAX_DISTANCE_CM);
-}
-
-// Rata-rata beberapa pembacaan untuk akurasi
-float readDistanceAvg(int trigPin, int echoPin) {
-    float total = 0;
-    for (int i = 0; i < SENSOR_SAMPLES; i++) {
-        total += readDistance(trigPin, echoPin);
-        delay(10);
-    }
-    return total / SENSOR_SAMPLES;
-}
-
-// ============================================================
-//  LOGIKA PERINGATAN (BUZZER + GETAR)
-// ============================================================
-void handleAlerts(float jarakDepan, float jarakBawah) {
-    bool danger = false;
-    bool warning = false;
-
-    // Cek jarak depan
-    if (jarakDepan < DANGER_FRONT_CM) {
-        danger = true;
-    } else if (jarakDepan < WARNING_FRONT_CM) {
-        warning = true;
-    }
-
-    // Cek jarak bawah (lubang atau tangga)
-    if (jarakBawah < DANGER_BOTTOM_CM) {
-        danger = true;
-    }
-
-    // Cek SOS
-    if (sosPressed) {
-        danger = true;
-    }
-
-    // Aktifkan output berdasarkan level
-    if (danger) {
-        // BAHAYA: buzzer cepat + getar
-        tone(BUZZER_PIN, BUZZER_FREQ_HIGH, 200);
+    // 4. Output Fisik (Buzzer & Motor Getar)
+    if (sosAktif) {
+        // Nada sirine SOS darurat cepat
+        tone(BUZZER_PIN, 1800, 150);
         digitalWrite(VIBRATION_PIN, HIGH);
-        buzzerActive = true;
-        vibrationActive = true;
-    } else if (warning) {
-        // WASPADA: buzzer lambat
-        tone(BUZZER_PIN, BUZZER_FREQ_LOW, 100);
+    } else if (statusBahaya) {
+        // Frekuensi peringatan halangan
+        int freq = (jarakCm < CRITICAL_DISTANCE_CM) ? 2200 : 1000;
+        tone(BUZZER_PIN, freq, 100);
         digitalWrite(VIBRATION_PIN, HIGH);
-        buzzerActive = true;
-        vibrationActive = true;
     } else {
-        // AMAN: matikan semua
         noTone(BUZZER_PIN);
         digitalWrite(VIBRATION_PIN, LOW);
-        buzzerActive = false;
-        vibrationActive = false;
     }
+
+    // 5. Kirim data ke Firebase tiap SEND_INTERVAL_MS
+    unsigned long now = millis();
+    if (now - lastSendTime >= SEND_INTERVAL_MS) {
+        lastSendTime = now;
+
+        // Ambil koordinat GPS simulasi saat ini
+        float latitude  = GPS_COORDINATES[currentGpsIndex][0];
+        float longitude = GPS_COORDINATES[currentGpsIndex][1];
+
+        // Buat teks deskripsi objek sekitar berdasarkan kondisi sensor
+        String objekSekitar = "";
+        if (sosAktif) {
+            objekSekitar = "🚨 DARURAT SOS! Pengguna menekan tombol bantuan! | Lokasi Terkini";
+        } else if (jarakBawah < 30) {
+            objekSekitar = "AWAS! Lubang/Tangga di Depan (" + String(jarakBawah) + " cm) | Kamera: Ada Tangga Turun";
+        } else if (jarakCm < CRITICAL_DISTANCE_CM) {
+            objekSekitar = "BAHAYA! Halangan sangat dekat (" + String(jarakCm) + " cm) | Kamera: Objek Menghalangi";
+        } else if (jarakCm < DANGER_DISTANCE_CM) {
+            objekSekitar = "AWAS! Halangan berjarak " + String(jarakCm) + " cm | Kamera: Ada Tangga di Depan";
+        } else {
+            objekSekitar = "Jalan Aman | Kamera: Trotoar Bersih Bebas Halangan";
+        }
+
+        const char* fotoUrl = FOTO_LIST[currentFotoIndex];
+
+        // Cetak log ke Serial Monitor Wokwi
+        Serial.println("\n----------------------------------------------");
+        Serial.printf("[SENSOR] Jarak: %d cm | Bahaya: %s | SOS: %s\n", 
+                      jarakCm, statusBahaya ? "TRUE" : "FALSE", sosAktif ? "AKTIF" : "OFF");
+        Serial.printf("[GPS]    Lat: %.6f, Lng: %.6f\n", latitude, longitude);
+        Serial.printf("[STATUS] %s\n", objekSekitar.c_str());
+
+        // Kirim HTTP PUT ke Firebase
+        sendJsonToFirebase(latitude, longitude, jarakCm, statusBahaya, sosAktif, objekSekitar, fotoUrl);
+
+        // Geser rute perjalanan simulasi
+        currentGpsIndex = (currentGpsIndex + 1) % TOTAL_GPS_POINTS;
+        currentFotoIndex = (currentFotoIndex + 1) % TOTAL_FOTO;
+    }
+
+    delay(100);
 }
 
 // ============================================================
-//  KIRIM DATA KE FIREBASE (REST API)
+//  KIRIM DATA KE FIREBASE MENGGUNAKAN REST API (HTTP PUT)
 // ============================================================
-void sendToFirebase(float lat, float lng, float jarakDepan, float jarakBawah) {
+void sendJsonToFirebase(float lat, float lng, int jarak, bool bahaya, bool sos, String objek, const char* foto) {
     if (WiFi.status() != WL_CONNECTED) {
-        Serial.println("❌ WiFi tidak terhubung, skip pengiriman.");
+        Serial.println("[HTTP] WiFi belum terhubung, mencoba rekoneksi...");
+        WiFi.reconnect();
         return;
     }
 
-    // Susun JSON payload
+    // Siapkan Dokumen JSON sesuai struktur yang dibutuhkan Dashboard
     StaticJsonDocument<512> doc;
+    doc["latitude"]      = lat;
+    doc["longitude"]     = lng;
+    doc["jarak_cm"]      = jarak;
+    doc["status_bahaya"] = bahaya;
+    doc["sos_aktif"]     = sos;
+    doc["objek_sekitar"] = objek;
+    doc["foto"]          = foto;
 
-    // GPS
-    JsonObject gps = doc.createNestedObject("gps");
-    gps["latitude"]  = lat;
-    gps["longitude"] = lng;
-    gps["timestamp"] = millis();  // Pada perangkat asli, gunakan NTP time
+    String jsonString;
+    serializeJson(doc, jsonString);
 
-    // Sensor
-    JsonObject sensor = doc.createNestedObject("sensor");
-    sensor["jarak_depan"] = round(jarakDepan);
-    sensor["jarak_bawah"] = round(jarakBawah);
-    sensor["buzzer"]      = buzzerActive;
-    sensor["getaran"]     = vibrationActive;
-
-    // Info tambahan
-    doc["battery"]   = round(batteryLevel);
-    doc["status"]    = "online";
-    doc["last_seen"] = millis();
-    doc["sos"]       = sosPressed;
-
-    // Simulasi foto (pada perangkat asli, gunakan ESP32-CAM)
-    // Kirim placeholder URL — ganti dengan data:image/jpeg;base64,... dari kamera
-    doc["foto"] = "https://via.placeholder.com/640x480/1e293b/10b981?text=ESP32-CAM+Live";
-    doc["foto_timestamp"] = millis();
-
-    // Serialize ke string
-    String jsonPayload;
-    serializeJson(doc, jsonPayload);
-
-    // Kirim ke Firebase via HTTP PUT
-    HTTPClient http;
-    String url = String(FIREBASE_URL) + "/smartStick.json";
-
-    // Tambahkan auth token jika ada
+    // Bangun URL Firebase REST API
+    String url = String(FIREBASE_URL);
     if (strlen(FIREBASE_AUTH) > 0) {
         url += "?auth=" + String(FIREBASE_AUTH);
     }
 
-    Serial.printf("📤 Mengirim ke Firebase... (%d bytes)\n", jsonPayload.length());
-
+    HTTPClient http;
     http.begin(url);
     http.addHeader("Content-Type", "application/json");
 
-    int httpCode = http.PUT(jsonPayload);
+    Serial.print("[HTTP PUT] Mengirim data ke Firebase... ");
+    int httpResponseCode = http.PUT(jsonString);
 
-    if (httpCode > 0) {
-        if (httpCode == HTTP_CODE_OK) {
-            Serial.println("✅ Data berhasil dikirim ke Firebase!");
+    if (httpResponseCode > 0) {
+        if (httpResponseCode == 200) {
+            Serial.println("OK! (200 - Data tersimpan)");
         } else {
-            Serial.printf("⚠️  HTTP Response: %d\n", httpCode);
+            Serial.printf("Response Code: %d\n", httpResponseCode);
             String response = http.getString();
             Serial.println(response);
         }
     } else {
-        Serial.printf("❌ HTTP Error: %s\n", http.errorToString(httpCode).c_str());
+        Serial.printf("Gagal, error: %s\n", http.errorToString(httpResponseCode).c_str());
     }
 
     http.end();
