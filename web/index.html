@@ -466,21 +466,33 @@ function loadFirebaseUrl() {
 }
 
 function saveFirebaseUrl() {
-    const input = document.getElementById('firebase-url-input').value.trim();
+    let input = document.getElementById('firebase-url-input').value.trim();
     if (!input) {
         showConfigStatus('error', 'URL tidak boleh kosong!');
         return;
     }
+    // Bersihkan tanda petik jika user copy dengan tanda petik
+    input = input.replace(/^["']|["']$/g, '').trim();
     if (!input.startsWith('http')) {
         showConfigStatus('error', 'URL harus diawali http:// atau https://');
         return;
     }
+    // Otomatis tambahkan /tongkat.json jika belum ada
+    input = input.replace(/\/+$/, '');
+    if (!input.endsWith('.json')) {
+        if (input.endsWith('/tongkat')) {
+            input += '.json';
+        } else {
+            input += '/tongkat.json';
+        }
+    }
+    document.getElementById('firebase-url-input').value = input;
     S.firebaseUrl = input;
     localStorage.setItem('tj-firebase-url', input);
-    showConfigStatus('success', 'URL berhasil disimpan! Memulai koneksi...');
+    showConfigStatus('success', 'URL berhasil disimpan: ' + input);
     startFetching();
-    setTimeout(closeConfigModal, 1200);
-    toast('success', 'Firebase URL disimpan & koneksi dimulai');
+    setTimeout(closeConfigModal, 1500);
+    toast('success', 'Firebase URL tersimpan & koneksi dimulai');
 }
 
 function clearFirebaseUrl() {
