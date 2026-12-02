@@ -30,7 +30,7 @@ const char* WIFI_PASSWORD = "";
 // Ganti dengan URL project Firebase Anda sendiri!
 // Format: https://<PROJECT_ID>-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json
 // atau:   https://<PROJECT_ID>.firebaseio.com/tongkat.json
-const char* FIREBASE_URL = "https://smart-blind-stick-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json";
+const char* FIREBASE_URL = "https://reel-teman-jalan-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json";
 
 // Opsional: Database Secret / Auth Token jika Firebase Rules tidak diset publik
 // Kosongkan "" jika menggunakan Test Mode (read & write = true)

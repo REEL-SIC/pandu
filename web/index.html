@@ -277,7 +277,10 @@
                         <span class="font-bold text-xs text-slate-900 dark:text-white">Tongkat Pak Budi</span>
                     </div>
                     <span id="conn-dot-d"
-                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold
+                        bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
                         <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Belum Terhubung
                     </span>
                 </div>
@@ -464,10 +467,13 @@
                                             Baterai <span id="bat-text-p">82%</span></p>
                                     </div>
                                 </div>
-                                <span id="conn-dot-p"
-                                    class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Belum Terhubung
-                                </span>
+                                <span
+                                    class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
+                                    <span id="conn-dot-p"
+                                        class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Belum Terhubung
+                                    </span>
                             </div>
                         </div>
 
@@ -1237,7 +1243,8 @@
                             <h2 class="text-2xl sm:text-4xl font-black mt-3 tracking-tight">Pak Budi meminta bantuan!
                             </h2>
                             <p class="text-xs sm:text-sm text-white/90 font-medium mt-1">Tombol darurat tongkat TJ-024 •
-                                <span id="sos-time-tag">Baru saja</span></p>
+                                <span id="sos-time-tag">Baru saja</span>
+                            </p>
                         </div>
                         <i class="fas fa-triangle-exclamation text-4xl sm:text-5xl text-white/90"></i>
                     </div>
@@ -1475,6 +1482,7 @@
     <!-- ╚══════════════════════════════════════════════════════════════╝ -->
     <script>
         // Application State
+        const DEFAULT_FIREBASE_URL = 'https://reel-teman-jalan-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json';
         const APP = {
             currentTab: 'pantau',
             darkMode: false,
@@ -1483,7 +1491,7 @@
             markers: {},
             polylines: {},
             trail: [],
-            firebaseUrl: '',
+            firebaseUrl: DEFAULT_FIREBASE_URL,
             mapProvider: 'carto',
             mapApiKey: '',
             customTileUrl: '',
@@ -1819,9 +1827,14 @@
         // ============================================================
         function loadStoredSettings() {
             const savedUrl = localStorage.getItem('tj-firebase-url');
+            const isCleared = localStorage.getItem('tj-firebase-cleared') === '1';
             if (savedUrl) {
                 APP.firebaseUrl = savedUrl;
                 document.getElementById('firebase-url-input').value = savedUrl;
+                startPolling();
+            } else if (!isCleared && DEFAULT_FIREBASE_URL) {
+                APP.firebaseUrl = DEFAULT_FIREBASE_URL;
+                document.getElementById('firebase-url-input').value = DEFAULT_FIREBASE_URL;
                 startPolling();
             }
 
@@ -1864,10 +1877,12 @@
                 document.getElementById('firebase-url-input').value = fbInput;
                 APP.firebaseUrl = fbInput;
                 localStorage.setItem('tj-firebase-url', fbInput);
+                localStorage.removeItem('tj-firebase-cleared');
                 hasValidUrl = true;
             } else {
                 APP.firebaseUrl = '';
                 localStorage.removeItem('tj-firebase-url');
+                localStorage.setItem('tj-firebase-cleared', '1');
                 stopPolling();
                 setConnectionStatus('idle', 'Belum Terhubung');
             }
@@ -1907,6 +1922,7 @@
 
         function clearAllSettings() {
             localStorage.removeItem('tj-firebase-url');
+            localStorage.setItem('tj-firebase-cleared', '1');
             localStorage.removeItem('tj-map-provider');
             localStorage.removeItem('tj-map-apikey');
             localStorage.removeItem('tj-map-customurl');
@@ -2004,191 +2020,191 @@
             }
         }
 
-        function processIncomingData(d) {
-            // Coordinate GPS
-            if (d.latitude !== undefined && d.longitude !== undefined) {
-                APP.coords = { lat: d.latitude, lng: d.longitude };
-                updateMarkerPosition(d.latitude, d.longitude);
-            }
+                function processIncomingData(d) {
+                    // Coordinate GPS
+                    if (d.latitude !== undefined && d.longitude !== undefined) {
+                        APP.coords = { lat: d.latitude, lng: d.longitude };
+                        updateMarkerPosition(d.latitude, d.longitude);
+                    }
 
-            // Description / Objek sekitar
-            if (d.objek_sekitar) {
-                const deteksiEl = document.getElementById('deteksi-trotoar');
-                if (deteksiEl) deteksiEl.textContent = d.objek_sekitar;
-            }
+                    // Description / Objek sekitar
+                    if (d.objek_sekitar) {
+                        const deteksiEl = document.getElementById('deteksi-trotoar');
+                        if (deteksiEl) deteksiEl.textContent = d.objek_sekitar;
+                    }
 
-            // Camera photo
-            if (d.foto) {
-                const camImg = document.getElementById('live-cam-image');
-                if (camImg && camImg.src !== d.foto) camImg.src = d.foto;
-            }
+                    // Camera photo
+                    if (d.foto) {
+                        const camImg = document.getElementById('live-cam-image');
+                        if (camImg && camImg.src !== d.foto) camImg.src = d.foto;
+                    }
 
-            // SOS Status from ESP32
-            if (d.sos_aktif !== undefined) {
-                setSosState(!!d.sos_aktif);
-            }
+                    // SOS Status from ESP32
+                    if (d.sos_aktif !== undefined) {
+                        setSosState(!!d.sos_aktif);
+                    }
 
-            const nowStr = timeNowWib();
-            const timeEl = document.getElementById('time-update-pantau');
-            if (timeEl) timeEl.textContent = 'Diperbarui baru saja (' + nowStr + ')';
-            const camOver = document.getElementById('cam-overlay-info');
-            if (camOver) camOver.textContent = nowStr + ' • Jl. Ir. H. Juanda';
-        }
+                    const nowStr = timeNowWib();
+                    const timeEl = document.getElementById('time-update-pantau');
+                    if (timeEl) timeEl.textContent = 'Diperbarui baru saja (' + nowStr + ')';
+                    const camOver = document.getElementById('cam-overlay-info');
+                    if (camOver) camOver.textContent = nowStr + ' • Jl. Ir. H. Juanda';
+                }
 
-        function updateMarkerPosition(lat, lng) {
-            const posisiBaru = [lat, lng];
+                function updateMarkerPosition(lat, lng) {
+                    const posisiBaru = [lat, lng];
 
-            // 1. Menggeser pin ke koordinat baru dari Wokwi / Firebase
-            if (APP.markers.pantau) {
-                APP.markers.pantau.setLatLng(posisiBaru);
-            }
-            // 2. Menggeser kamera peta mengikuti pin
-            if (APP.maps.pantau) {
-                APP.maps.pantau.panTo(posisiBaru, { animate: true, duration: 0.8 });
-            }
+                    // 1. Menggeser pin ke koordinat baru dari Wokwi / Firebase
+                    if (APP.markers.pantau) {
+                        APP.markers.pantau.setLatLng(posisiBaru);
+                    }
+                    // 2. Menggeser kamera peta mengikuti pin
+                    if (APP.maps.pantau) {
+                        APP.maps.pantau.panTo(posisiBaru, { animate: true, duration: 0.8 });
+                    }
 
-            if (APP.markers.sos) {
-                APP.markers.sos.setLatLng(posisiBaru);
-            }
-            if (APP.maps.sos && APP.sosActive) {
-                APP.maps.sos.panTo(posisiBaru, { animate: true, duration: 0.8 });
-            }
+                    if (APP.markers.sos) {
+                        APP.markers.sos.setLatLng(posisiBaru);
+                    }
+                    if (APP.maps.sos && APP.sosActive) {
+                        APP.maps.sos.panTo(posisiBaru, { animate: true, duration: 0.8 });
+                    }
 
-            APP.trail.push(posisiBaru);
-            if (APP.polylines.pantau) {
-                APP.polylines.pantau.setLatLngs(APP.trail);
-            }
-        }
+                    APP.trail.push(posisiBaru);
+                    if (APP.polylines.pantau) {
+                        APP.polylines.pantau.setLatLngs(APP.trail);
+                    }
+                }
 
-        // ============================================================
-        //  UI INTERACTIONS
-        // ============================================================
-        function selectRouteTo(placeName, distanceM, minutes) {
-            document.getElementById('rute-tujuan-nama').textContent = placeName;
-            document.getElementById('rute-jarak').textContent = distanceM + ' m';
-            document.getElementById('rute-durasi').textContent = minutes + ' menit';
-            document.getElementById('rute-langkah').textContent = '±' + Math.round(distanceM / 0.7);
-            switchTab('rute');
-        }
+                // ============================================================
+                //  UI INTERACTIONS
+                // ============================================================
+                function selectRouteTo(placeName, distanceM, minutes) {
+                    document.getElementById('rute-tujuan-nama').textContent = placeName;
+                    document.getElementById('rute-jarak').textContent = distanceM + ' m';
+                    document.getElementById('rute-durasi').textContent = minutes + ' menit';
+                    document.getElementById('rute-langkah').textContent = '±' + Math.round(distanceM / 0.7);
+                    switchTab('rute');
+                }
 
-        function startRuteNavigation() {
-            toast('Memulai navigasi panduan rute...', 'success');
-            setTimeout(() => switchTab('pantau'), 800);
-        }
+                function startRuteNavigation() {
+                    toast('Memulai navigasi panduan rute...', 'success');
+                    setTimeout(() => switchTab('pantau'), 800);
+                }
 
-        function openDetailRekap(title, dateStr, jarak, durasi, langkah) {
-            document.getElementById('rekap-detail-title').textContent = title;
-            document.getElementById('rekap-detail-date').textContent = '26 Nov 2026 • ' + dateStr + ' WIB';
-            document.getElementById('rekap-d-jarak').textContent = jarak;
-            document.getElementById('rekap-d-durasi').textContent = durasi;
-            document.getElementById('rekap-d-langkah').textContent = langkah;
-            switchTab('detail-rekap');
-        }
+                function openDetailRekap(title, dateStr, jarak, durasi, langkah) {
+                    document.getElementById('rekap-detail-title').textContent = title;
+                    document.getElementById('rekap-detail-date').textContent = '26 Nov 2026 • ' + dateStr + ' WIB';
+                    document.getElementById('rekap-d-jarak').textContent = jarak;
+                    document.getElementById('rekap-d-durasi').textContent = durasi;
+                    document.getElementById('rekap-d-langkah').textContent = langkah;
+                    switchTab('detail-rekap');
+                }
 
-        function shareRekap() {
-            if (navigator.share) {
-                navigator.share({ title: 'Rekap Perjalanan Pak Budi', text: 'Lihat rekap aktivitas perjalanan di TemanJalan' });
-            } else {
-                toast('Link rekap disalin ke clipboard!', 'info');
-            }
-        }
+                function shareRekap() {
+                    if (navigator.share) {
+                        navigator.share({ title: 'Rekap Perjalanan Pak Budi', text: 'Lihat rekap aktivitas perjalanan di TemanJalan' });
+                    } else {
+                        toast('Link rekap disalin ke clipboard!', 'info');
+                    }
+                }
 
-        function tanganiSos() {
-            const btn = document.getElementById('btn-tangani');
-            const box = document.getElementById('box-respon-status');
-            const title = document.getElementById('txt-respon-title');
-            const sub = document.getElementById('txt-respon-sub');
+                function tanganiSos() {
+                    const btn = document.getElementById('btn-tangani');
+                    const box = document.getElementById('box-respon-status');
+                    const title = document.getElementById('txt-respon-title');
+                    const sub = document.getElementById('txt-respon-sub');
 
-            btn.disabled = true;
-            btn.className = 'w-full py-3.5 px-4 rounded-2xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow';
-            btn.innerHTML = '<i class="fas fa-check"></i> Sedang ditangani oleh Anda';
+                    btn.disabled = true;
+                    btn.className = 'w-full py-3.5 px-4 rounded-2xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow';
+                    btn.innerHTML = '<i class="fas fa-check"></i> Sedang ditangani oleh Anda';
 
-            box.className = 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 flex items-start gap-3';
-            title.textContent = 'Keluarga telah merespons';
-            title.className = 'font-bold text-xs text-emerald-800 dark:text-emerald-300';
-            sub.textContent = 'Anda menandai sedang menangani panggilan ini pada ' + timeNowWib();
+                    box.className = 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 flex items-start gap-3';
+                    title.textContent = 'Keluarga telah merespons';
+                    title.className = 'font-bold text-xs text-emerald-800 dark:text-emerald-300';
+                    sub.textContent = 'Anda menandai sedang menangani panggilan ini pada ' + timeNowWib();
 
-            stopAlarmSound();
-            toast('Terima kasih! Anda telah merespons panggilan.', 'success');
-        }
+                    stopAlarmSound();
+                    toast('Terima kasih! Anda telah merespons panggilan.', 'success');
+                }
 
-        function openExternalGmaps() {
-            window.open(`https://www.google.com/maps/search/?api=1&query=${APP.coords.lat},${APP.coords.lng}`, '_blank');
-        }
+                function openExternalGmaps() {
+                    window.open(`https://www.google.com/maps/search/?api=1&query=${APP.coords.lat},${APP.coords.lng}`, '_blank');
+                }
 
-        function toggleFullscreenCam() {
-            const img = document.getElementById('live-cam-image');
-            if (img.requestFullscreen) img.requestFullscreen();
-        }
+                function toggleFullscreenCam() {
+                    const img = document.getElementById('live-cam-image');
+                    if (img.requestFullscreen) img.requestFullscreen();
+                }
 
-        // ============================================================
-        //  AUDIO ALARM (WEB AUDIO API)
-        // ============================================================
-        let audioCtx = null;
-        let alarmInterval = null;
+                // ============================================================
+                //  AUDIO ALARM (WEB AUDIO API)
+                // ============================================================
+                let audioCtx = null;
+                let alarmInterval = null;
 
-        function playAlarmSound() {
-            if (alarmInterval) return;
-            try {
-                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                alarmInterval = setInterval(() => {
-                    if (!audioCtx) return;
-                    const osc = audioCtx.createOscillator();
-                    const gain = audioCtx.createGain();
-                    osc.connect(gain);
-                    gain.connect(audioCtx.destination);
-                    osc.type = 'sawtooth';
-                    osc.frequency.setValueAtTime(700, audioCtx.currentTime);
-                    osc.frequency.exponentialRampToValueAtTime(1100, audioCtx.currentTime + 0.3);
-                    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-                    osc.start();
-                    osc.stop(audioCtx.currentTime + 0.35);
-                }, 600);
-            } catch (e) {
-                console.warn('Audio API:', e);
-            }
-        }
+                function playAlarmSound() {
+                    if (alarmInterval) return;
+                    try {
+                        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                        alarmInterval = setInterval(() => {
+                            if (!audioCtx) return;
+                            const osc = audioCtx.createOscillator();
+                            const gain = audioCtx.createGain();
+                            osc.connect(gain);
+                            gain.connect(audioCtx.destination);
+                            osc.type = 'sawtooth';
+                            osc.frequency.setValueAtTime(700, audioCtx.currentTime);
+                            osc.frequency.exponentialRampToValueAtTime(1100, audioCtx.currentTime + 0.3);
+                            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                            osc.start();
+                            osc.stop(audioCtx.currentTime + 0.35);
+                        }, 600);
+                    } catch (e) {
+                        console.warn('Audio API:', e);
+                    }
+                }
 
-        function stopAlarmSound() {
-            if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
-            if (audioCtx) { try { audioCtx.close(); } catch (_) { } audioCtx = null; }
-        }
+                function stopAlarmSound() {
+                    if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
+                    if (audioCtx) { try { audioCtx.close(); } catch (_) { } audioCtx = null; }
+                }
 
-        // ============================================================
-        //  CONFIG MODAL & UTILS
-        // ============================================================
-        function openConfigModal() {
-            document.getElementById('config-modal').classList.remove('hidden');
-        }
-        function closeConfigModal() {
-            document.getElementById('config-modal').classList.add('hidden');
-        }
-        function showConfigStatus(type, msg) {
-            const el = document.getElementById('config-status');
-            const cls = { success: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300', error: 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300', info: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300' };
-            el.className = 'px-4 py-2.5 rounded-xl text-xs font-semibold ' + (cls[type] || cls.info);
-            el.textContent = msg;
-            el.classList.remove('hidden');
-            setTimeout(() => el.classList.add('hidden'), 3500);
-        }
+                // ============================================================
+                //  CONFIG MODAL & UTILS
+                // ============================================================
+                function openConfigModal() {
+                    document.getElementById('config-modal').classList.remove('hidden');
+                }
+                function closeConfigModal() {
+                    document.getElementById('config-modal').classList.add('hidden');
+                }
+                function showConfigStatus(type, msg) {
+                    const el = document.getElementById('config-status');
+                    const cls = { success: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300', error: 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300', info: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300' };
+                    el.className = 'px-4 py-2.5 rounded-xl text-xs font-semibold ' + (cls[type] || cls.info);
+                    el.textContent = msg;
+                    el.classList.remove('hidden');
+                    setTimeout(() => el.classList.add('hidden'), 3500);
+                }
 
-        function toast(msg, type = 'info') {
-            const box = document.getElementById('toast-box');
-            const el = document.createElement('div');
-            el.className = 'px-4 py-2.5 rounded-2xl shadow-lg text-white text-xs font-bold transition-all duration-300 pointer-events-auto flex items-center gap-2 ' +
-                (type === 'success' ? 'bg-brand-900' : (type === 'danger' ? 'bg-red-600' : 'bg-slate-800 dark:bg-slate-700'));
-            el.innerHTML = '<i class="fas fa-circle-check"></i> ' + msg;
-            box.appendChild(el);
-            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
-        }
+                function toast(msg, type = 'info') {
+                    const box = document.getElementById('toast-box');
+                    const el = document.createElement('div');
+                    el.className = 'px-4 py-2.5 rounded-2xl shadow-lg text-white text-xs font-bold transition-all duration-300 pointer-events-auto flex items-center gap-2 ' +
+                        (type === 'success' ? 'bg-brand-900' : (type === 'danger' ? 'bg-red-600' : 'bg-slate-800 dark:bg-slate-700'));
+                    el.innerHTML = '<i class="fas fa-circle-check"></i> ' + msg;
+                    box.appendChild(el);
+                    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
+                }
 
-        function timeNowWib() {
-            return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
-        }
-        function updateClock() {
-            const el = document.getElementById('clock-wib');
-            if (el) el.textContent = timeNowWib();
-        }
+                function timeNowWib() {
+                    return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+                }
+                function updateClock() {
+                    const el = document.getElementById('clock-wib');
+                    if (el) el.textContent = timeNowWib();
+                }
     </script>
 </body>
 
