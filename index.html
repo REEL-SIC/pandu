@@ -438,7 +438,7 @@
                                 <h3 id="addr-pantau"
                                     class="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">Jl. Ir. H.
                                     Juanda No. 42</h3>
-                                <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Dago, Coblong, Kota
+                                <p id="addr-pantau-sub" class="text-xs text-slate-500 dark:text-slate-400 font-medium">Dago, Coblong, Kota
                                     Bandung</p>
                             </div>
                             <div
@@ -467,13 +467,10 @@
                                             Baterai <span id="bat-text-p">82%</span></p>
                                     </div>
                                 </div>
-                                <span
-                                    class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Online
-                                    <span id="conn-dot-p"
-                                        class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Belum Terhubung
-                                    </span>
+                                <span id="conn-dot-p"
+                                    class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Belum Terhubung
+                                </span>
                             </div>
                         </div>
 
@@ -490,7 +487,7 @@
                                     </div>
                                     <p id="kondisi-gerak" class="font-bold text-sm text-slate-900 dark:text-white">
                                         Berjalan</p>
-                                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Ke arah utara • 3 km/j
+                                    <p id="kondisi-gerak-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Ke arah utara • 3 km/j
                                     </p>
                                 </div>
 
@@ -503,7 +500,7 @@
                                     </div>
                                     <p id="kondisi-zona" class="font-bold text-sm text-slate-900 dark:text-white">Di
                                         zona aman</p>
-                                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Radius rumah 500 m</p>
+                                    <p id="kondisi-zona-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Radius rumah 500 m</p>
                                 </div>
                             </div>
                         </div>
@@ -1268,7 +1265,7 @@
                             class="p-4 sm:p-5 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
                             <h4 id="sos-addr" class="font-extrabold text-base text-slate-900 dark:text-white">Jl. Ir. H.
                                 Juanda No. 42</h4>
-                            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Dago, Bandung •
+                            <p id="sos-addr-sub" class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Dago, Bandung •
                                 Diperbarui baru saja</p>
                         </div>
                     </div>
@@ -1417,13 +1414,18 @@
                 <!-- 2. Leaflet Map & API Key Settings -->
                 <div class="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
                     <div>
-                        <label
-                            class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                            <i class="fas fa-map-location-dot text-brand-500 mr-1"></i> Peta: Leaflet.js + OpenStreetMap
-                        </label>
+                        <div class="flex items-center justify-between mb-1">
+                            <label
+                                class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                                <i class="fas fa-map-location-dot text-brand-500 mr-1"></i> Peta: Leaflet.js + OpenStreetMap
+                            </label>
+                            <span id="map-config-badge"
+                                class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                                Aktif • Tanpa API Key
+                            </span>
+                        </div>
                         <p class="text-[11px] text-slate-400 mb-2">
-                            Secara bawaan, peta menggunakan <b>OpenStreetMap Standard</b> yang bebas & gratis tanpa
-                            memerlukan API key. Jika menggunakan provider bertoken, masukkan API key di bawah.
+                            Peta sudah terkonfigurasi otomatis menggunakan <b>Leaflet.js + OpenStreetMap</b> (gratis tanpa API key). API key hanya diperlukan jika memilih Mapbox atau Stadia.
                         </p>
                     </div>
 
@@ -1663,7 +1665,7 @@
             APP.maps.sekitar = L.map('map-sekitar', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
             APP.tileLayers.sekitar = L.tileLayer(url, opt).addTo(APP.maps.sekitar);
             L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.sekitar);
-            createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.sekitar);
+            APP.markers.sekitar = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.sekitar);
             addPoiMarker(APP.maps.sekitar, -6.8895, 107.6102, 'Taman Dago', 'tree', '#1b7d6d');
             addPoiMarker(APP.maps.sekitar, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
             addPoiMarker(APP.maps.sekitar, -6.8880, 107.6120, 'Puskesmas Dago', 'hospital', '#1d4ed8');
@@ -1672,7 +1674,7 @@
             APP.maps.rute = L.map('map-rute', { zoomControl: false }).setView([APP.coords.lat, APP.coords.lng], 16);
             APP.tileLayers.rute = L.tileLayer(url, opt).addTo(APP.maps.rute);
             L.control.zoom({ position: 'bottomright' }).addTo(APP.maps.rute);
-            createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.rute);
+            APP.markers.rute = createPersonMarker(APP.coords.lat, APP.coords.lng, 'Pak Budi').addTo(APP.maps.rute);
             addPoiMarker(APP.maps.rute, -6.8924, 107.6085, 'Apotek Dago', 'plus', '#b45309');
             const routePts = [[-6.8905, 107.6105], [-6.8918, 107.6110], [-6.8924, 107.6085]];
             L.polyline(routePts, { color: '#093c3b', weight: 5, opacity: 0.9 }).addTo(APP.maps.rute);
@@ -1979,10 +1981,25 @@
         function onMapProviderChange() {
             const val = document.getElementById('map-provider-select').value;
             const customBox = document.getElementById('custom-tile-group');
-            if (val === 'custom') {
-                customBox.classList.remove('hidden');
-            } else {
-                customBox.classList.add('hidden');
+            const apiKeyBox = document.getElementById('apikey-input-group');
+            const badge = document.getElementById('map-config-badge');
+            const needsKey = (val === 'mapbox' || val === 'stadia' || val === 'custom');
+
+            if (val === 'custom') customBox.classList.remove('hidden');
+            else customBox.classList.add('hidden');
+
+            if (apiKeyBox) {
+                if (needsKey) apiKeyBox.classList.remove('hidden');
+                else apiKeyBox.classList.add('hidden');
+            }
+            if (badge) {
+                if (needsKey) {
+                    badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400';
+                    badge.textContent = 'Perlu API Key';
+                } else {
+                    badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400';
+                    badge.textContent = 'Aktif • Tanpa API Key';
+                }
             }
         }
 
@@ -2020,11 +2037,71 @@
             }
         }
 
+                let lastGeocodeTime = 0;
+                let lastGeocodeLat = null;
+                let lastGeocodeLng = null;
+
+                async function updateAddressFromCoords(lat, lng) {
+                    const coordText = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+                    const addrEl = document.getElementById('addr-pantau');
+                    const subEl = document.getElementById('addr-pantau-sub');
+                    const sosEl = document.getElementById('sos-addr');
+                    const sosSub = document.getElementById('sos-addr-sub');
+                    const camOver = document.getElementById('cam-overlay-info');
+
+                    // Tampilkan koordinat langsung jika alamat belum diambil
+                    if (subEl && lastGeocodeLat === null) subEl.textContent = 'Koordinat: ' + coordText;
+
+                    const now = Date.now();
+                    const movedEnough = lastGeocodeLat === null ||
+                        Math.abs(lat - lastGeocodeLat) > 0.0005 ||
+                        Math.abs(lng - lastGeocodeLng) > 0.0005;
+
+                    if (!movedEnough || (now - lastGeocodeTime) < 15000) return;
+
+                    lastGeocodeTime = now;
+                    lastGeocodeLat = lat;
+                    lastGeocodeLng = lng;
+
+                    try {
+                        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
+                        if (!res.ok) return;
+                        const geo = await res.json();
+                        const a = geo.address || {};
+                        const road = a.road || a.pedestrian || a.footway || a.suburb || a.village || 'Lokasi GPS';
+                        const area = [a.suburb || a.village || a.neighbourhood, a.city || a.town || a.county, a.state].filter(Boolean).join(', ');
+
+                        if (addrEl) addrEl.textContent = road;
+                        if (subEl) subEl.textContent = (area || 'Koordinat: ' + coordText) + ' • ' + coordText;
+                        if (sosEl) sosEl.textContent = road;
+                        if (sosSub) sosSub.textContent = (area || coordText) + ' • Diperbarui baru saja';
+                        if (camOver) camOver.textContent = timeNowWib() + ' • ' + road;
+                    } catch (e) {
+                        if (addrEl) addrEl.textContent = 'Koordinat GPS Aktif';
+                        if (subEl) subEl.textContent = coordText;
+                    }
+                }
+
                 function processIncomingData(d) {
                     // Coordinate GPS
                     if (d.latitude !== undefined && d.longitude !== undefined) {
                         APP.coords = { lat: d.latitude, lng: d.longitude };
                         updateMarkerPosition(d.latitude, d.longitude);
+                        updateAddressFromCoords(d.latitude, d.longitude);
+                    }
+
+                    // Distance & Danger Status from ESP32
+                    if (d.jarak_cm !== undefined) {
+                        const gerakEl = document.getElementById('kondisi-gerak');
+                        const gerakSub = document.getElementById('kondisi-gerak-sub');
+                        if (gerakEl) gerakEl.textContent = d.status_bahaya ? 'Waspada Halangan' : 'Jalur Aman';
+                        if (gerakSub) gerakSub.textContent = `Jarak sensor: ${d.jarak_cm} cm`;
+                    }
+                    if (d.status_bahaya !== undefined) {
+                        const zonaEl = document.getElementById('kondisi-zona');
+                        const zonaSub = document.getElementById('kondisi-zona-sub');
+                        if (zonaEl) zonaEl.textContent = d.status_bahaya ? 'Terdeteksi Halangan' : 'Di zona aman';
+                        if (zonaSub) zonaSub.textContent = d.status_bahaya ? 'Periksa kamera atau sekitar' : 'Tidak ada halangan dekat';
                     }
 
                     // Description / Objek sekitar
@@ -2047,8 +2124,6 @@
                     const nowStr = timeNowWib();
                     const timeEl = document.getElementById('time-update-pantau');
                     if (timeEl) timeEl.textContent = 'Diperbarui baru saja (' + nowStr + ')';
-                    const camOver = document.getElementById('cam-overlay-info');
-                    if (camOver) camOver.textContent = nowStr + ' • Jl. Ir. H. Juanda';
                 }
 
                 function updateMarkerPosition(lat, lng) {
@@ -2062,6 +2137,9 @@
                     if (APP.maps.pantau) {
                         APP.maps.pantau.panTo(posisiBaru, { animate: true, duration: 0.8 });
                     }
+
+                    if (APP.markers.sekitar) APP.markers.sekitar.setLatLng(posisiBaru);
+                    if (APP.markers.rute) APP.markers.rute.setLatLng(posisiBaru);
 
                     if (APP.markers.sos) {
                         APP.markers.sos.setLatLng(posisiBaru);
