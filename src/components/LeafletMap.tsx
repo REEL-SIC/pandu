@@ -11,6 +11,8 @@ interface LeafletMapProps {
   mode: MapMode;
   coords: Coords;
   trail?: [number, number][];
+  routePoints?: [number, number][];
+  destination?: { lat: number; lng: number; name: string } | null;
   sosActive?: boolean;
   darkMode: boolean;
   mapProvider?: MapProvider;
@@ -28,12 +30,6 @@ declare global {
     marker?: L.Marker;
   }
 }
-
-const ROUTE_PTS: [number, number][] = [
-  [-6.8905, 107.6105],
-  [-6.8918, 107.611],
-  [-6.8924, 107.6085],
-];
 
 function getTileLayerConfig(
   provider: MapProvider,
@@ -100,26 +96,19 @@ function createPersonIcon(label: string, isSos: boolean) {
   });
 }
 
-function addPoiMarker(
-  map: L.Map,
-  lat: number,
-  lng: number,
-  title: string,
-  iconName: string,
-  color: string
-) {
-  const html = `
-    <div style="background: white; border: 2px solid ${color}; border-radius: 12px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: bold; color: ${color}; transform: translate(-50%, -100%); white-space: nowrap;">
-      <i class="fas fa-${iconName}"></i> ${title}
-    </div>
-  `;
-  const icon = L.divIcon({
+function createDestinationIcon(title: string) {
+  const safeTitle = title.length > 26 ? `${title.slice(0, 26)}…` : title;
+  return L.divIcon({
     className: "custom-person-marker",
-    html,
+    html: `
+      <div style="background: #1b2028; color: #e7dec8; border: 2px solid #e7dec8; border-radius: 9999px; padding: 4px 10px; box-shadow: 0 3px 10px rgba(0,0,0,0.22); display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; transform: translate(-50%, -100%); margin-top: -8px; white-space: nowrap;">
+        <i class="fas fa-flag-checkered"></i> ${safeTitle}
+      </div>
+      <div style="width: 12px; height: 12px; border-radius: 50%; background: #dc2626; border: 3px solid #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transform: translate(-50%, -50%);"></div>
+    `,
     iconSize: [20, 20],
     iconAnchor: [10, 10],
   });
-  return L.marker([lat, lng], { icon }).addTo(map);
 }
 
 function addTileLayerWithFallback(
@@ -153,6 +142,8 @@ export default function LeafletMap({
   mode,
   coords,
   trail = [],
+  routePoints = [],
+  destination = null,
   sosActive = false,
   darkMode,
   mapProvider = "osm",
@@ -160,14 +151,16 @@ export default function LeafletMap({
   customTileUrl = "",
   visible,
   recenterTrigger = 0,
-  label = "Pak Budi",
+  label = "Budi",
   className,
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  const destMarkerRef = useRef<L.Marker | null>(null);
   const polylineRef = useRef<L.Polyline | null>(null);
+  const routePolylineRef = useRef<L.Polyline | null>(null);
 
   // Initialize Leaflet map synchronously on client
   useEffect(() => {
@@ -176,7 +169,6 @@ export default function LeafletMap({
       | null;
     if (!container) return;
 
-    // Guard against React StrictMode / Fast Refresh leftover _leaflet_id
     if (container._leaflet_id) {
       delete container._leaflet_id;
     }
@@ -204,10 +196,9 @@ export default function LeafletMap({
       L.control.zoom({ position: "bottomright" }).addTo(map);
     }
 
-    const pinLabel = mode === "rekap" ? "Taman Dago" : label;
     const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
     const personMarker = L.marker([coords.lat, coords.lng], {
-      icon: createPersonIcon(pinLabel, isSosMarker),
+      icon: createPersonIcon(label, isSosMarker),
     }).addTo(map);
 
     markerRef.current = personMarker;
@@ -223,18 +214,17 @@ export default function LeafletMap({
       window.marker = personMarker;
     }
 
-    if (mode === "rute" || mode === "rekap") {
-      addPoiMarker(map, -6.8924, 107.6085, "Apotek Dago", "plus", "#1b2028");
-      L.polyline(ROUTE_PTS, {
+    if (mode === "rute") {
+      routePolylineRef.current = L.polyline(routePoints, {
         color: darkMode ? "#e7dec8" : "#1b2028",
         weight: 5,
         opacity: 0.9,
+        lineJoin: "round",
       }).addTo(map);
     }
 
     mapRef.current = map;
 
-    // Ensure Leaflet calculates full dimensions after layout paint
     const rafId = requestAnimationFrame(() => {
       map.invalidateSize(true);
     });
@@ -249,7 +239,9 @@ export default function LeafletMap({
       mapRef.current = null;
       tileRef.current = null;
       markerRef.current = null;
+      destMarkerRef.current = null;
       polylineRef.current = null;
+      routePolylineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
@@ -272,10 +264,12 @@ export default function LeafletMap({
       );
     }
 
+    const lineColor = darkMode ? "#e7dec8" : "#1b2028";
     if (polylineRef.current) {
-      polylineRef.current.setStyle({
-        color: darkMode ? "#e7dec8" : "#1b2028",
-      });
+      polylineRef.current.setStyle({ color: lineColor });
+    }
+    if (routePolylineRef.current) {
+      routePolylineRef.current.setStyle({ color: lineColor });
     }
   }, [mapProvider, darkMode, mapApiKey, customTileUrl]);
 
@@ -301,9 +295,42 @@ export default function LeafletMap({
     }
   }, [trail, mode]);
 
-  // Update SOS marker styling
+  // Update real route polyline & destination marker on rute map
   useEffect(() => {
-    if (mode !== "beranda" && mode !== "sos") return;
+    if (mode !== "rute") return;
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (routePolylineRef.current) {
+      routePolylineRef.current.setLatLngs(routePoints);
+    }
+
+    if (destMarkerRef.current) {
+      map.removeLayer(destMarkerRef.current);
+      destMarkerRef.current = null;
+    }
+
+    if (destination) {
+      destMarkerRef.current = L.marker([destination.lat, destination.lng], {
+        icon: createDestinationIcon(destination.name),
+      }).addTo(map);
+
+      if (routePoints.length >= 2) {
+        const bounds = L.latLngBounds(routePoints);
+        map.fitBounds(bounds, { padding: [48, 48] });
+      } else {
+        const bounds = L.latLngBounds([
+          [coords.lat, coords.lng],
+          [destination.lat, destination.lng],
+        ]);
+        map.fitBounds(bounds, { padding: [48, 48] });
+      }
+    }
+  }, [mode, routePoints, destination, coords.lat, coords.lng]);
+
+  // Update SOS / label marker styling
+  useEffect(() => {
+    if (mode !== "beranda" && mode !== "sos" && mode !== "rute") return;
     const marker = markerRef.current;
     if (!marker) return;
 
@@ -330,13 +357,15 @@ export default function LeafletMap({
       const map = mapRef.current;
       if (!map) return;
       map.invalidateSize(true);
-      if (mode !== "rekap") {
+      if (mode === "rute" && routePoints.length >= 2) {
+        map.fitBounds(L.latLngBounds(routePoints), { padding: [48, 48] });
+      } else if (mode !== "rekap") {
         const zoom = mode === "sos" ? 17 : mode === "preview" ? 15 : 16;
         map.setView([coords.lat, coords.lng], zoom, { animate: false });
       }
     }, 150);
     return () => clearTimeout(t);
-  }, [visible, mode, coords.lat, coords.lng]);
+  }, [visible, mode, coords.lat, coords.lng, routePoints]);
 
   // Recenter map on explicit trigger
   useEffect(() => {

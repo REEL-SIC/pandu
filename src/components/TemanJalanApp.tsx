@@ -6,7 +6,7 @@ import AuthScreen from "./AuthScreen";
 import SettingsView from "./SettingsView";
 import {
   DEFAULT_COORDS,
-  DEFAULT_FIREBASE_URL,
+  getStickFirebaseUrl,
   type ConnectionState,
   type Coords,
   type FirebaseStickData,
@@ -16,6 +16,35 @@ import {
   type TripRekap,
   type UserAccount,
 } from "@/types/teman-jalan";
+
+function haversineMeters(a: Coords, b: Coords): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function formatDistance(meters: number): string {
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
+}
+
+function formatDuration(seconds: number, mode: "walking" | "driving"): string {
+  const totalMin = Math.max(1, Math.round(seconds / 60));
+  const suffix = mode === "walking" ? " jalan kaki" : "";
+  if (totalMin < 60) return `±${totalMin} menit${suffix}`;
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins > 0
+    ? `±${hours} jam ${mins} menit${suffix}`
+    : `±${hours} jam${suffix}`;
+}
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
 
@@ -58,10 +87,11 @@ export default function TemanJalanApp() {
   const [resetSending, setResetSending] = useState(false);
   const [resetVerifying, setResetVerifying] = useState(false);
 
-  // Live ESP32 & Firebase state
-  const [firebaseUrl] = useState(DEFAULT_FIREBASE_URL);
+  // Live ESP32 & Firebase state (dynamic per stickCode)
+  const firebaseUrl = getStickFirebaseUrl(currentUser?.stickCode || "TJ-024");
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("idle");
+  const [gpsActive, setGpsActive] = useState(false);
   const [coords, setCoords] = useState<Coords>(DEFAULT_COORDS);
   const [trail, setTrail] = useState<[number, number][]>([
     [DEFAULT_COORDS.lat, DEFAULT_COORDS.lng],
@@ -82,11 +112,9 @@ export default function TemanJalanApp() {
   const [cameraTime, setCameraTime] = useState("--:--:--");
   const [cameraRefreshing, setCameraRefreshing] = useState(false);
   const [routeSearch, setRouteSearch] = useState("");
-  const [activeRoute, setActiveRoute] = useState<RouteInfo>({
-    placeName: "Apotek Dago",
-    distanceM: 450,
-    minutes: 6,
-  });
+  const [routeSearching, setRouteSearching] = useState(false);
+  const [routeError, setRouteError] = useState("");
+  const [activeRoute, setActiveRoute] = useState<RouteInfo | null>(null);
   const [selectedRekap, setSelectedRekap] = useState<TripRekap>(DEFAULT_REKAP);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -227,6 +255,7 @@ export default function TemanJalanApp() {
       ) {
         const newLat = data.latitude;
         const newLng = data.longitude;
+        setGpsActive(true);
         setCoords({ lat: newLat, lng: newLng });
         setTrail((prev) => {
           const last = prev[prev.length - 1];
@@ -286,6 +315,7 @@ export default function TemanJalanApp() {
 
         if (!data || typeof data !== "object") {
           setConnectionState("waiting");
+          setGpsActive(false);
           return;
         }
         setConnectionState("online");
@@ -293,6 +323,7 @@ export default function TemanJalanApp() {
       } catch {
         if (!active) return;
         setConnectionState("error");
+        setGpsActive(false);
       }
     };
 
@@ -499,20 +530,117 @@ export default function TemanJalanApp() {
     }, 600);
   }
 
-  function handleSelectRoute(placeName: string, distanceM: number) {
-    setActiveRoute({
-      placeName,
-      distanceM,
-      minutes: Math.max(1, Math.round(distanceM / 75)),
-    });
-    showToast(`Rute ke ${placeName} telah dipilih`, "info");
-  }
-
-  function handleSearchRoute() {
+  async function handleSearchRoute() {
     const q = routeSearch.trim();
     if (!q) return;
-    handleSelectRoute(q, 520);
-    setRouteSearch("");
+
+    setRouteSearching(true);
+    setRouteError("");
+
+    try {
+      const geoRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`
+      );
+      if (!geoRes.ok) throw new Error("Gagal mencari lokasi");
+      const geoData = (await geoRes.json()) as Array<{
+        lat: string;
+        lon: string;
+        display_name: string;
+      }>;
+
+      if (!geoData || geoData.length === 0) {
+        setRouteError(
+          `Lokasi "${q}" tidak ditemukan. Coba ketik nama tempat atau kota yang lebih jelas.`
+        );
+        return;
+      }
+
+      const dest: Coords = {
+        lat: parseFloat(geoData[0].lat),
+        lng: parseFloat(geoData[0].lon),
+      };
+      const shortName =
+        geoData[0].display_name.split(",").slice(0, 2).join(", ").trim() || q;
+      const straightM = haversineMeters(coords, dest);
+      const travelMode: "walking" | "driving" =
+        straightM >= 3000 ? "driving" : "walking";
+      const osrmProfile = travelMode === "walking" ? "foot" : "driving";
+
+      let distanceM = straightM;
+      let durationSec =
+        travelMode === "walking" ? straightM / 1.25 : straightM / 13.8;
+      let geometry: [number, number][] = [
+        [coords.lat, coords.lng],
+        [dest.lat, dest.lng],
+      ];
+
+      try {
+        const osrmRes = await fetch(
+          `https://router.project-osrm.org/route/v1/${osrmProfile}/${coords.lng},${coords.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson`
+        );
+        if (osrmRes.ok) {
+          const osrmData = (await osrmRes.json()) as {
+            routes?: Array<{
+              distance: number;
+              duration: number;
+              geometry?: { coordinates?: [number, number][] };
+            }>;
+          };
+          const best = osrmData.routes?.[0];
+          if (best) {
+            distanceM = best.distance;
+            durationSec =
+              travelMode === "walking"
+                ? Math.max(60, Math.round(best.distance / 1.25))
+                : best.duration;
+            if (best.geometry?.coordinates?.length) {
+              geometry = best.geometry.coordinates.map(([lng, lat]) => [
+                lat,
+                lng,
+              ]);
+            }
+          }
+        }
+      } catch {
+        // Fallback to Haversine distance & straight polyline
+      }
+
+      setActiveRoute({
+        placeName: shortName,
+        destCoords: dest,
+        distanceM,
+        durationSec,
+        mode: travelMode,
+        geometry,
+      });
+      showToast(`Rute ke ${shortName} berhasil dihitung`, "success");
+    } catch {
+      setRouteError("Gagal menghitung rute. Periksa koneksi internet Anda.");
+    } finally {
+      setRouteSearching(false);
+    }
+  }
+
+  async function handleSendRouteToStick() {
+    if (!activeRoute) return;
+    try {
+      await fetch(firebaseUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tujuan: activeRoute.placeName,
+          tujuan_lat: activeRoute.destCoords.lat,
+          tujuan_lng: activeRoute.destCoords.lng,
+          jarak_tujuan_m: Math.round(activeRoute.distanceM),
+        }),
+      });
+    } catch {
+      // ignore
+    }
+    showToast(
+      `Panduan suara ke ${activeRoute.placeName} dikirim ke tongkat`,
+      "success"
+    );
   }
 
   function handleOpenRekap(rekap: TripRekap) {
@@ -1052,9 +1180,19 @@ export default function TemanJalanApp() {
                   <h2 className="text-base font-bold text-[#1b2028] dark:text-white">
                     Lokasi {stickUserName}
                   </h2>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b2028] dark:text-[#e7dec8]">
-                    <span className="w-2 h-2 rounded-full bg-[#1b2028] dark:bg-[#e7dec8]" />
-                    GPS aktif
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                      gpsActive
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        gpsActive ? "bg-emerald-500" : "bg-red-500"
+                      }`}
+                    />
+                    {gpsActive ? "GPS aktif" : "GPS tidak aktif"}
                   </span>
                 </div>
 
@@ -1075,7 +1213,16 @@ export default function TemanJalanApp() {
                     onClick={() => setRecenterTrigger((n) => n + 1)}
                     className="hidden sm:inline-flex items-center gap-1.5 absolute bottom-3 left-3 z-[20] bg-white/95 dark:bg-[#2b3340]/95 text-[#1b2028] dark:text-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-sm border border-[#e8e2d2] dark:border-[#394354] cursor-pointer"
                   >
-                    <span>GPS aktif • akurasi ±5 m</span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        gpsActive ? "bg-emerald-500" : "bg-red-500"
+                      }`}
+                    />
+                    <span>
+                      {gpsActive
+                        ? "GPS aktif • akurasi ±5 m"
+                        : "GPS tidak aktif"}
+                    </span>
                   </button>
                 </div>
 
@@ -1374,6 +1521,16 @@ export default function TemanJalanApp() {
                   <LeafletMap
                     mode="rute"
                     coords={coords}
+                    routePoints={activeRoute?.geometry || []}
+                    destination={
+                      activeRoute
+                        ? {
+                            lat: activeRoute.destCoords.lat,
+                            lng: activeRoute.destCoords.lng,
+                            name: activeRoute.placeName,
+                          }
+                        : null
+                    }
                     sosActive={sosActive}
                     darkMode={darkMode}
                     visible={activeTab === "rute"}
@@ -1392,68 +1549,59 @@ export default function TemanJalanApp() {
                       onKeyDown={(e) =>
                         e.key === "Enter" && handleSearchRoute()
                       }
-                      placeholder="Cari tujuan..."
+                      placeholder="Cari tujuan (mis. Jogja, Malioboro)..."
                       className="flex-1 h-10 px-3.5 rounded-xl border border-[#e0d9c8] dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-xs text-[#1b2028] dark:text-white focus:outline-none"
                     />
                     <button
                       type="button"
+                      disabled={routeSearching}
                       onClick={handleSearchRoute}
-                      className="px-4 h-10 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] font-bold text-xs cursor-pointer"
+                      className="px-4 h-10 rounded-xl bg-[#1b2028] disabled:opacity-60 dark:bg-[#e7dec8] text-white dark:text-[#1b2028] font-bold text-xs cursor-pointer"
                     >
-                      Cari
+                      {routeSearching ? "..." : "Cari"}
                     </button>
                   </div>
 
-                  <div className="space-y-2">
-                    {[
-                      { name: "Apotek Dago", dist: 450 },
-                      { name: "Taman Dago", dist: 150 },
-                      { name: "Puskesmas Dago", dist: 620 },
-                    ].map((place) => (
+                  {routeError && (
+                    <div className="p-3 rounded-xl bg-white dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs text-[#991b1b] dark:text-red-300">
+                      {routeError}
+                    </div>
+                  )}
+
+                  {activeRoute ? (
+                    <div className="pt-2 border-t border-[#e2dbc9] dark:border-[#2a323e] space-y-1">
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                        Tujuan aktif
+                      </p>
+                      <p className="text-base font-extrabold text-[#1b2028] dark:text-white">
+                        {activeRoute.placeName}
+                      </p>
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                        {formatDistance(activeRoute.distanceM)} ·{" "}
+                        {formatDuration(
+                          activeRoute.durationSec,
+                          activeRoute.mode
+                        )}
+                      </p>
                       <button
-                        key={place.name}
                         type="button"
-                        onClick={() => handleSelectRoute(place.name, place.dist)}
-                        className={`w-full p-3 rounded-xl border text-left flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                          activeRoute.placeName === place.name
-                            ? "bg-[#e7dec8] dark:bg-[#2b3340] border-[#1b2028] dark:border-[#e7dec8]"
-                            : "bg-white dark:bg-[#252c37] border-[#e0d9c8] dark:border-[#343e4d]"
-                        }`}
+                        onClick={handleSendRouteToStick}
+                        className="mt-3 w-full h-11 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-xs cursor-pointer"
                       >
-                        <span className="font-bold text-[#1b2028] dark:text-white">
-                          {place.name}
-                        </span>
-                        <span className="text-[#5b616e] dark:text-slate-400">
-                          {place.dist} m
-                        </span>
+                        Kirim panduan ke tongkat
                       </button>
-                    ))}
-                  </div>
-
-                  <div className="pt-2 border-t border-[#e2dbc9] dark:border-[#2a323e]">
-                    <p className="text-xs text-[#5b616e] dark:text-slate-400">
-                      Tujuan aktif
-                    </p>
-                    <p className="text-base font-extrabold text-[#1b2028] dark:text-white mt-0.5">
-                      {activeRoute.placeName}
-                    </p>
-                    <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-0.5">
-                      {activeRoute.distanceM} meter · ±{activeRoute.minutes}{" "}
-                      menit jalan kaki
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        showToast(
-                          `Panduan suara ke ${activeRoute.placeName} dikirim ke tongkat`,
-                          "success"
-                        )
-                      }
-                      className="mt-3 w-full h-11 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-xs cursor-pointer"
-                    >
-                      Kirim panduan ke tongkat
-                    </button>
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="pt-2 border-t border-[#e2dbc9] dark:border-[#2a323e]">
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400 leading-relaxed">
+                        Ketik nama tempat, jalan, atau kota tujuan lalu klik{" "}
+                        <span className="font-bold text-[#1b2028] dark:text-white">
+                          Cari
+                        </span>{" "}
+                        untuk menghitung jarak dan rute jalan asli.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1507,7 +1655,6 @@ export default function TemanJalanApp() {
                       {trip.jarak} · {trip.durasi} · {trip.langkah} langkah
                     </p>
                   </div>
-                  <span className="text-[#5b616e] dark:text-slate-400">→</span>
                 </button>
               ))}
             </div>
@@ -1520,10 +1667,9 @@ export default function TemanJalanApp() {
             <button
               type="button"
               onClick={() => setActiveTab("riwayat")}
-              className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+              className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] hover:underline cursor-pointer"
             >
-              <span>←</span>
-              <span>Kembali ke riwayat</span>
+              Kembali ke riwayat
             </button>
 
             <div>

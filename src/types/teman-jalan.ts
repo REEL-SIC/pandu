@@ -41,8 +41,11 @@ export interface FirebaseStickData {
 
 export interface RouteInfo {
   placeName: string;
+  destCoords: Coords;
   distanceM: number;
-  minutes: number;
+  durationSec: number;
+  mode: "walking" | "driving";
+  geometry: [number, number][];
 }
 
 export interface TripRekap {
@@ -59,8 +62,13 @@ export interface ToastItem {
   type: "info" | "success" | "danger";
 }
 
-export const DEFAULT_FIREBASE_URL =
-  "https://reel-teman-jalan-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json";
+export const FIREBASE_BASE_URL =
+  "https://reel-teman-jalan-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+export function getStickFirebaseUrl(stickCode: string): string {
+  const cleanCode = (stickCode || "TJ-024").trim().toUpperCase();
+  return `${FIREBASE_BASE_URL}/tongkat/${encodeURIComponent(cleanCode)}.json`;
+}
 
 export const DEFAULT_COORDS: Coords = {
   lat: -6.8905,
