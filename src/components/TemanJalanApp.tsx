@@ -59,14 +59,6 @@ const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
 const ACCOUNTS_KEY = "tj_accounts_v1";
 const SESSION_KEY = "tj_session_v1";
 
-const DEFAULT_REKAP: TripRekap = {
-  title: "Rumah ke Taman Dago",
-  dateStr: "Hari ini, 08:15 – 08:27",
-  jarak: "820 m",
-  durasi: "12 mnt",
-  langkah: "1.120",
-};
-
 const NAV_ITEMS: { id: TabId; label: string; icon: string }[] = [
   { id: "beranda", label: "Beranda", icon: "fa-house" },
   { id: "kamera", label: "Kamera", icon: "fa-video" },
@@ -126,7 +118,8 @@ export default function TemanJalanApp() {
     []
   );
   const [activeRoute, setActiveRoute] = useState<RouteInfo | null>(null);
-  const [selectedRekap, setSelectedRekap] = useState<TripRekap>(DEFAULT_REKAP);
+  const [tripHistory, setTripHistory] = useState<TripRekap[]>([]);
+  const [selectedRekap, setSelectedRekap] = useState<TripRekap | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const lastGeocodeRef = useRef<{ lat: number; lng: number }>({
@@ -765,6 +758,25 @@ export default function TemanJalanApp() {
     }
   }
 
+  // Load saved trip history per stickCode
+  useEffect(() => {
+    if (!currentUser?.stickCode) return;
+    try {
+      const key = `tj_history_${currentUser.stickCode.toUpperCase()}`;
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as TripRekap[];
+        if (Array.isArray(parsed)) {
+          setTripHistory(parsed);
+          return;
+        }
+      }
+      setTripHistory([]);
+    } catch {
+      setTripHistory([]);
+    }
+  }, [currentUser?.stickCode]);
+
   async function handleSendRouteToStick() {
     if (!activeRoute) return;
     try {
@@ -781,6 +793,39 @@ export default function TemanJalanApp() {
     } catch {
       // ignore
     }
+
+    const now = new Date();
+    const dateStr = now.toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const newTrip: TripRekap = {
+      title: `Menuju ${activeRoute.placeName}`,
+      dateStr,
+      jarak: formatDistance(activeRoute.distanceM),
+      durasi: formatDuration(activeRoute.durationSec, activeRoute.mode).replace(
+        /^±/,
+        ""
+      ),
+      langkah: `${Math.max(1, Math.round(activeRoute.distanceM / 0.72)).toLocaleString("id-ID")}`,
+    };
+    setTripHistory((prev) => {
+      const next = [newTrip, ...prev].slice(0, 30);
+      if (currentUser?.stickCode) {
+        try {
+          localStorage.setItem(
+            `tj_history_${currentUser.stickCode.toUpperCase()}`,
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+
     showToast(
       `Panduan suara ke ${activeRoute.placeName} dikirim ke tongkat`,
       "success"
@@ -1799,49 +1844,45 @@ export default function TemanJalanApp() {
               </p>
             </div>
 
-            <div className="space-y-3">
-              {[
-                DEFAULT_REKAP,
-                {
-                  title: "Rumah ke Warung Bu Siti",
-                  dateStr: "Kemarin, 16:30 – 16:40",
-                  jarak: "310 m",
-                  durasi: "10 mnt",
-                  langkah: "430",
-                },
-                {
-                  title: "Rumah ke Masjid Al-Ikhlas",
-                  dateStr: "Kemarin, 11:45 – 12:00",
-                  jarak: "540 m",
-                  durasi: "15 mnt",
-                  langkah: "740",
-                },
-              ].map((trip) => (
-                <button
-                  key={trip.title}
-                  type="button"
-                  onClick={() => handleOpenRekap(trip)}
-                  className="w-full bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 flex items-center justify-between hover:border-[#dcd1b6] dark:hover:border-[#394354] transition-colors text-left cursor-pointer"
-                >
-                  <div>
-                    <p className="text-xs text-[#5b616e] dark:text-slate-400">
-                      {trip.dateStr}
-                    </p>
-                    <p className="text-base font-bold text-[#1b2028] dark:text-white mt-0.5">
-                      {trip.title}
-                    </p>
-                    <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-1">
-                      {trip.jarak} · {trip.durasi} · {trip.langkah} langkah
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
+            {tripHistory.length === 0 ? (
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-8 text-center">
+                <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                  Belum ada riwayat perjalanan
+                </p>
+                <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-1">
+                  Riwayat akan tercatat otomatis saat panduan rute dikirim atau
+                  perjalanan berlangsung.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {tripHistory.map((trip, idx) => (
+                  <button
+                    key={`${trip.title}-${trip.dateStr}-${idx}`}
+                    type="button"
+                    onClick={() => handleOpenRekap(trip)}
+                    className="w-full bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 flex items-center justify-between hover:border-[#dcd1b6] dark:hover:border-[#394354] transition-colors text-left cursor-pointer"
+                  >
+                    <div>
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                        {trip.dateStr}
+                      </p>
+                      <p className="text-base font-bold text-[#1b2028] dark:text-white mt-0.5">
+                        {trip.title}
+                      </p>
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-1">
+                        {trip.jarak} · {trip.durasi} · {trip.langkah} langkah
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {/* ================= DETAIL REKAP ================= */}
-        {activeTab === "detail-rekap" && (
+        {activeTab === "detail-rekap" && selectedRekap && (
           <div className="space-y-5">
             <button
               type="button"
