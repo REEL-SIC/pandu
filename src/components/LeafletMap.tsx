@@ -376,10 +376,6 @@ export default function LeafletMap({
   return (
     <div
       ref={containerRef}
-      style={{
-        height: mode === "preview" ? "170px" : "360px",
-        width: "100%",
-      }}
       className={
         className ||
         (mode === "preview" ? "tj-map-preview" : "tj-map-container")

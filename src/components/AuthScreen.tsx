@@ -315,8 +315,8 @@ export default function AuthScreen({
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        {/* Left Feature Card */}
-        <section className="lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-7 sm:p-9 flex flex-col justify-between min-h-[460px] lg:min-h-[600px]">
+        {/* Left Feature Card (below form on mobile so form is immediately visible) */}
+        <section className="order-2 lg:order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-9 flex flex-col justify-between min-h-[400px] lg:min-h-[600px]">
           <div>
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-7">
               {view !== "register" && (
@@ -438,8 +438,8 @@ export default function AuthScreen({
           )}
         </section>
 
-        {/* Right Form Panel */}
-        <section className="lg:col-span-7 w-full max-w-[460px] mx-auto">
+        {/* Right Form Panel (first on mobile) */}
+        <section className="order-1 lg:order-2 lg:col-span-7 w-full max-w-[460px] mx-auto">
           {/* ================= LOGIN VIEW (HANYA GMAIL & PASSWORD) ================= */}
           {view === "login" && (
             <form onSubmit={handleLoginSubmit} className="space-y-5">

@@ -136,6 +136,7 @@ export default function TemanJalanApp() {
   const prevSosRef = useRef(false);
   const lastUpdateTimeRef = useRef<number>(Date.now());
   const toastIdRef = useRef(0);
+  const skipNextSuggestRef = useRef(false);
 
   const showToast = useCallback(
     (msg: string, type: ToastItem["type"] = "info") => {
@@ -544,6 +545,10 @@ export default function TemanJalanApp() {
   // Live autocomplete search for Rute (debounced, like Google Maps)
   useEffect(() => {
     if (activeTab !== "rute") return;
+    if (skipNextSuggestRef.current) {
+      skipNextSuggestRef.current = false;
+      return;
+    }
     const q = routeSearch.trim();
     if (q.length < 3) {
       setRouteSuggestions([]);
@@ -616,6 +621,7 @@ export default function TemanJalanApp() {
     setRouteSearching(true);
     setRouteError("");
     setRouteSuggestions([]);
+    skipNextSuggestRef.current = true;
     setRouteSearch(place.name);
 
     try {
@@ -1099,7 +1105,7 @@ export default function TemanJalanApp() {
                 className="fixed inset-0 z-40"
                 onClick={() => setSettingsMenuOpen(false)}
               />
-              <div className="absolute right-0 top-14 z-50 w-72 bg-white dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl shadow-xl p-4 space-y-3">
+              <div className="absolute right-0 top-14 z-50 w-[calc(100vw-2rem)] max-w-72 bg-white dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl shadow-xl p-4 space-y-3">
                 {/* Header */}
                 <div className="flex items-center justify-between pb-3 border-b border-[#ece7da] dark:border-[#2a323e]">
                   <div className="flex items-center gap-3 min-w-0">
@@ -1277,9 +1283,19 @@ export default function TemanJalanApp() {
                     {stickCode} · {stickStatusText}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b2028] dark:text-[#e7dec8]">
-                  <span className="w-2 h-2 rounded-full bg-[#1b2028] dark:bg-[#e7dec8]" />
-                  {isOnline ? "Online" : "Online"}
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                    gpsActive
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-red-600 dark:text-red-400"
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      gpsActive ? "bg-emerald-500" : "bg-red-500"
+                    }`}
+                  />
+                  {gpsActive ? "Online" : "Offline"}
                 </span>
               </div>
 
@@ -1653,8 +1669,8 @@ export default function TemanJalanApp() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-8 bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4 sm:p-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="order-2 lg:order-1 lg:col-span-8 bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-3.5 sm:p-5">
                 <div className="rounded-xl overflow-hidden border border-[#e0d9c8] dark:border-[#2a323e]">
                   <LeafletMap
                     mode="rute"
@@ -1677,7 +1693,7 @@ export default function TemanJalanApp() {
                 </div>
               </div>
 
-              <div className="lg:col-span-4 space-y-4">
+              <div className="order-1 lg:order-2 lg:col-span-4 space-y-4">
                 <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 space-y-4">
                   <div className="flex gap-2">
                     <input
