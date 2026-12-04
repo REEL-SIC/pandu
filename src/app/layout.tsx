@@ -43,6 +43,11 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
         />
+        <link
+          rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          crossOrigin=""
+        />
       </head>
       <body className="bg-[#f4f5f7] dark:bg-[#09090b] text-[#112238] dark:text-[#f4f4f5] min-h-screen antialiased transition-colors duration-200">
         {children}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type L from "leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import type { Coords, MapProvider } from "@/types/teman-jalan";
 
 export type MapMode = "beranda" | "preview" | "rute" | "rekap" | "sos";
@@ -53,8 +54,7 @@ function getTileLayerConfig(
         opt.subdomains = "abcd";
         opt.attribution = "&copy; OpenStreetMap contributors &copy; CARTO";
       } else {
-        url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-        opt.subdomains = ["a", "b", "c"];
+        url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
       }
       break;
     case "carto":
@@ -81,22 +81,21 @@ function getTileLayerConfig(
       break;
     }
     case "custom":
-      url =
-        customTileUrl || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+      url = customTileUrl || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
       if (apiKey) {
         url = url.replace("{key}", apiKey).replace("{apiKey}", apiKey);
       }
       break;
     default:
-      url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+      url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
       break;
   }
 
   return { url, opt };
 }
 
-function createPersonIcon(leaflet: typeof L, label: string, isSos: boolean) {
-  return leaflet.divIcon({
+function createPersonIcon(label: string, isSos: boolean) {
+  return L.divIcon({
     className: "custom-person-marker",
     html: `
       <div class="person-pin ${isSos ? "sos" : ""}">${label}</div>
@@ -108,7 +107,6 @@ function createPersonIcon(leaflet: typeof L, label: string, isSos: boolean) {
 }
 
 function addPoiMarker(
-  leaflet: typeof L,
   map: L.Map,
   lat: number,
   lng: number,
@@ -121,13 +119,40 @@ function addPoiMarker(
       <i class="fas fa-${iconName}"></i> ${title}
     </div>
   `;
-  const icon = leaflet.divIcon({
+  const icon = L.divIcon({
     className: "custom-person-marker",
     html,
     iconSize: [20, 20],
     iconAnchor: [10, 10],
   });
-  return leaflet.marker([lat, lng], { icon }).addTo(map);
+  return L.marker([lat, lng], { icon }).addTo(map);
+}
+
+function addTileLayerWithFallback(
+  map: L.Map,
+  provider: MapProvider,
+  darkMode: boolean,
+  apiKey: string,
+  customTileUrl: string
+): L.TileLayer {
+  const { url, opt } = getTileLayerConfig(
+    provider,
+    darkMode,
+    apiKey,
+    customTileUrl
+  );
+  const layer = L.tileLayer(url, opt).addTo(map);
+  let switchedToFallback = false;
+
+  layer.on("tileerror", () => {
+    if (switchedToFallback || provider !== "osm" || darkMode) return;
+    switchedToFallback = true;
+    layer.setUrl(
+      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+    );
+  });
+
+  return layer;
 }
 
 export default function LeafletMap({
@@ -145,94 +170,92 @@ export default function LeafletMap({
   className,
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const leafletRef = useRef<typeof L | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const polylineRef = useRef<L.Polyline | null>(null);
 
-  // Initialize Leaflet map once on client
+  // Initialize Leaflet map synchronously on client
   useEffect(() => {
-    let cancelled = false;
+    const container = containerRef.current as
+      | (HTMLDivElement & { _leaflet_id?: number })
+      | null;
+    if (!container) return;
 
-    async function setupMap() {
-      if (!containerRef.current || mapRef.current) return;
-      const leaflet = (await import("leaflet")).default;
-      if (cancelled || !containerRef.current) return;
-
-      leafletRef.current = leaflet;
-      const isPreview = mode === "preview";
-      const zoom = mode === "sos" ? 17 : isPreview ? 15 : 16;
-      const map = leaflet
-        .map(containerRef.current, {
-          zoomControl: false,
-          attributionControl: !isPreview,
-          dragging: !isPreview,
-          scrollWheelZoom: !isPreview,
-          doubleClickZoom: !isPreview,
-        })
-        .setView([coords.lat, coords.lng], zoom);
-
-      const { url, opt } = getTileLayerConfig(
-        mapProvider,
-        darkMode,
-        mapApiKey,
-        customTileUrl
-      );
-      tileRef.current = leaflet.tileLayer(url, opt).addTo(map);
-
-      if (mode === "beranda" || mode === "rute") {
-        leaflet.control.zoom({ position: "bottomright" }).addTo(map);
-      }
-
-      const pinLabel = mode === "rekap" ? "Taman Dago" : label;
-      const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
-      const personMarker = leaflet
-        .marker([coords.lat, coords.lng], {
-          icon: createPersonIcon(leaflet, pinLabel, isSosMarker),
-        })
-        .addTo(map);
-
-      markerRef.current = personMarker;
-
-      if (mode === "beranda") {
-        polylineRef.current = leaflet
-          .polyline(trail, {
-            color: darkMode ? "#c84b76" : "#112238",
-            weight: 4,
-            opacity: 0.85,
-            lineJoin: "round",
-          })
-          .addTo(map);
-        window.map = map;
-        window.marker = personMarker;
-      }
-
-      if (mode === "rute" || mode === "rekap") {
-        addPoiMarker(leaflet, map, -6.8924, 107.6085, "Apotek Dago", "plus", "#78223a");
-        leaflet
-          .polyline(ROUTE_PTS, {
-            color: darkMode ? "#c84b76" : "#112238",
-            weight: 5,
-            opacity: 0.9,
-          })
-          .addTo(map);
-      }
-
-      mapRef.current = map;
+    // Guard against React StrictMode / Fast Refresh leftover _leaflet_id
+    if (container._leaflet_id) {
+      delete container._leaflet_id;
     }
 
-    setupMap();
+    const isPreview = mode === "preview";
+    const zoom = mode === "sos" ? 17 : isPreview ? 15 : 16;
+
+    const map = L.map(container, {
+      zoomControl: false,
+      attributionControl: !isPreview,
+      dragging: !isPreview,
+      scrollWheelZoom: !isPreview,
+      doubleClickZoom: !isPreview,
+    }).setView([coords.lat, coords.lng], zoom);
+
+    tileRef.current = addTileLayerWithFallback(
+      map,
+      mapProvider,
+      darkMode,
+      mapApiKey,
+      customTileUrl
+    );
+
+    if (mode === "beranda" || mode === "rute") {
+      L.control.zoom({ position: "bottomright" }).addTo(map);
+    }
+
+    const pinLabel = mode === "rekap" ? "Taman Dago" : label;
+    const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
+    const personMarker = L.marker([coords.lat, coords.lng], {
+      icon: createPersonIcon(pinLabel, isSosMarker),
+    }).addTo(map);
+
+    markerRef.current = personMarker;
+
+    if (mode === "beranda") {
+      polylineRef.current = L.polyline(trail, {
+        color: darkMode ? "#c84b76" : "#112238",
+        weight: 4,
+        opacity: 0.85,
+        lineJoin: "round",
+      }).addTo(map);
+      window.map = map;
+      window.marker = personMarker;
+    }
+
+    if (mode === "rute" || mode === "rekap") {
+      addPoiMarker(map, -6.8924, 107.6085, "Apotek Dago", "plus", "#78223a");
+      L.polyline(ROUTE_PTS, {
+        color: darkMode ? "#c84b76" : "#112238",
+        weight: 5,
+        opacity: 0.9,
+      }).addTo(map);
+    }
+
+    mapRef.current = map;
+
+    // Ensure Leaflet calculates full dimensions after layout paint
+    const rafId = requestAnimationFrame(() => {
+      map.invalidateSize(true);
+    });
+    const timerId = setTimeout(() => {
+      map.invalidateSize(true);
+    }, 250);
 
     return () => {
-      cancelled = true;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-        tileRef.current = null;
-        markerRef.current = null;
-        polylineRef.current = null;
-      }
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+      map.remove();
+      mapRef.current = null;
+      tileRef.current = null;
+      markerRef.current = null;
+      polylineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
@@ -240,19 +263,18 @@ export default function LeafletMap({
   // Update tiles when theme or provider changes
   useEffect(() => {
     const map = mapRef.current;
-    const leaflet = leafletRef.current;
-    if (!map || !leaflet) return;
+    if (!map) return;
 
-    const { url, opt } = getTileLayerConfig(
+    if (tileRef.current) {
+      map.removeLayer(tileRef.current);
+    }
+    tileRef.current = addTileLayerWithFallback(
+      map,
       mapProvider,
       darkMode,
       mapApiKey,
       customTileUrl
     );
-    if (tileRef.current) {
-      map.removeLayer(tileRef.current);
-    }
-    tileRef.current = leaflet.tileLayer(url, opt).addTo(map);
 
     if (polylineRef.current) {
       polylineRef.current.setStyle({
@@ -286,11 +308,10 @@ export default function LeafletMap({
   // Update SOS marker styling
   useEffect(() => {
     if (mode !== "beranda" && mode !== "sos") return;
-    const leaflet = leafletRef.current;
     const marker = markerRef.current;
-    if (!leaflet || !marker) return;
+    if (!marker) return;
 
-    marker.setIcon(createPersonIcon(leaflet, label, sosActive));
+    marker.setIcon(createPersonIcon(label, sosActive));
   }, [sosActive, mode, label]);
 
   // Observe container resize so Leaflet never renders grey/offset tiles
@@ -317,7 +338,7 @@ export default function LeafletMap({
         const zoom = mode === "sos" ? 17 : mode === "preview" ? 15 : 16;
         map.setView([coords.lat, coords.lng], zoom, { animate: false });
       }
-    }, 120);
+    }, 150);
     return () => clearTimeout(t);
   }, [visible, mode, coords.lat, coords.lng]);
 
@@ -330,6 +351,10 @@ export default function LeafletMap({
   return (
     <div
       ref={containerRef}
+      style={{
+        height: mode === "preview" ? "170px" : "360px",
+        width: "100%",
+      }}
       className={
         className ||
         (mode === "preview" ? "tj-map-preview" : "tj-map-container")
