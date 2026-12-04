@@ -17,6 +17,14 @@ import {
   type UserAccount,
 } from "@/types/teman-jalan";
 
+interface PlaceSuggestion {
+  placeId: string;
+  name: string;
+  detail: string;
+  lat: number;
+  lng: number;
+}
+
 function haversineMeters(a: Coords, b: Coords): number {
   const R = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -114,6 +122,9 @@ export default function TemanJalanApp() {
   const [routeSearch, setRouteSearch] = useState("");
   const [routeSearching, setRouteSearching] = useState(false);
   const [routeError, setRouteError] = useState("");
+  const [routeSuggestions, setRouteSuggestions] = useState<PlaceSuggestion[]>(
+    []
+  );
   const [activeRoute, setActiveRoute] = useState<RouteInfo | null>(null);
   const [selectedRekap, setSelectedRekap] = useState<TripRekap>(DEFAULT_REKAP);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -530,37 +541,88 @@ export default function TemanJalanApp() {
     }, 600);
   }
 
-  async function handleSearchRoute() {
+  // Live autocomplete search for Rute (debounced, like Google Maps)
+  useEffect(() => {
+    if (activeTab !== "rute") return;
     const q = routeSearch.trim();
-    if (!q) return;
+    if (q.length < 3) {
+      setRouteSuggestions([]);
+      return;
+    }
 
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const delta = 0.25;
+        const viewbox = `${coords.lng - delta},${coords.lat + delta},${coords.lng + delta},${coords.lat - delta}`;
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=id&viewbox=${viewbox}&q=${encodeURIComponent(q)}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as Array<{
+          place_id: number;
+          lat: string;
+          lon: string;
+          name?: string;
+          display_name: string;
+          address?: {
+            road?: string;
+            suburb?: string;
+            village?: string;
+            city_district?: string;
+            municipality?: string;
+            city?: string;
+            town?: string;
+            county?: string;
+            state?: string;
+          };
+        }>;
+        const list: PlaceSuggestion[] = data.map((item) => {
+          const parts = item.display_name.split(",").map((s) => s.trim());
+          const mainName = item.name || parts[0] || q;
+          const a = item.address;
+          const regionParts = [
+            a?.road && a.road !== mainName ? a.road : "",
+            a?.village || a?.suburb || a?.city_district || a?.municipality || "",
+            a?.city || a?.town || a?.county || "",
+            a?.state || "",
+          ].filter(Boolean);
+          const detail =
+            regionParts.length > 0
+              ? Array.from(new Set(regionParts)).join(", ")
+              : parts.slice(1, 5).join(", ");
+          return {
+            placeId: String(item.place_id),
+            name: mainName,
+            detail,
+            lat: parseFloat(item.lat),
+            lng: parseFloat(item.lon),
+          };
+        });
+        setRouteSuggestions(list);
+      } catch {
+        // ignore abort or transient network error
+      }
+    }, 400);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [routeSearch, activeTab, coords.lat, coords.lng]);
+
+  async function calculateRouteToPlace(place: PlaceSuggestion) {
     setRouteSearching(true);
     setRouteError("");
+    setRouteSuggestions([]);
+    setRouteSearch(place.name);
 
     try {
-      const geoRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`
-      );
-      if (!geoRes.ok) throw new Error("Gagal mencari lokasi");
-      const geoData = (await geoRes.json()) as Array<{
-        lat: string;
-        lon: string;
-        display_name: string;
-      }>;
-
-      if (!geoData || geoData.length === 0) {
-        setRouteError(
-          `Lokasi "${q}" tidak ditemukan. Coba ketik nama tempat atau kota yang lebih jelas.`
-        );
-        return;
-      }
-
-      const dest: Coords = {
-        lat: parseFloat(geoData[0].lat),
-        lng: parseFloat(geoData[0].lon),
-      };
-      const shortName =
-        geoData[0].display_name.split(",").slice(0, 2).join(", ").trim() || q;
+      const dest: Coords = { lat: place.lat, lng: place.lng };
+      const labelName = place.detail
+        ? `${place.name} — ${place.detail.split(",").slice(0, 2).join(",").trim()}`
+        : place.name;
       const straightM = haversineMeters(coords, dest);
       const travelMode: "walking" | "driving" =
         straightM >= 3000 ? "driving" : "walking";
@@ -606,16 +668,92 @@ export default function TemanJalanApp() {
       }
 
       setActiveRoute({
-        placeName: shortName,
+        placeName: labelName,
         destCoords: dest,
         distanceM,
         durationSec,
         mode: travelMode,
         geometry,
       });
-      showToast(`Rute ke ${shortName} berhasil dihitung`, "success");
+      showToast(`Rute ke ${place.name} berhasil dihitung`, "success");
     } catch {
       setRouteError("Gagal menghitung rute. Periksa koneksi internet Anda.");
+    } finally {
+      setRouteSearching(false);
+    }
+  }
+
+  async function handleSearchRoute() {
+    const q = routeSearch.trim();
+    if (!q) return;
+
+    setRouteSearching(true);
+    setRouteError("");
+
+    try {
+      const delta = 0.25;
+      const viewbox = `${coords.lng - delta},${coords.lat + delta},${coords.lng + delta},${coords.lat - delta}`;
+      const geoRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=id&viewbox=${viewbox}&q=${encodeURIComponent(q)}`
+      );
+      if (!geoRes.ok) throw new Error("Gagal mencari lokasi");
+      const geoData = (await geoRes.json()) as Array<{
+        place_id: number;
+        lat: string;
+        lon: string;
+        name?: string;
+        display_name: string;
+        address?: {
+          road?: string;
+          suburb?: string;
+          village?: string;
+          city_district?: string;
+          municipality?: string;
+          city?: string;
+          town?: string;
+          county?: string;
+          state?: string;
+        };
+      }>;
+
+      if (!geoData || geoData.length === 0) {
+        setRouteSuggestions([]);
+        setRouteError(
+          `Lokasi "${q}" tidak ditemukan. Coba ketik nama tempat, kecamatan, atau kota yang lebih jelas.`
+        );
+        return;
+      }
+
+      const list: PlaceSuggestion[] = geoData.map((item) => {
+        const parts = item.display_name.split(",").map((s) => s.trim());
+        const mainName = item.name || parts[0] || q;
+        const a = item.address;
+        const regionParts = [
+          a?.road && a.road !== mainName ? a.road : "",
+          a?.village || a?.suburb || a?.city_district || a?.municipality || "",
+          a?.city || a?.town || a?.county || "",
+          a?.state || "",
+        ].filter(Boolean);
+        const detail =
+          regionParts.length > 0
+            ? Array.from(new Set(regionParts)).join(", ")
+            : parts.slice(1, 5).join(", ");
+        return {
+          placeId: String(item.place_id),
+          name: mainName,
+          detail,
+          lat: parseFloat(item.lat),
+          lng: parseFloat(item.lon),
+        };
+      });
+
+      if (list.length === 1) {
+        await calculateRouteToPlace(list[0]);
+      } else {
+        setRouteSuggestions(list);
+      }
+    } catch {
+      setRouteError("Gagal mencari lokasi. Periksa koneksi internet Anda.");
     } finally {
       setRouteSearching(false);
     }
@@ -1565,6 +1703,31 @@ export default function TemanJalanApp() {
                   {routeError && (
                     <div className="p-3 rounded-xl bg-white dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs text-[#991b1b] dark:text-red-300">
                       {routeError}
+                    </div>
+                  )}
+
+                  {routeSuggestions.length > 0 && (
+                    <div className="rounded-xl border border-[#e0d9c8] dark:border-[#343e4d] bg-white dark:bg-[#252c37] divide-y divide-[#ece7da] dark:divide-[#2a323e] max-h-60 overflow-y-auto">
+                      {routeSuggestions.map((place) => (
+                        <button
+                          key={place.placeId}
+                          type="button"
+                          onClick={() => calculateRouteToPlace(place)}
+                          className="w-full px-3.5 py-2.5 text-left hover:bg-[#f3efe4] dark:hover:bg-[#2b3340] transition-colors flex items-start gap-2.5 cursor-pointer"
+                        >
+                          <i className="fas fa-location-dot text-xs text-[#5b616e] dark:text-[#e7dec8] mt-1 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#1b2028] dark:text-white truncate">
+                              {place.name}
+                            </p>
+                            {place.detail && (
+                              <p className="text-[11px] text-[#5b616e] dark:text-slate-400 line-clamp-2 mt-0.5">
+                                {place.detail}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   )}
 
