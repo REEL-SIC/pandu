@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import QrScannerModal from "./QrScannerModal";
 import type { AuthView, Coords, UserAccount } from "@/types/teman-jalan";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
@@ -43,6 +44,8 @@ export default function AuthScreen({
   // Login state
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [loginStickUserName, setLoginStickUserName] = useState("");
+  const [loginStickId, setLoginStickId] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showLoginPw, setShowLoginPw] = useState(false);
 
@@ -53,6 +56,18 @@ export default function AuthScreen({
   const [stickCode, setStickCode] = useState("");
   const [showRegPw, setShowRegPw] = useState(false);
 
+  // Password recovery 3-step state
+  const [forgotStep, setForgotStep] = useState<1 | 2 | 3>(1);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [generatedCode, setGeneratedCode] = useState("");
+  const [verifyCodeInput, setVerifyCodeInput] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+
+  // QR Scanner modal state
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrTarget, setQrTarget] = useState<"login" | "register">("login");
+
   // Feedback
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
@@ -61,6 +76,27 @@ export default function AuthScreen({
     setView(next);
     setErrorMsg("");
     setInfoMsg("");
+    if (next === "forgot") {
+      setForgotStep(1);
+      setVerifyCodeInput("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    }
+  }
+
+  function openQrScanner(target: "login" | "register") {
+    setQrTarget(target);
+    setQrOpen(true);
+  }
+
+  function handleQrDetected(code: string) {
+    if (qrTarget === "login") {
+      setLoginStickId(code);
+    } else {
+      setStickCode(code);
+    }
+    setInfoMsg(`Kode QR berhasil dipindai: ${code}`);
+    setErrorMsg("");
   }
 
   function handleLoginSubmit(e: React.FormEvent) {
@@ -70,6 +106,8 @@ export default function AuthScreen({
 
     const email = loginEmail.trim().toLowerCase();
     const password = loginPassword;
+    const stickUser = loginStickUserName.trim();
+    const stickId = loginStickId.trim().toUpperCase();
 
     if (!email || !password) {
       setErrorMsg("Masukkan alamat Gmail dan password Anda.");
@@ -77,11 +115,11 @@ export default function AuthScreen({
     }
 
     const accounts = loadAccounts();
-    const matched = accounts.find(
+    const matchedIdx = accounts.findIndex(
       (acc) => acc.email.toLowerCase() === email && acc.password === password
     );
 
-    if (!matched) {
+    if (matchedIdx === -1) {
       const emailExists = accounts.some(
         (acc) => acc.email.toLowerCase() === email
       );
@@ -95,7 +133,25 @@ export default function AuthScreen({
       return;
     }
 
-    onLoginSuccess(matched, rememberMe);
+    const matched = accounts[matchedIdx];
+    const resolvedStickUser = stickUser || matched.stickUserName || "Pak Budi";
+    const resolvedStickCode = stickId || matched.stickCode || "TJ-024";
+    const resolvedDeviceName = stickUser
+      ? `Tongkat ${stickUser}`
+      : matched.deviceName || `Tongkat ${resolvedStickUser}`;
+
+    const updatedAccount: UserAccount = {
+      ...matched,
+      stickUserName: resolvedStickUser,
+      stickCode: resolvedStickCode,
+      deviceName: resolvedDeviceName,
+    };
+
+    const nextAccounts = [...accounts];
+    nextAccounts[matchedIdx] = updatedAccount;
+    saveAccounts(nextAccounts);
+
+    onLoginSuccess(updatedAccount, rememberMe);
   }
 
   function handleRegisterSubmit(e: React.FormEvent) {
@@ -136,6 +192,7 @@ export default function AuthScreen({
       fullName: name,
       email,
       password,
+      stickUserName: "Pak Budi",
       deviceName: "Tongkat Pak Budi",
       stickCode: code,
     };
@@ -144,38 +201,96 @@ export default function AuthScreen({
     onLoginSuccess(newAccount, true);
   }
 
-  function handleForgotPassword() {
+  function handleSendResetCode(e: React.FormEvent) {
+    e.preventDefault();
     setErrorMsg("");
-    setInfoMsg(
-      "Untuk mengganti password, silakan masuk atau daftar ulang menggunakan email keluarga Anda."
-    );
+    setInfoMsg("");
+
+    const email = forgotEmail.trim().toLowerCase();
+    if (!email || !email.includes("@")) {
+      setErrorMsg("Masukkan alamat Gmail yang terdaftar.");
+      return;
+    }
+    const accounts = loadAccounts();
+    const exists = accounts.some((acc) => acc.email.toLowerCase() === email);
+    if (!exists) {
+      setErrorMsg("Alamat Gmail ini belum terdaftar.");
+      return;
+    }
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setGeneratedCode(code);
+    setForgotStep(2);
+    setInfoMsg(`Kode verifikasi Anda: ${code}`);
   }
 
+  function handleVerifyResetCode(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg("");
+
+    if (verifyCodeInput.trim() !== generatedCode) {
+      setErrorMsg("Kode verifikasi 6 digit tidak sesuai.");
+      return;
+    }
+    setInfoMsg("");
+    setForgotStep(3);
+  }
+
+  function handleSaveNewPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg("");
+
+    if (newPassword.length < 8) {
+      setErrorMsg("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setErrorMsg("Konfirmasi password baru tidak cocok.");
+      return;
+    }
+
+    const email = forgotEmail.trim().toLowerCase();
+    const accounts = loadAccounts();
+    const updated = accounts.map((acc) =>
+      acc.email.toLowerCase() === email
+        ? { ...acc, password: newPassword }
+        : acc
+    );
+    saveAccounts(updated);
+    setLoginEmail(email);
+    setLoginPassword("");
+    switchView("login");
+    setInfoMsg("Password berhasil diperbarui. Silakan masuk kembali.");
+  }
+
+  const previewName = loginStickUserName.trim() || "Pak Budi";
+
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-[#09090b] text-[#112238] dark:text-[#f4f4f5] transition-colors">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors">
       {/* Top Bar */}
-      <header className="w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between border-b border-transparent dark:border-[#18181b]">
+      <header className="w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between bg-white dark:bg-[#12161d] border-b border-transparent dark:border-[#1f2630]">
         <div className="flex items-center gap-2.5 text-sm">
-          <span className="font-extrabold text-xl tracking-tight text-[#112238] dark:text-white">
+          <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
             temanjalan
           </span>
-          <span className="text-slate-300 dark:text-zinc-700">/</span>
-          <span className="text-slate-500 dark:text-zinc-400 text-xs sm:text-sm">
-            {view === "login" ? "Pendamping perjalanan" : "Ruang keluarga"}
+          <span className="text-slate-300 dark:text-slate-600">/</span>
+          <span className="text-[#5b616e] dark:text-slate-400 text-xs sm:text-sm">
+            {view === "register" ? "Ruang keluarga" : "Pendamping perjalanan"}
           </span>
         </div>
 
         <div className="flex items-center gap-2 text-xs sm:text-sm">
-          <span className="text-slate-400 dark:text-zinc-500 hidden sm:inline">
-            {view === "login" ? "Belum punya akun?" : "Sudah punya akun?"}
+          <span className="text-[#5b616e] dark:text-slate-400 hidden sm:inline">
+            {view === "register" ? "Sudah punya akun?" : "Belum punya akun?"}
           </span>
           <button
             type="button"
-            onClick={() => switchView(view === "login" ? "register" : "login")}
-            className="font-bold text-[#78223a] dark:text-[#c84b76] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            onClick={() =>
+              switchView(view === "register" ? "login" : "register")
+            }
+            className="font-bold text-[#1b2028] dark:text-white hover:underline cursor-pointer"
           >
-            {view === "login" ? "Daftar sekarang" : "Masuk akun"}
-            <span aria-hidden="true">↗</span>
+            {view === "register" ? "Masuk akun" : "Daftar sekarang"}
           </button>
         </div>
       </header>
@@ -183,16 +298,16 @@ export default function AuthScreen({
       {/* Main Content */}
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         {/* Left Feature Card */}
-        <section className="lg:col-span-5 bg-[#112238] dark:bg-[#18181b] dark:border dark:border-[#26262a] text-white rounded-3xl p-7 sm:p-9 flex flex-col justify-between min-h-[460px] lg:min-h-[600px]">
+        <section className="lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-7 sm:p-9 flex flex-col justify-between min-h-[460px] lg:min-h-[600px]">
           <div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 dark:bg-[#27272a] text-[11px] font-semibold tracking-wider uppercase text-slate-200 dark:text-zinc-300 mb-7">
-              {view === "login" && (
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-7">
+              {view !== "register" && (
                 <i className="fas fa-location-dot text-[10px]" />
               )}
               <span>HADIR DI SETIAP LANGKAH</span>
             </div>
 
-            {view === "login" ? (
+            {view !== "register" ? (
               <>
                 <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-5">
                   Jarak boleh jauh.
@@ -201,34 +316,35 @@ export default function AuthScreen({
                   <br />
                   tetap dekat.
                 </h1>
-                <p className="text-sm text-slate-300 dark:text-zinc-400 leading-relaxed mb-7">
+                <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-7">
                   Temani perjalanan orang tersayang dengan lokasi, kamera, dan
                   kabar tongkat dalam satu ruang.
                 </p>
 
                 {/* Embedded Map Preview Card */}
-                <div className="bg-white dark:bg-[#111113] rounded-2xl p-4 text-[#112238] dark:text-white shadow-lg border border-transparent dark:border-[#26262a]">
+                <div className="bg-white dark:bg-[#252c37] rounded-2xl p-4 text-[#1b2028] dark:text-white shadow-sm border border-[#e8e2d2] dark:border-[#343e4d]">
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-bold text-xs sm:text-sm">
-                      Tongkat Pak Budi
+                      Tongkat {previewName}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#78223a] dark:text-[#c84b76]">
-                      <span className="w-2 h-2 rounded-full bg-[#78223a] dark:bg-[#c84b76]" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1b2028] dark:text-[#e7dec8]">
+                      <span className="w-2 h-2 rounded-full bg-[#1b2028] dark:bg-[#e7dec8]" />
                       Online
                     </span>
                   </div>
 
-                  <div className="rounded-xl overflow-hidden border border-slate-100 dark:border-[#26262a] mb-3">
+                  <div className="rounded-xl overflow-hidden border border-[#e8e2d2] dark:border-[#343e4d] mb-3">
                     <LeafletMap
                       mode="preview"
                       coords={coords}
                       darkMode={darkMode}
                       visible={true}
+                      label={previewName}
                     />
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-300 font-medium">
-                    <i className="fas fa-location-dot text-[#78223a] dark:text-[#c84b76]" />
+                  <div className="flex items-center gap-2 text-xs text-[#4e535e] dark:text-slate-300 font-medium">
+                    <i className="fas fa-location-dot text-[#1b2028] dark:text-[#e7dec8]" />
                     <span>Dago, Kota Bandung</span>
                   </div>
                 </div>
@@ -242,48 +358,48 @@ export default function AuthScreen({
                   <br />
                   lebih tenang.
                 </h1>
-                <p className="text-sm text-slate-300 dark:text-zinc-400 leading-relaxed mb-8">
+                <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-8">
                   Untuk keluarga yang ingin tetap dekat. Untuk pengguna tongkat
                   yang ingin melangkah lebih mandiri.
                 </p>
 
                 <div className="space-y-5">
                   <div className="flex items-start gap-3.5">
-                    <span className="text-xs font-bold text-rose-300 dark:text-[#c84b76] mt-0.5">
+                    <span className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
                       01
                     </span>
                     <div>
-                      <p className="font-bold text-sm text-white">
+                      <p className="font-bold text-sm text-[#1b2028] dark:text-white">
                         Tetap terhubung
                       </p>
-                      <p className="text-xs text-slate-300 dark:text-zinc-400 mt-0.5">
+                      <p className="text-xs text-[#4e535e] dark:text-slate-300 mt-0.5">
                         Satu akun untuk menghubungkan keluarga dan tongkat.
                       </p>
                     </div>
                   </div>
                   <div className="flex items-start gap-3.5">
-                    <span className="text-xs font-bold text-rose-300 dark:text-[#c84b76] mt-0.5">
+                    <span className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
                       02
                     </span>
                     <div>
-                      <p className="font-bold text-sm text-white">
+                      <p className="font-bold text-sm text-[#1b2028] dark:text-white">
                         Tentukan langkah sendiri
                       </p>
-                      <p className="text-xs text-slate-300 dark:text-zinc-400 mt-0.5">
+                      <p className="text-xs text-[#4e535e] dark:text-slate-300 mt-0.5">
                         Pilih destinasi dan siapkan perjalanan dengan panduan
                         suara.
                       </p>
                     </div>
                   </div>
                   <div className="flex items-start gap-3.5">
-                    <span className="text-xs font-bold text-rose-300 dark:text-[#c84b76] mt-0.5">
+                    <span className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
                       03
                     </span>
                     <div>
-                      <p className="font-bold text-sm text-white">
+                      <p className="font-bold text-sm text-[#1b2028] dark:text-white">
                         Fleksibel mengikuti Anda
                       </p>
-                      <p className="text-xs text-slate-300 dark:text-zinc-400 mt-0.5">
+                      <p className="text-xs text-[#4e535e] dark:text-slate-300 mt-0.5">
                         Ubah kode tongkat kapan pun perangkat berganti.
                       </p>
                     </div>
@@ -293,8 +409,8 @@ export default function AuthScreen({
             )}
           </div>
 
-          {view === "login" && (
-            <div className="mt-7 pt-4 flex items-center gap-3 text-[11px] text-slate-400 dark:text-zinc-500 font-medium">
+          {view !== "register" && (
+            <div className="mt-7 pt-4 flex items-center gap-3 text-[11px] text-[#5b616e] dark:text-slate-400 font-medium">
               <span>01 Lokasi</span>
               <span>/</span>
               <span>02 Destinasi</span>
@@ -306,95 +422,82 @@ export default function AuthScreen({
 
         {/* Right Form Panel */}
         <section className="lg:col-span-7 w-full max-w-[460px] mx-auto">
-          {/* Stepper */}
-          <div className="flex items-center gap-3 text-[11px] font-semibold mb-6">
-            <span
-              className={
-                view === "login"
-                  ? "text-[#78223a] dark:text-[#c84b76]"
-                  : "text-[#78223a] dark:text-[#c84b76]"
-              }
-            >
-              01 Akun
-            </span>
-            <span className="h-px w-8 bg-slate-200 dark:bg-zinc-800" />
-            <span
-              className={
-                view === "register"
-                  ? "text-[#78223a] dark:text-[#c84b76]"
-                  : "text-slate-400 dark:text-zinc-500"
-              }
-            >
-              02 Data &amp; tongkat
-            </span>
-            <span className="h-px w-8 bg-slate-200 dark:bg-zinc-800" />
-            <span className="text-slate-400 dark:text-zinc-500">
-              03 Beranda
-            </span>
-          </div>
+          {/* ================= LOGIN VIEW ================= */}
+          {view === "login" && (
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              {/* Stepper */}
+              <div className="flex items-center gap-3 text-[11px] font-semibold mb-4">
+                <span className="text-[#1b2028] dark:text-white">01 Akun</span>
+                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
+                <span className="text-[#5b616e] dark:text-slate-400">
+                  02 Data &amp; tongkat
+                </span>
+                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
+                <span className="text-[#5b616e] dark:text-slate-400">
+                  03 Beranda
+                </span>
+              </div>
 
-          {view === "login" ? (
-            <form onSubmit={handleLoginSubmit} className="space-y-5">
               <div>
-                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#112238] dark:text-white leading-tight">
+                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1b2028] dark:text-white leading-tight">
                   Selamat datang
                   <br />
                   kembali.
                 </h2>
-                <p className="text-sm text-slate-500 dark:text-zinc-400 mt-2">
+                <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-2">
                   Masuk untuk melihat kabar terbaru orang tersayang.
                 </p>
               </div>
 
               {errorMsg && (
-                <div className="p-3.5 rounded-xl bg-[#f8ebef] dark:bg-[#2b1520] border border-[#ebd0d8] dark:border-[#5a263b] text-xs font-medium text-[#78223a] dark:text-[#f0a3bc]">
+                <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300">
                   {errorMsg}
                 </div>
               )}
 
               {infoMsg && (
-                <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-[#1f1f23] border border-slate-200 dark:border-[#303036] text-xs text-slate-600 dark:text-zinc-300">
+                <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#e8e2d2] dark:border-[#343e4d] text-xs text-[#1b2028] dark:text-[#e7dec8]">
                   {infoMsg}
                 </div>
               )}
 
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-[#112238] dark:text-zinc-200 mb-1.5">
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                     Alamat Gmail
                   </label>
                   <div className="relative">
-                    <i className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 text-sm" />
+                    <i className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
                     <input
                       type="email"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="nama@gmail.com"
                       autoComplete="email"
-                      className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-sm text-[#112238] dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#78223a] dark:focus:border-[#c84b76]"
+                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#112238] dark:text-zinc-200 mb-1.5">
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                     Password
                   </label>
                   <div className="relative">
-                    <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 text-sm" />
+                    <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
                     <input
                       type={showLoginPw ? "text" : "password"}
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Masukkan password"
                       autoComplete="current-password"
-                      className="w-full h-12 pl-11 pr-11 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-sm text-[#112238] dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#78223a] dark:focus:border-[#c84b76]"
+                      className="w-full h-11 pl-11 pr-11 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowLoginPw((v) => !v)}
                       aria-label="Tampilkan password"
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 cursor-pointer"
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                     >
                       <i
                         className={`far ${showLoginPw ? "fa-eye-slash" : "fa-eye"} text-sm`}
@@ -402,22 +505,64 @@ export default function AuthScreen({
                     </button>
                   </div>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Nama pengguna tongkat
+                  </label>
+                  <div className="relative">
+                    <i className="far fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                    <input
+                      type="text"
+                      value={loginStickUserName}
+                      onChange={(e) => setLoginStickUserName(e.target.value)}
+                      placeholder="Contoh: Pak Budi"
+                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    ID Tongkat
+                  </label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <i className="fas fa-qrcode absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                      <input
+                        type="text"
+                        value={loginStickId}
+                        onChange={(e) => setLoginStickId(e.target.value)}
+                        placeholder="Contoh: TJ-024"
+                        className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openQrScanner("login")}
+                      className="px-3.5 h-11 rounded-xl bg-[#f3efe4] hover:bg-[#e7dec8] dark:bg-[#252c37] dark:hover:bg-[#2b3340] border border-[#e8e2d2] dark:border-[#343e4d] text-[#1b2028] dark:text-[#e7dec8] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                    >
+                      <i className="fas fa-qrcode text-sm" />
+                      <span>Pindai QR</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <label className="inline-flex items-center gap-2 text-slate-600 dark:text-zinc-300 cursor-pointer select-none">
+              <div className="flex items-center justify-between text-xs pt-0.5">
+                <label className="inline-flex items-center gap-2 text-[#4e535e] dark:text-slate-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="rounded accent-[#78223a] dark:accent-[#c84b76]"
+                    className="rounded accent-[#1b2028] dark:accent-[#e7dec8]"
                   />
                   <span>Ingat saya</span>
                 </label>
                 <button
                   type="button"
-                  onClick={handleForgotPassword}
-                  className="font-bold text-[#78223a] dark:text-[#c84b76] hover:underline cursor-pointer"
+                  onClick={() => switchView("forgot")}
+                  className="font-bold text-[#1b2028] dark:text-white hover:underline cursor-pointer"
                 >
                   Lupa password?
                 </button>
@@ -425,89 +570,104 @@ export default function AuthScreen({
 
               <button
                 type="submit"
-                className="w-full h-12 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-sm transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
               >
-                <span>Masuk ke beranda</span>
-                <span aria-hidden="true">→</span>
+                Masuk ke beranda
               </button>
 
-              <p className="text-center text-xs text-slate-400 dark:text-zinc-500 flex items-center justify-center gap-1.5">
+              <p className="text-center text-xs text-[#5b616e] dark:text-slate-400 flex items-center justify-center gap-1.5">
                 <i className="fas fa-lock text-[11px]" />
                 <span>Akses pemantauan hanya untuk keluarga Anda.</span>
               </p>
             </form>
-          ) : (
+          )}
+
+          {/* ================= REGISTER VIEW ================= */}
+          {view === "register" && (
             <form onSubmit={handleRegisterSubmit} className="space-y-4">
+              {/* Stepper */}
+              <div className="flex items-center gap-3 text-[11px] font-semibold mb-4">
+                <span className="text-[#1b2028] dark:text-white">01 Akun</span>
+                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
+                <span className="text-[#1b2028] dark:text-white">
+                  02 Data &amp; tongkat
+                </span>
+                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
+                <span className="text-[#5b616e] dark:text-slate-400">
+                  03 Beranda
+                </span>
+              </div>
+
               <div>
-                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#112238] dark:text-white leading-tight">
+                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1b2028] dark:text-white leading-tight">
                   Mulai temani
                   <br />
                   langkah mereka.
                 </h2>
-                <p className="text-sm text-slate-500 dark:text-zinc-400 mt-2">
+                <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-2">
                   Lengkapi data diri dan hubungkan tongkat Anda.
                 </p>
               </div>
 
               {errorMsg && (
-                <div className="p-3.5 rounded-xl bg-[#f8ebef] dark:bg-[#2b1520] border border-[#ebd0d8] dark:border-[#5a263b] text-xs font-medium text-[#78223a] dark:text-[#f0a3bc]">
+                <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300">
                   {errorMsg}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-bold text-[#112238] dark:text-zinc-200 mb-1.5">
+                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                   Nama lengkap
                 </label>
                 <div className="relative">
-                  <i className="far fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 text-sm" />
+                  <i className="far fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Masukkan nama lengkap"
                     autoComplete="name"
-                    className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-sm text-[#112238] dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#78223a] dark:focus:border-[#c84b76]"
+                    className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#112238] dark:text-zinc-200 mb-1.5">
+                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                   Alamat Gmail
                 </label>
                 <div className="relative">
-                  <i className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 text-sm" />
+                  <i className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
                   <input
                     type="email"
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
                     placeholder="nama@gmail.com"
                     autoComplete="email"
-                    className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-sm text-[#112238] dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#78223a] dark:focus:border-[#c84b76]"
+                    className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#112238] dark:text-zinc-200 mb-1.5">
+                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                   Password
                 </label>
                 <div className="relative">
-                  <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 text-sm" />
+                  <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
                   <input
                     type={showRegPw ? "text" : "password"}
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     placeholder="Buat password minimal 8 karakter"
                     autoComplete="new-password"
-                    className="w-full h-12 pl-11 pr-11 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-sm text-[#112238] dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#78223a] dark:focus:border-[#c84b76]"
+                    className="w-full h-11 pl-11 pr-11 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowRegPw((v) => !v)}
                     aria-label="Tampilkan password"
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 cursor-pointer"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                   >
                     <i
                       className={`far ${showRegPw ? "fa-eye-slash" : "fa-eye"} text-sm`}
@@ -517,43 +677,271 @@ export default function AuthScreen({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#112238] dark:text-zinc-200 mb-1.5">
+                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                   Kode tongkat
                 </label>
-                <div className="relative">
-                  <i className="fas fa-qrcode absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500 text-sm" />
-                  <input
-                    type="text"
-                    value={stickCode}
-                    onChange={(e) => setStickCode(e.target.value)}
-                    placeholder="Contoh: TJ-024"
-                    className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-sm text-[#112238] dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#78223a] dark:focus:border-[#c84b76]"
-                  />
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <i className="fas fa-qrcode absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                    <input
+                      type="text"
+                      value={stickCode}
+                      onChange={(e) => setStickCode(e.target.value)}
+                      placeholder="Contoh: TJ-024"
+                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openQrScanner("register")}
+                    className="px-3.5 h-11 rounded-xl bg-[#f3efe4] hover:bg-[#e7dec8] dark:bg-[#252c37] dark:hover:bg-[#2b3340] border border-[#e8e2d2] dark:border-[#343e4d] text-[#1b2028] dark:text-[#e7dec8] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  >
+                    <i className="fas fa-qrcode text-sm" />
+                    <span>Pindai QR</span>
+                  </button>
                 </div>
-                <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-1.5">
+                <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1.5">
                   Kode ada pada tongkat dan dapat diubah di Pengaturan.
                 </p>
               </div>
 
-              <p className="text-[11px] text-slate-400 dark:text-zinc-500 leading-relaxed pt-1">
+              <p className="text-[11px] text-[#5b616e] dark:text-slate-400 leading-relaxed pt-1">
                 Dengan mendaftar, Anda menyetujui Syarat layanan dan Kebijakan
                 privasi TemanJalan.
               </p>
 
               <button
                 type="submit"
-                className="w-full h-12 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-sm transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
               >
-                <span>Buat akun &amp; hubungkan tongkat</span>
-                <span aria-hidden="true">→</span>
+                Buat akun &amp; hubungkan tongkat
               </button>
             </form>
+          )}
+
+          {/* ================= FORGOT PASSWORD (3-STEP) ================= */}
+          {view === "forgot" && (
+            <div className="space-y-5">
+              {/* Pill Stepper */}
+              <div className="flex items-center gap-2 text-[11px] font-semibold">
+                <span
+                  className={`px-2.5 py-1 rounded-md ${
+                    forgotStep === 1
+                      ? "bg-[#e7dec8] text-[#1b2028]"
+                      : "text-[#5b616e] dark:text-slate-400"
+                  }`}
+                >
+                  01 Gmail
+                </span>
+                <span
+                  className={`px-2.5 py-1 rounded-md ${
+                    forgotStep === 2
+                      ? "bg-[#e7dec8] text-[#1b2028]"
+                      : "text-[#5b616e] dark:text-slate-400"
+                  }`}
+                >
+                  02 Verifikasi
+                </span>
+                <span
+                  className={`px-2.5 py-1 rounded-md ${
+                    forgotStep === 3
+                      ? "bg-[#e7dec8] text-[#1b2028]"
+                      : "text-[#5b616e] dark:text-slate-400"
+                  }`}
+                >
+                  03 Password baru
+                </span>
+              </div>
+
+              {errorMsg && (
+                <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300">
+                  {errorMsg}
+                </div>
+              )}
+
+              {infoMsg && (
+                <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#e8e2d2] dark:border-[#343e4d] text-xs font-semibold text-[#1b2028] dark:text-[#e7dec8]">
+                  {infoMsg}
+                </div>
+              )}
+
+              {forgotStep === 1 && (
+                <form onSubmit={handleSendResetCode} className="space-y-4">
+                  <div>
+                    <h2 className="text-3xl font-extrabold text-[#1b2028] dark:text-white">
+                      Lupa password?
+                    </h2>
+                    <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-2">
+                      Masukkan alamat Gmail yang terdaftar. Kami akan mengirim
+                      kode untuk memverifikasi akun Anda.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                      Alamat Gmail
+                    </label>
+                    <div className="relative">
+                      <i className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                      <input
+                        type="email"
+                        value={forgotEmail}
+                        onChange={(e) => setForgotEmail(e.target.value)}
+                        placeholder="nama@gmail.com"
+                        className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
+                  >
+                    Kirim kode
+                  </button>
+
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      onClick={() => switchView("login")}
+                      className="text-xs font-bold text-[#1b2028] dark:text-white underline cursor-pointer"
+                    >
+                      Kembali ke Masuk
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {forgotStep === 2 && (
+                <form onSubmit={handleVerifyResetCode} className="space-y-4">
+                  <div>
+                    <h2 className="text-3xl font-extrabold text-[#1b2028] dark:text-white leading-tight">
+                      Masukkan kode
+                      <br />
+                      verifikasi
+                    </h2>
+                    <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-2">
+                      Cek kotak masuk Gmail Anda, lalu masukkan 6 digit kode
+                      verifikasi yang dikirim.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                      Kode verifikasi
+                    </label>
+                    <div className="relative">
+                      <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                      <input
+                        type="text"
+                        value={verifyCodeInput}
+                        onChange={(e) => setVerifyCodeInput(e.target.value)}
+                        placeholder="Masukkan 6 digit kode"
+                        maxLength={6}
+                        className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1.5">
+                      Belum menerima kode? Periksa folder Spam atau kembali
+                      untuk mengirim ulang.
+                    </p>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
+                  >
+                    Verifikasi kode
+                  </button>
+
+                  <div className="flex items-center justify-between text-xs font-bold text-[#1b2028] dark:text-white">
+                    <button
+                      type="button"
+                      onClick={() => switchView("login")}
+                      className="underline cursor-pointer"
+                    >
+                      Kembali ke Masuk
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForgotStep(1)}
+                      className="underline cursor-pointer"
+                    >
+                      Ubah Gmail atau kirim ulang
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {forgotStep === 3 && (
+                <form onSubmit={handleSaveNewPassword} className="space-y-4">
+                  <div>
+                    <h2 className="text-3xl font-extrabold text-[#1b2028] dark:text-white">
+                      Buat password baru
+                    </h2>
+                    <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-2">
+                      Kode Gmail sudah terverifikasi. Buat password baru untuk
+                      masuk kembali ke akun Anda.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                      Password baru
+                    </label>
+                    <div className="relative">
+                      <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                      <input
+                        type="password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Minimal 8 karakter"
+                        className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                      Konfirmasi password baru
+                    </label>
+                    <div className="relative">
+                      <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                      <input
+                        type="password"
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        placeholder="Ulangi password baru"
+                        className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
+                  >
+                    Simpan password baru
+                  </button>
+
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      onClick={() => switchView("login")}
+                      className="text-xs font-bold text-[#1b2028] dark:text-white underline cursor-pointer"
+                    >
+                      Kembali ke Masuk
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
         </section>
       </main>
 
       {/* Footer */}
-      <footer className="w-full px-5 sm:px-8 lg:px-10 py-5 flex items-center justify-between text-xs text-slate-400 dark:text-zinc-500">
+      <footer className="w-full px-5 sm:px-8 lg:px-10 py-5 flex items-center justify-between text-xs text-[#5b616e] dark:text-slate-500">
         <span>© 2026 TemanJalan</span>
         <div className="flex items-center gap-3">
           <span>Privasi</span>
@@ -561,6 +949,13 @@ export default function AuthScreen({
           <span>Bantuan</span>
         </div>
       </footer>
+
+      {/* QR Code Scanner Modal */}
+      <QrScannerModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        onDetected={handleQrDetected}
+      />
     </div>
   );
 }

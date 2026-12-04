@@ -5,9 +5,10 @@ export type TabId =
   | "riwayat"
   | "detail-rekap"
   | "sos"
-  | "pengaturan";
+  | "pengaturan"
+  | "reset-password";
 
-export type AuthView = "login" | "register";
+export type AuthView = "login" | "register" | "forgot";
 
 export type MapProvider = "osm" | "carto" | "mapbox" | "stadia" | "custom";
 
@@ -17,6 +18,7 @@ export interface UserAccount {
   fullName: string;
   email: string;
   password: string;
+  stickUserName: string;
   deviceName: string;
   stickCode: string;
 }

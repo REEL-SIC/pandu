@@ -49,7 +49,7 @@ export default function RootLayout({
           crossOrigin=""
         />
       </head>
-      <body className="bg-[#f4f5f7] dark:bg-[#09090b] text-[#112238] dark:text-[#f4f4f5] min-h-screen antialiased transition-colors duration-200">
+      <body className="bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] min-h-screen antialiased transition-colors duration-200">
         {children}
       </body>
     </html>

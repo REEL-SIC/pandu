@@ -214,7 +214,7 @@ export default function LeafletMap({
 
     if (mode === "beranda") {
       polylineRef.current = L.polyline(trail, {
-        color: darkMode ? "#c84b76" : "#112238",
+        color: darkMode ? "#e7dec8" : "#1b2028",
         weight: 4,
         opacity: 0.85,
         lineJoin: "round",
@@ -224,9 +224,9 @@ export default function LeafletMap({
     }
 
     if (mode === "rute" || mode === "rekap") {
-      addPoiMarker(map, -6.8924, 107.6085, "Apotek Dago", "plus", "#78223a");
+      addPoiMarker(map, -6.8924, 107.6085, "Apotek Dago", "plus", "#1b2028");
       L.polyline(ROUTE_PTS, {
-        color: darkMode ? "#c84b76" : "#112238",
+        color: darkMode ? "#e7dec8" : "#1b2028",
         weight: 5,
         opacity: 0.9,
       }).addTo(map);
@@ -274,7 +274,7 @@ export default function LeafletMap({
 
     if (polylineRef.current) {
       polylineRef.current.setStyle({
-        color: darkMode ? "#c84b76" : "#112238",
+        color: darkMode ? "#e7dec8" : "#1b2028",
       });
     }
   }, [mapProvider, darkMode, mapApiKey, customTileUrl]);

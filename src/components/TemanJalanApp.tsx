@@ -43,8 +43,18 @@ export default function TemanJalanApp() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [darkMode, setDarkMode] = useState(false);
 
-  // Navigation
+  // Navigation & Settings popover
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+
+  // In-app Reset Password (3 steps)
+  const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
+  const [resetCodeGenerated, setResetCodeGenerated] = useState("");
+  const [resetCodeInput, setResetCodeInput] = useState("");
+  const [resetNewPw, setResetNewPw] = useState("");
+  const [resetConfirmPw, setResetConfirmPw] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [resetInfo, setResetInfo] = useState("");
 
   // Live ESP32 & Firebase state
   const [firebaseUrl] = useState(DEFAULT_FIREBASE_URL);
@@ -109,9 +119,18 @@ export default function TemanJalanApp() {
         localStorage.getItem(SESSION_KEY) ||
         sessionStorage.getItem(SESSION_KEY);
       if (rawSession) {
-        const parsed = JSON.parse(rawSession) as UserAccount;
+        const parsed = JSON.parse(rawSession) as Partial<UserAccount>;
         if (parsed && parsed.email) {
-          setCurrentUser(parsed);
+          setCurrentUser({
+            fullName: parsed.fullName || "Keluarga",
+            email: parsed.email,
+            password: parsed.password || "",
+            stickUserName: parsed.stickUserName || "Pak Budi",
+            deviceName:
+              parsed.deviceName ||
+              `Tongkat ${parsed.stickUserName || "Pak Budi"}`,
+            stickCode: parsed.stickCode || "TJ-024",
+          });
         }
       }
     } catch {
@@ -242,7 +261,7 @@ export default function TemanJalanApp() {
         const hh = String(now.getHours()).padStart(2, "0");
         const mm = String(now.getMinutes()).padStart(2, "0");
         setSosTime(`${hh}.${mm} WIB`);
-        showToast("DARURAT! Pak Budi menekan tombol SOS!", "danger");
+        showToast("DARURAT! Pengguna tongkat menekan tombol SOS!", "danger");
       }
       prevSosRef.current = isSos;
     },
@@ -281,25 +300,7 @@ export default function TemanJalanApp() {
     };
   }, [currentUser, firebaseUrl, applyFirebaseData]);
 
-  function handleLoginSuccess(account: UserAccount, rememberMe: boolean) {
-    setCurrentUser(account);
-    setActiveTab("beranda");
-    try {
-      if (rememberMe) {
-        localStorage.setItem(SESSION_KEY, JSON.stringify(account));
-        sessionStorage.removeItem(SESSION_KEY);
-      } else {
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify(account));
-        localStorage.removeItem(SESSION_KEY);
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  function handleSaveSettings(updated: UserAccount, nextDarkMode: boolean) {
-    setDarkMode(nextDarkMode);
-    setCurrentUser(updated);
+  function persistAccount(updated: UserAccount) {
     try {
       const raw = localStorage.getItem(ACCOUNTS_KEY);
       const list: UserAccount[] = raw ? JSON.parse(raw) : [];
@@ -325,8 +326,91 @@ export default function TemanJalanApp() {
     } catch {
       // ignore
     }
-    showToast("Perubahan pengaturan berhasil disimpan", "success");
+  }
+
+  function handleLoginSuccess(account: UserAccount, rememberMe: boolean) {
+    setCurrentUser(account);
     setActiveTab("beranda");
+    setSettingsMenuOpen(false);
+    try {
+      if (rememberMe) {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(account));
+        sessionStorage.removeItem(SESSION_KEY);
+      } else {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(account));
+        localStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleSignOut() {
+    setSettingsMenuOpen(false);
+    setCurrentUser(null);
+    setActiveTab("beranda");
+    try {
+      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleSaveSettings(updated: UserAccount) {
+    setCurrentUser(updated);
+    persistAccount(updated);
+    showToast("Perubahan profil berhasil disimpan", "success");
+    setActiveTab("beranda");
+  }
+
+  function openInAppResetPassword() {
+    setResetStep(1);
+    setResetCodeInput("");
+    setResetNewPw("");
+    setResetConfirmPw("");
+    setResetError("");
+    setResetInfo("");
+    setActiveTab("reset-password");
+  }
+
+  function handleInAppSendCode(e: React.FormEvent) {
+    e.preventDefault();
+    setResetError("");
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setResetCodeGenerated(code);
+    setResetStep(2);
+    setResetInfo(`Kode verifikasi Anda: ${code}`);
+  }
+
+  function handleInAppVerifyCode(e: React.FormEvent) {
+    e.preventDefault();
+    setResetError("");
+    if (resetCodeInput.trim() !== resetCodeGenerated) {
+      setResetError("Kode verifikasi 6 digit tidak sesuai.");
+      return;
+    }
+    setResetInfo("");
+    setResetStep(3);
+  }
+
+  function handleInAppSavePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setResetError("");
+    if (resetNewPw.length < 8) {
+      setResetError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (resetNewPw !== resetConfirmPw) {
+      setResetError("Konfirmasi password baru tidak cocok.");
+      return;
+    }
+    if (!currentUser) return;
+    const updated: UserAccount = { ...currentUser, password: resetNewPw };
+    setCurrentUser(updated);
+    persistAccount(updated);
+    showToast("Password baru berhasil disimpan", "success");
+    setActiveTab("pengaturan");
   }
 
   async function handleResolveSos() {
@@ -345,8 +429,9 @@ export default function TemanJalanApp() {
     setActiveTab("beranda");
   }
 
-  function handleCallPakBudi() {
-    showToast("Memulai panggilan suara ke Pak Budi...", "info");
+  function handleCallStickUser() {
+    const targetName = currentUser?.stickUserName || "Pak Budi";
+    showToast(`Memulai panggilan suara ke ${targetName}...`, "info");
   }
 
   function handleRefreshCamera() {
@@ -379,9 +464,7 @@ export default function TemanJalanApp() {
   }
 
   if (!hydrated) {
-    return (
-      <div className="min-h-screen bg-[#f4f5f7] dark:bg-[#09090b]" />
-    );
+    return <div className="min-h-screen bg-white dark:bg-[#050608]" />;
   }
 
   // Startup Authentication Gate
@@ -396,25 +479,251 @@ export default function TemanJalanApp() {
   }
 
   const firstName = currentUser.fullName.split(" ")[0] || "Keluarga";
+  const stickUserName = currentUser.stickUserName || "Pak Budi";
   const stickCode = currentUser.stickCode || "TJ-024";
-  const deviceName = currentUser.deviceName || "Tongkat Pak Budi";
+  const deviceName = currentUser.deviceName || `Tongkat ${stickUserName}`;
   const isOnline = connectionState === "online";
-  const stickStatusText = isOnline
-    ? "Terhubung"
-    : connectionState === "error"
-      ? "Terputus"
-      : "Terhubung";
+  const stickStatusText =
+    connectionState === "error" ? "Terputus" : "Terhubung";
+
+  // Dedicated Reset Password Page (from Profil akun)
+  if (activeTab === "reset-password") {
+    return (
+      <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5]">
+        <header className="w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center bg-white dark:bg-[#12161d] border-b border-transparent dark:border-[#1f2630]">
+          <div className="flex items-center gap-2.5 text-sm">
+            <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
+              temanjalan
+            </span>
+            <span className="text-slate-300 dark:text-slate-600">/</span>
+            <span className="text-[#5b616e] dark:text-slate-400 text-xs sm:text-sm">
+              Pengaturan akun
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center px-5 py-10">
+          <div className="w-full max-w-[420px] space-y-5">
+            <div className="flex items-center gap-2 text-[11px] font-semibold">
+              <span
+                className={`px-2.5 py-1 rounded-md ${
+                  resetStep === 1
+                    ? "bg-[#e7dec8] text-[#1b2028]"
+                    : "text-[#5b616e] dark:text-slate-400"
+                }`}
+              >
+                01 Gmail
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded-md ${
+                  resetStep === 2
+                    ? "bg-[#e7dec8] text-[#1b2028]"
+                    : "text-[#5b616e] dark:text-slate-400"
+                }`}
+              >
+                02 Verifikasi
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded-md ${
+                  resetStep === 3
+                    ? "bg-[#e7dec8] text-[#1b2028]"
+                    : "text-[#5b616e] dark:text-slate-400"
+                }`}
+              >
+                03 Password baru
+              </span>
+            </div>
+
+            {resetError && (
+              <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300">
+                {resetError}
+              </div>
+            )}
+
+            {resetInfo && (
+              <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#e8e2d2] dark:border-[#343e4d] text-xs font-semibold text-[#1b2028] dark:text-[#e7dec8]">
+                {resetInfo}
+              </div>
+            )}
+
+            {resetStep === 1 && (
+              <form onSubmit={handleInAppSendCode} className="space-y-4">
+                <div>
+                  <h1 className="text-3xl font-extrabold text-[#1b2028] dark:text-white">
+                    Reset password Anda
+                  </h1>
+                  <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1.5">
+                    Kirim kode verifikasi ke Gmail yang terhubung dengan akun
+                    Anda.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Gmail akun Anda
+                  </label>
+                  <div className="relative">
+                    <i className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                    <input
+                      type="email"
+                      value={currentUser.email}
+                      readOnly
+                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm cursor-pointer"
+                >
+                  Kirim kode
+                </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("pengaturan")}
+                    className="text-xs font-bold text-[#1b2028] dark:text-white underline cursor-pointer"
+                  >
+                    Kembali ke Pengaturan
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {resetStep === 2 && (
+              <form onSubmit={handleInAppVerifyCode} className="space-y-4">
+                <div>
+                  <h1 className="text-3xl font-extrabold text-[#1b2028] dark:text-white">
+                    Masukkan kode verifikasi
+                  </h1>
+                  <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1.5">
+                    Cek kotak masuk Gmail Anda, lalu masukkan 6 digit kode
+                    verifikasi yang dikirim.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Kode verifikasi
+                  </label>
+                  <input
+                    type="text"
+                    value={resetCodeInput}
+                    onChange={(e) => setResetCodeInput(e.target.value)}
+                    placeholder="Masukkan 6 digit kode"
+                    maxLength={6}
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm cursor-pointer"
+                >
+                  Verifikasi kode
+                </button>
+
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("pengaturan")}
+                    className="underline cursor-pointer"
+                  >
+                    Kembali ke Pengaturan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResetStep(1)}
+                    className="underline cursor-pointer"
+                  >
+                    Kirim ulang kode
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {resetStep === 3 && (
+              <form onSubmit={handleInAppSavePassword} className="space-y-4">
+                <div>
+                  <h1 className="text-3xl font-extrabold text-[#1b2028] dark:text-white">
+                    Buat password baru
+                  </h1>
+                  <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1.5">
+                    Kode Gmail sudah terverifikasi. Buat password baru untuk
+                    akun Anda.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Password baru
+                  </label>
+                  <input
+                    type="password"
+                    value={resetNewPw}
+                    onChange={(e) => setResetNewPw(e.target.value)}
+                    placeholder="Minimal 8 karakter"
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Konfirmasi password baru
+                  </label>
+                  <input
+                    type="password"
+                    value={resetConfirmPw}
+                    onChange={(e) => setResetConfirmPw(e.target.value)}
+                    placeholder="Ulangi password baru"
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm cursor-pointer"
+                >
+                  Simpan password baru
+                </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("pengaturan")}
+                    className="text-xs font-bold underline cursor-pointer"
+                  >
+                    Kembali ke Pengaturan
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </main>
+
+        <footer className="w-full px-5 sm:px-8 lg:px-10 py-5 flex items-center justify-between text-xs text-[#5b616e] dark:text-slate-500">
+          <span>© 2026 TemanJalan</span>
+          <span>Privasi · Bantuan</span>
+        </footer>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f4f5f7] dark:bg-[#09090b] text-[#112238] dark:text-[#f4f4f5] transition-colors">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors">
       {/* Top Horizontal Navbar */}
-      <header className="sticky top-0 z-30 h-16 bg-white dark:bg-[#111113] border-b border-[#eceef2] dark:border-[#222226] px-4 sm:px-6 lg:px-8">
-        <div className="max-w-[1200px] mx-auto h-full flex items-center justify-between">
+      <header className="sticky top-0 z-30 h-16 bg-white dark:bg-[#12161d] border-b border-transparent dark:border-[#1f2630] px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1200px] mx-auto h-full flex items-center justify-between relative">
           <div className="flex items-center gap-6">
             <button
               type="button"
-              onClick={() => setActiveTab("beranda")}
-              className="font-extrabold text-xl tracking-tight text-[#112238] dark:text-white cursor-pointer"
+              onClick={() => {
+                setActiveTab("beranda");
+                setSettingsMenuOpen(false);
+              }}
+              className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white cursor-pointer"
             >
               temanjalan
             </button>
@@ -428,11 +737,14 @@ export default function TemanJalanApp() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setSettingsMenuOpen(false);
+                    }}
                     className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                       isActive
-                        ? "bg-[#112238] text-white dark:bg-[#27272a] dark:text-white"
-                        : "text-slate-500 dark:text-zinc-400 hover:text-[#112238] dark:hover:text-white"
+                        ? "bg-[#1b2028] text-white dark:bg-[#2b3340] dark:text-white"
+                        : "text-[#5b616e] dark:text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
                     }`}
                   >
                     {item.label}
@@ -442,22 +754,93 @@ export default function TemanJalanApp() {
             </nav>
           </div>
 
+          {/* Gear Icon Button */}
           <button
             type="button"
-            onClick={() =>
-              setActiveTab((prev) =>
-                prev === "pengaturan" ? "beranda" : "pengaturan"
-              )
-            }
-            aria-label="Pengaturan akun"
-            className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
-              activeTab === "pengaturan"
-                ? "bg-[#112238] text-white border-[#112238] dark:bg-[#27272a] dark:border-[#3f3f46]"
-                : "bg-[#f4f5f7] dark:bg-[#1c1c1f] border-[#eceef2] dark:border-[#26262a] text-[#112238] dark:text-zinc-200 hover:bg-slate-200/70 dark:hover:bg-[#27272a]"
-            }`}
+            onClick={() => setSettingsMenuOpen((v) => !v)}
+            aria-label="Menu pengaturan"
+            className="w-10 h-10 rounded-xl bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] text-[#1b2028] dark:text-slate-200 hover:bg-[#e7dec8] dark:hover:bg-[#252c37] flex items-center justify-center transition-colors cursor-pointer"
           >
             <i className="fas fa-gear text-sm" />
           </button>
+
+          {/* Settings Dropdown Menu (Menu pengaturan from ui.zip) */}
+          {settingsMenuOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setSettingsMenuOpen(false)}
+              />
+              <div className="absolute right-0 top-14 z-50 w-72 bg-white dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl shadow-xl p-4 space-y-3">
+                {/* Header */}
+                <div className="flex items-center justify-between pb-3 border-b border-[#ece7da] dark:border-[#2a323e]">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-[#f3efe4] dark:bg-[#2b3340] flex items-center justify-center text-[#1b2028] dark:text-slate-200 shrink-0">
+                      <i className="far fa-user text-sm" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
+                        Pengaturan
+                      </p>
+                      <p className="text-sm font-extrabold text-[#1b2028] dark:text-white truncate">
+                        {currentUser.fullName}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsMenuOpen(false)}
+                    aria-label="Tutup menu"
+                    className="w-8 h-8 rounded-lg bg-[#f3efe4] dark:bg-[#2b3340] text-[#1b2028] dark:text-slate-200 flex items-center justify-center cursor-pointer"
+                  >
+                    <i className="fas fa-xmark text-xs" />
+                  </button>
+                </div>
+
+                {/* Items */}
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("pengaturan");
+                      setSettingsMenuOpen(false);
+                    }}
+                    className="w-full px-2.5 py-2.5 rounded-xl hover:bg-[#f3efe4] dark:hover:bg-[#252c37] flex items-center gap-3 text-sm font-medium text-[#1b2028] dark:text-white transition-colors cursor-pointer"
+                  >
+                    <i className="far fa-user w-4 text-center text-sm" />
+                    <span>Profil</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDarkMode((d) => !d)}
+                    className="w-full px-2.5 py-2.5 rounded-xl hover:bg-[#f3efe4] dark:hover:bg-[#252c37] flex items-center justify-between text-sm font-medium text-[#1b2028] dark:text-white transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-3">
+                      <i
+                        className={`far ${darkMode ? "fa-moon" : "fa-sun"} w-4 text-center text-sm`}
+                      />
+                      <span>Ganti tampilan</span>
+                    </span>
+                    <span className="text-xs font-bold text-[#1b2028] dark:text-slate-200">
+                      {darkMode ? "Gelap" : "Terang"}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Sign out */}
+                <div className="pt-2 border-t border-[#ece7da] dark:border-[#2a323e]">
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="w-full px-2.5 py-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/30 text-left text-sm font-bold text-[#991b1b] dark:text-red-400 transition-colors cursor-pointer"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -468,24 +851,25 @@ export default function TemanJalanApp() {
           <div className="space-y-5">
             {/* Greeting */}
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112238] dark:text-white">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1b2028] dark:text-white">
                 Tetap dekat, dari jauh.
               </h1>
-              <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                Halo, {firstName}. Pantau perjalanan Pak Budi di satu tempat.
+              <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1">
+                Halo, {firstName}. Pantau perjalanan {stickUserName} di satu
+                tempat.
               </p>
             </div>
 
             {/* SOS Alert Banner — ONLY rendered when ESP32 sends sos_aktif === true */}
             {sosActive && (
-              <div className="rounded-2xl bg-[#f8ebef] dark:bg-[#2b1520] border border-[#ebd0d8] dark:border-[#5a263b] p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="rounded-2xl bg-[#e7dec8] border border-[#dcd1b6] p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[#1b2028]">
                 <div className="flex items-start sm:items-center gap-3">
-                  <i className="fas fa-triangle-exclamation text-[#78223a] dark:text-[#c84b76] text-base mt-0.5 sm:mt-0" />
+                  <i className="fas fa-triangle-exclamation text-[#1b2028] text-base mt-0.5 sm:mt-0" />
                   <div>
-                    <p className="font-bold text-sm text-[#78223a] dark:text-[#f5c2d3]">
-                      Pak Budi meminta bantuan
+                    <p className="font-bold text-sm text-[#1b2028]">
+                      {stickUserName} meminta bantuan
                     </p>
-                    <p className="text-xs text-[#9c4c63] dark:text-[#d48ba3] mt-0.5">
+                    <p className="text-xs text-[#4e535e] mt-0.5">
                       {sosTime} • Segera periksa kondisi pengguna.
                     </p>
                   </div>
@@ -493,65 +877,61 @@ export default function TemanJalanApp() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("sos")}
-                  className="w-full sm:w-auto px-5 h-10 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full sm:w-auto px-5 h-10 rounded-xl bg-[#1b2028] hover:bg-[#11151b] text-white font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <i className="fas fa-triangle-exclamation sm:hidden text-xs" />
                   <span>Lihat &amp; tanggapi</span>
-                  <span className="hidden sm:inline" aria-hidden="true">
-                    ↗
-                  </span>
                 </button>
               </div>
             )}
 
             {/* Desktop 3 KPI Cards */}
             <div className="hidden md:grid md:grid-cols-3 gap-4">
-              <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-5 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-[#f4f5f7] dark:bg-[#27272a] flex items-center justify-center text-[#112238] dark:text-zinc-200 shrink-0">
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 flex items-center gap-4">
+                <div className="w-10 h-10 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] flex items-center justify-center text-white dark:text-[#1b2028] shrink-0">
                   <i className="fas fa-qrcode text-sm" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-400 dark:text-zinc-500">
+                  <p className="text-[11px] font-medium text-[#5b616e] dark:text-slate-400">
                     Status tongkat
                   </p>
-                  <p className="text-xl font-extrabold text-[#112238] dark:text-white leading-tight mt-0.5">
+                  <p className="text-xl font-extrabold text-[#1b2028] dark:text-white leading-tight mt-0.5">
                     {stickStatusText}
                   </p>
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500 truncate mt-0.5">
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate mt-0.5">
                     {stickCode} · {deviceName}
                   </p>
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-5 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-[#f4f5f7] dark:bg-[#27272a] flex items-center justify-center text-[#112238] dark:text-zinc-200 shrink-0">
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 flex items-center gap-4">
+                <div className="w-10 h-10 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] flex items-center justify-center text-white dark:text-[#1b2028] shrink-0">
                   <i className="fas fa-battery-three-quarters text-sm" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-400 dark:text-zinc-500">
+                  <p className="text-[11px] font-medium text-[#5b616e] dark:text-slate-400">
                     Baterai perangkat
                   </p>
-                  <p className="text-xl font-extrabold text-[#112238] dark:text-white leading-tight mt-0.5">
+                  <p className="text-xl font-extrabold text-[#1b2028] dark:text-white leading-tight mt-0.5">
                     {battery}%
                   </p>
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500 truncate mt-0.5">
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate mt-0.5">
                     Daya cukup untuk perjalanan
                   </p>
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-5 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-[#f4f5f7] dark:bg-[#27272a] flex items-center justify-center text-[#112238] dark:text-zinc-200 shrink-0">
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 flex items-center gap-4">
+                <div className="w-10 h-10 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] flex items-center justify-center text-white dark:text-[#1b2028] shrink-0">
                   <i className="fas fa-location-dot text-sm" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-400 dark:text-zinc-500">
+                  <p className="text-[11px] font-medium text-[#5b616e] dark:text-slate-400">
                     Akurasi lokasi
                   </p>
-                  <p className="text-xl font-extrabold text-[#112238] dark:text-white leading-tight mt-0.5">
+                  <p className="text-xl font-extrabold text-[#1b2028] dark:text-white leading-tight mt-0.5">
                     ±5 meter
                   </p>
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500 truncate mt-0.5">
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate mt-0.5">
                     GPS aktif · Diperbarui {lastUpdatedSec} detik lalu
                   </p>
                 </div>
@@ -560,42 +940,42 @@ export default function TemanJalanApp() {
 
             {/* Mobile KPI Cards */}
             <div className="md:hidden space-y-3">
-              <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4 flex items-center justify-between">
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4 flex items-center justify-between">
                 <div>
-                  <p className="font-bold text-sm text-[#112238] dark:text-white">
+                  <p className="font-bold text-sm text-[#1b2028] dark:text-white">
                     {deviceName}
                   </p>
-                  <p className="text-xs text-slate-400 dark:text-zinc-500 mt-0.5">
+                  <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-0.5">
                     {stickCode} · {stickStatusText}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#78223a] dark:text-[#c84b76]">
-                  <span className="w-2 h-2 rounded-full bg-[#78223a] dark:bg-[#c84b76]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b2028] dark:text-[#e7dec8]">
+                  <span className="w-2 h-2 rounded-full bg-[#1b2028] dark:bg-[#e7dec8]" />
                   {isOnline ? "Online" : "Online"}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
                     Baterai perangkat
                   </p>
-                  <p className="text-2xl font-extrabold text-[#112238] dark:text-white mt-1">
+                  <p className="text-2xl font-extrabold text-[#1b2028] dark:text-white mt-1">
                     {battery}%
                   </p>
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-1">
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
                     Daya cukup untuk perjalanan
                   </p>
                 </div>
 
-                <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
                     Akurasi lokasi
                   </p>
-                  <p className="text-2xl font-extrabold text-[#112238] dark:text-white mt-1">
+                  <p className="text-2xl font-extrabold text-[#1b2028] dark:text-white mt-1">
                     ±5 meter
                   </p>
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-1">
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
                     GPS aktif · {lastUpdatedSec} detik lalu
                   </p>
                 </div>
@@ -605,18 +985,18 @@ export default function TemanJalanApp() {
             {/* Main 2-Column Section: Map + Device Panel */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               {/* Left Map Card */}
-              <div className="lg:col-span-8 bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+              <div className="lg:col-span-8 bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
                 <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-base font-bold text-[#112238] dark:text-white">
-                    Lokasi Pak Budi
+                  <h2 className="text-base font-bold text-[#1b2028] dark:text-white">
+                    Lokasi {stickUserName}
                   </h2>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#78223a] dark:text-[#c84b76]">
-                    <span className="w-2 h-2 rounded-full bg-[#78223a] dark:bg-[#c84b76]" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b2028] dark:text-[#e7dec8]">
+                    <span className="w-2 h-2 rounded-full bg-[#1b2028] dark:bg-[#e7dec8]" />
                     GPS aktif
                   </span>
                 </div>
 
-                <div className="relative rounded-xl overflow-hidden border border-[#eceef2] dark:border-[#26262a]">
+                <div className="relative rounded-xl overflow-hidden border border-[#e0d9c8] dark:border-[#2a323e]">
                   <LeafletMap
                     mode="beranda"
                     coords={coords}
@@ -625,12 +1005,13 @@ export default function TemanJalanApp() {
                     darkMode={darkMode}
                     visible={activeTab === "beranda"}
                     recenterTrigger={recenterTrigger}
+                    label={stickUserName}
                   />
 
                   <button
                     type="button"
                     onClick={() => setRecenterTrigger((n) => n + 1)}
-                    className="hidden sm:inline-flex items-center gap-1.5 absolute bottom-3 left-3 z-[20] bg-white/95 dark:bg-[#27272a]/95 text-[#112238] dark:text-zinc-200 px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-sm border border-[#eceef2] dark:border-[#3f3f46] cursor-pointer"
+                    className="hidden sm:inline-flex items-center gap-1.5 absolute bottom-3 left-3 z-[20] bg-white/95 dark:bg-[#2b3340]/95 text-[#1b2028] dark:text-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-sm border border-[#e8e2d2] dark:border-[#394354] cursor-pointer"
                   >
                     <span>GPS aktif • akurasi ±5 m</span>
                   </button>
@@ -638,34 +1019,34 @@ export default function TemanJalanApp() {
 
                 <div className="flex items-center justify-between mt-3.5 gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <i className="fas fa-location-dot text-[#78223a] dark:text-[#c84b76] text-sm shrink-0" />
+                    <i className="fas fa-location-dot text-[#1b2028] dark:text-[#e7dec8] text-sm shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#112238] dark:text-white truncate">
+                      <p className="text-sm font-bold text-[#1b2028] dark:text-white truncate">
                         {addressMain}
                       </p>
-                      <p className="text-xs text-slate-400 dark:text-zinc-500 truncate">
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400 truncate">
                         {addressSub}
                       </p>
                     </div>
                   </div>
-                  <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-zinc-500 shrink-0">
+                  <span className="hidden sm:inline text-[11px] text-[#5b616e] dark:text-slate-400 shrink-0">
                     OpenStreetMap
                   </span>
                 </div>
               </div>
 
-              {/* Right Dark Navy / Charcoal Card (Desktop) */}
-              <div className="hidden lg:flex lg:col-span-4 bg-[#112238] dark:bg-[#18181b] border border-transparent dark:border-[#26262a] text-white rounded-2xl p-6 flex-col justify-between">
+              {/* Right Device Card (Desktop) */}
+              <div className="hidden lg:flex lg:col-span-4 bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-2xl p-6 flex-col justify-between">
                 <div>
-                  <div className="flex items-center gap-3 pb-5 border-b border-white/10 dark:border-[#26262a]">
-                    <div className="w-10 h-10 rounded-xl bg-white/10 dark:bg-[#27272a] flex items-center justify-center shrink-0">
-                      <i className="fas fa-qrcode text-sm text-white" />
+                  <div className="flex items-center gap-3 pb-5 border-b border-[#e2dbc9] dark:border-[#2a323e]">
+                    <div className="w-10 h-10 rounded-xl bg-[#e7dec8] dark:bg-[#2b3340] flex items-center justify-center shrink-0">
+                      <i className="fas fa-qrcode text-sm text-[#1b2028] dark:text-[#e7dec8]" />
                     </div>
                     <div>
-                      <p className="font-bold text-sm text-white">
+                      <p className="font-bold text-sm text-[#1b2028] dark:text-white">
                         {deviceName}
                       </p>
-                      <p className="text-xs text-slate-300 dark:text-zinc-400">
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
                         {stickCode} · {isOnline ? "Online" : "Online"}
                       </p>
                     </div>
@@ -674,22 +1055,22 @@ export default function TemanJalanApp() {
                   <div className="py-5 space-y-4">
                     <div className="flex items-start justify-between">
                       <div>
-                        <p className="text-xs text-slate-300 dark:text-zinc-400">
+                        <p className="text-xs text-[#5b616e] dark:text-slate-400">
                           Kondisi saat ini
                         </p>
-                        <p className="text-2xl font-extrabold text-white mt-1">
+                        <p className="text-2xl font-extrabold text-[#1b2028] dark:text-white mt-1">
                           {statusBahaya ? "Hambatan dekat" : "Berjalan"}
                         </p>
-                        <p className="text-xs text-slate-300 dark:text-zinc-400 mt-1">
+                        <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-1">
                           {statusBahaya && jarakCm !== null
                             ? `Objek terdeteksi · ${jarakCm} cm`
                             : "Ke utara · 3 km/j"}
                         </p>
                       </div>
-                      <i className="fas fa-shield-halved text-slate-300 dark:text-zinc-400 text-lg mt-1" />
+                      <i className="fas fa-shield-halved text-[#5b616e] dark:text-slate-400 text-lg mt-1" />
                     </div>
 
-                    <p className="text-xs text-slate-300 dark:text-zinc-400 pt-1">
+                    <p className="text-xs text-[#5b616e] dark:text-slate-400 pt-1">
                       Di zona aman · Radius rumah 500 m
                     </p>
                   </div>
@@ -698,24 +1079,17 @@ export default function TemanJalanApp() {
                 <div className="space-y-2.5">
                   <button
                     type="button"
-                    onClick={handleCallPakBudi}
-                    className="w-full h-11 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-xs transition-colors cursor-pointer"
+                    onClick={handleCallStickUser}
+                    className="w-full h-11 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-xs transition-colors cursor-pointer"
                   >
-                    Hubungi Pak Budi
+                    Hubungi {stickUserName}
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab("kamera")}
-                    className="w-full h-11 rounded-xl bg-white hover:bg-slate-100 dark:bg-[#1f1f23] dark:hover:bg-[#27272a] dark:border dark:border-[#303036] text-[#112238] dark:text-white font-bold text-xs transition-colors cursor-pointer"
+                    className="w-full h-11 rounded-xl bg-white hover:bg-slate-50 dark:bg-[#252c37] dark:hover:bg-[#2b3340] border border-[#e0d9c8] dark:border-[#343e4d] text-[#1b2028] dark:text-white font-bold text-xs transition-colors cursor-pointer"
                   >
                     Lihat kamera
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("pengaturan")}
-                    className="w-full pt-2 text-center text-xs font-semibold text-slate-200 dark:text-zinc-300 hover:underline cursor-pointer"
-                  >
-                    Ubah kode tongkat ↗
                   </button>
                 </div>
               </div>
@@ -723,28 +1097,28 @@ export default function TemanJalanApp() {
               {/* Mobile Movement & Action Buttons */}
               <div className="lg:hidden space-y-3">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-                    <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                  <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+                    <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
                       Pergerakan
                     </p>
-                    <p className="text-base font-extrabold text-[#112238] dark:text-white mt-1">
+                    <p className="text-base font-extrabold text-[#1b2028] dark:text-white mt-1">
                       {statusBahaya ? "Hambatan" : "Berjalan"}
                     </p>
-                    <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
+                    <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-0.5">
                       {statusBahaya && jarakCm !== null
                         ? `Jarak ${jarakCm} cm`
                         : "Ke arah utara · 3 km/j"}
                     </p>
                   </div>
 
-                  <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-                    <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                  <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+                    <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
                       Zona keluarga
                     </p>
-                    <p className="text-base font-extrabold text-[#112238] dark:text-white mt-1">
+                    <p className="text-base font-extrabold text-[#1b2028] dark:text-white mt-1">
                       Di zona aman
                     </p>
-                    <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
+                    <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-0.5">
                       Radius rumah 500 m
                     </p>
                   </div>
@@ -752,28 +1126,20 @@ export default function TemanJalanApp() {
 
                 <button
                   type="button"
-                  onClick={handleCallPakBudi}
-                  className="w-full h-12 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  onClick={handleCallStickUser}
+                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <i className="fas fa-phone text-xs" />
-                  <span>Hubungi Pak Budi</span>
+                  <span>Hubungi {stickUserName}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab("kamera")}
-                  className="w-full h-12 rounded-xl bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] text-[#112238] dark:text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full h-12 rounded-xl bg-white dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] text-[#1b2028] dark:text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <i className="fas fa-video text-xs" />
                   <span>Lihat kamera</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("pengaturan")}
-                  className="text-xs text-slate-400 dark:text-zinc-500 hover:underline pt-1 block cursor-pointer"
-                >
-                  Ubah kode tongkat melalui Pengaturan.
                 </button>
               </div>
             </div>
@@ -783,76 +1149,67 @@ export default function TemanJalanApp() {
               <button
                 type="button"
                 onClick={() => setActiveTab("kamera")}
-                className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4 px-5 flex items-center justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition-colors text-left cursor-pointer"
+                className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4 px-5 flex items-center gap-3.5 hover:border-[#dcd1b6] dark:hover:border-[#394354] transition-colors text-left cursor-pointer"
               >
-                <div className="flex items-center gap-3.5">
-                  <i className="fas fa-video text-[#78223a] dark:text-[#c84b76] text-sm" />
-                  <div>
-                    <p className="text-sm font-bold text-[#112238] dark:text-white">
-                      Kamera langsung
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-zinc-500">
-                      Lihat keadaan sekitar
-                    </p>
-                  </div>
+                <i className="fas fa-video text-[#1b2028] dark:text-[#e7dec8] text-sm" />
+                <div>
+                  <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                    Kamera langsung
+                  </p>
+                  <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                    Lihat keadaan sekitar
+                  </p>
                 </div>
-                <span className="text-slate-400 dark:text-zinc-500">→</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("rute")}
-                className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4 px-5 flex items-center justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition-colors text-left cursor-pointer"
+                className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4 px-5 flex items-center gap-3.5 hover:border-[#dcd1b6] dark:hover:border-[#394354] transition-colors text-left cursor-pointer"
               >
-                <div className="flex items-center gap-3.5">
-                  <i className="fas fa-route text-[#78223a] dark:text-[#c84b76] text-sm" />
-                  <div>
-                    <p className="text-sm font-bold text-[#112238] dark:text-white">
-                      Rute perjalanan
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-zinc-500">
-                      Ikuti arah langkahnya
-                    </p>
-                  </div>
+                <i className="fas fa-route text-[#1b2028] dark:text-[#e7dec8] text-sm" />
+                <div>
+                  <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                    Rute perjalanan
+                  </p>
+                  <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                    Ikuti arah langkahnya
+                  </p>
                 </div>
-                <span className="text-slate-400 dark:text-zinc-500">→</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("riwayat")}
-                className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4 px-5 flex items-center justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition-colors text-left cursor-pointer"
+                className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4 px-5 flex items-center gap-3.5 hover:border-[#dcd1b6] dark:hover:border-[#394354] transition-colors text-left cursor-pointer"
               >
-                <div className="flex items-center gap-3.5">
-                  <i className="fas fa-location-dot text-[#78223a] dark:text-[#c84b76] text-sm" />
-                  <div>
-                    <p className="text-sm font-bold text-[#112238] dark:text-white">
-                      Riwayat perjalanan
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-zinc-500">
-                      Lihat perjalanan sebelumnya
-                    </p>
-                  </div>
+                <i className="fas fa-location-dot text-[#1b2028] dark:text-[#e7dec8] text-sm" />
+                <div>
+                  <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                    Riwayat perjalanan
+                  </p>
+                  <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                    Lihat perjalanan sebelumnya
+                  </p>
                 </div>
-                <span className="text-slate-400 dark:text-zinc-500">→</span>
               </button>
             </div>
 
             <div className="hidden md:flex justify-end">
-              <span className="text-[11px] text-slate-400 dark:text-zinc-500">
+              <span className="text-[11px] text-[#5b616e] dark:text-slate-500">
                 temanjalan.id
               </span>
             </div>
           </div>
         )}
 
-        {/* ================= PENGATURAN AKUN ================= */}
+        {/* ================= PROFIL AKUN (PENGATURAN) ================= */}
         {activeTab === "pengaturan" && (
           <SettingsView
             user={currentUser}
-            darkMode={darkMode}
             onSave={handleSaveSettings}
             onCancel={() => setActiveTab("beranda")}
+            onOpenResetPassword={openInAppResetPassword}
           />
         )}
 
@@ -860,18 +1217,18 @@ export default function TemanJalanApp() {
         {activeTab === "kamera" && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112238] dark:text-white">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1b2028] dark:text-white">
                 Kamera langsung
               </h1>
-              <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
+              <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1">
                 Tangkapan visual langsung dari ESP32-CAM pada {deviceName} (
                 {stickCode}).
               </p>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-8 bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl overflow-hidden">
-                <div className="relative w-full aspect-video bg-[#112238] dark:bg-[#111113] flex items-center justify-center overflow-hidden">
+              <div className="lg:col-span-8 bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl overflow-hidden">
+                <div className="relative w-full aspect-video bg-[#1b2028] dark:bg-[#12161d] flex items-center justify-center overflow-hidden">
                   {fotoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -881,11 +1238,11 @@ export default function TemanJalanApp() {
                     />
                   ) : (
                     <div className="text-center p-6">
-                      <i className="fas fa-video text-3xl text-slate-400 dark:text-zinc-600 mb-3" />
+                      <i className="fas fa-video text-3xl text-slate-400 mb-3" />
                       <p className="text-sm font-bold text-white">
                         Menunggu tangkapan ESP32-CAM
                       </p>
-                      <p className="text-xs text-slate-400 dark:text-zinc-500 mt-1">
+                      <p className="text-xs text-slate-400 mt-1">
                         Foto akan tampil otomatis saat kamera mengirimkan data
                         ke Firebase.
                       </p>
@@ -893,7 +1250,7 @@ export default function TemanJalanApp() {
                   )}
 
                   <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white px-3 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#c84b76] animate-pulse" />
+                    <span className="w-2 h-2 rounded-full bg-[#e7dec8] animate-pulse" />
                     <span>ESP32-CAM</span>
                     <span>•</span>
                     <span className="font-mono">{cameraTime}</span>
@@ -902,22 +1259,22 @@ export default function TemanJalanApp() {
               </div>
 
               <div className="lg:col-span-4 space-y-4">
-                <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-5 space-y-4">
+                <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 space-y-4">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-slate-500 dark:text-zinc-400">
+                    <p className="text-xs font-bold text-[#5b616e] dark:text-slate-400">
                       Deteksi sensor depan
                     </p>
-                    <span className="text-xs font-bold text-[#78223a] dark:text-[#c84b76]">
+                    <span className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8]">
                       {jarakCm !== null ? `${jarakCm} cm` : "-- cm"}
                     </span>
                   </div>
-                  <p className="text-sm font-bold text-[#112238] dark:text-white">
+                  <p className="text-sm font-bold text-[#1b2028] dark:text-white">
                     {objekSekitar}
                   </p>
                   <button
                     type="button"
                     onClick={handleRefreshCamera}
-                    className="w-full h-11 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="w-full h-11 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <i
                       className={`fas fa-rotate ${cameraRefreshing ? "animate-spin" : ""}`}
@@ -926,10 +1283,10 @@ export default function TemanJalanApp() {
                   </button>
                   <button
                     type="button"
-                    onClick={handleCallPakBudi}
-                    className="w-full h-11 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-[#112238] dark:text-white font-bold text-xs transition-colors cursor-pointer"
+                    onClick={handleCallStickUser}
+                    className="w-full h-11 rounded-xl border border-[#e0d9c8] dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-[#1b2028] dark:text-white font-bold text-xs transition-colors cursor-pointer"
                   >
-                    Hubungi Pak Budi
+                    Hubungi {stickUserName}
                   </button>
                 </div>
               </div>
@@ -941,29 +1298,30 @@ export default function TemanJalanApp() {
         {activeTab === "rute" && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112238] dark:text-white">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1b2028] dark:text-white">
                 Rute perjalanan
               </h1>
-              <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
+              <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1">
                 Ikuti arah langkah dan kirim tujuan panduan suara ke tongkat.
               </p>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-8 bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4 sm:p-5">
-                <div className="rounded-xl overflow-hidden border border-[#eceef2] dark:border-[#26262a]">
+              <div className="lg:col-span-8 bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4 sm:p-5">
+                <div className="rounded-xl overflow-hidden border border-[#e0d9c8] dark:border-[#2a323e]">
                   <LeafletMap
                     mode="rute"
                     coords={coords}
                     sosActive={sosActive}
                     darkMode={darkMode}
                     visible={activeTab === "rute"}
+                    label={stickUserName}
                   />
                 </div>
               </div>
 
               <div className="lg:col-span-4 space-y-4">
-                <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-5 space-y-4">
+                <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 space-y-4">
                   <div className="flex gap-2">
                     <input
                       type="text"
@@ -973,12 +1331,12 @@ export default function TemanJalanApp() {
                         e.key === "Enter" && handleSearchRoute()
                       }
                       placeholder="Cari tujuan..."
-                      className="flex-1 h-10 px-3.5 rounded-xl border border-slate-200 dark:border-[#303036] bg-white dark:bg-[#1f1f23] text-xs text-[#112238] dark:text-white focus:outline-none focus:border-[#78223a] dark:focus:border-[#c84b76]"
+                      className="flex-1 h-10 px-3.5 rounded-xl border border-[#e0d9c8] dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-xs text-[#1b2028] dark:text-white focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleSearchRoute}
-                      className="px-4 h-10 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-xs cursor-pointer"
+                      className="px-4 h-10 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] font-bold text-xs cursor-pointer"
                     >
                       Cari
                     </button>
@@ -996,28 +1354,28 @@ export default function TemanJalanApp() {
                         onClick={() => handleSelectRoute(place.name, place.dist)}
                         className={`w-full p-3 rounded-xl border text-left flex items-center justify-between text-xs transition-colors cursor-pointer ${
                           activeRoute.placeName === place.name
-                            ? "bg-[#f8ebef] dark:bg-[#2b1520] border-[#78223a] dark:border-[#c84b76]"
-                            : "bg-white dark:bg-[#1f1f23] border-[#eceef2] dark:border-[#26262a]"
+                            ? "bg-[#e7dec8] dark:bg-[#2b3340] border-[#1b2028] dark:border-[#e7dec8]"
+                            : "bg-white dark:bg-[#252c37] border-[#e0d9c8] dark:border-[#343e4d]"
                         }`}
                       >
-                        <span className="font-bold text-[#112238] dark:text-white">
+                        <span className="font-bold text-[#1b2028] dark:text-white">
                           {place.name}
                         </span>
-                        <span className="text-slate-400 dark:text-zinc-500">
+                        <span className="text-[#5b616e] dark:text-slate-400">
                           {place.dist} m
                         </span>
                       </button>
                     ))}
                   </div>
 
-                  <div className="pt-2 border-t border-[#eceef2] dark:border-[#26262a]">
-                    <p className="text-xs text-slate-400 dark:text-zinc-500">
+                  <div className="pt-2 border-t border-[#e2dbc9] dark:border-[#2a323e]">
+                    <p className="text-xs text-[#5b616e] dark:text-slate-400">
                       Tujuan aktif
                     </p>
-                    <p className="text-base font-extrabold text-[#112238] dark:text-white mt-0.5">
+                    <p className="text-base font-extrabold text-[#1b2028] dark:text-white mt-0.5">
                       {activeRoute.placeName}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                    <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-0.5">
                       {activeRoute.distanceM} meter · ±{activeRoute.minutes}{" "}
                       menit jalan kaki
                     </p>
@@ -1029,7 +1387,7 @@ export default function TemanJalanApp() {
                           "success"
                         )
                       }
-                      className="mt-3 w-full h-11 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-xs cursor-pointer"
+                      className="mt-3 w-full h-11 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-xs cursor-pointer"
                     >
                       Kirim panduan ke tongkat
                     </button>
@@ -1044,10 +1402,10 @@ export default function TemanJalanApp() {
         {activeTab === "riwayat" && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112238] dark:text-white">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1b2028] dark:text-white">
                 Riwayat perjalanan
               </h1>
-              <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
+              <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1">
                 Catatan perjalanan yang telah ditempuh bersama {deviceName}.
               </p>
             </div>
@@ -1074,20 +1432,20 @@ export default function TemanJalanApp() {
                   key={trip.title}
                   type="button"
                   onClick={() => handleOpenRekap(trip)}
-                  className="w-full bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-5 flex items-center justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition-colors text-left cursor-pointer"
+                  className="w-full bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 flex items-center justify-between hover:border-[#dcd1b6] dark:hover:border-[#394354] transition-colors text-left cursor-pointer"
                 >
                   <div>
-                    <p className="text-xs text-slate-400 dark:text-zinc-500">
+                    <p className="text-xs text-[#5b616e] dark:text-slate-400">
                       {trip.dateStr}
                     </p>
-                    <p className="text-base font-bold text-[#112238] dark:text-white mt-0.5">
+                    <p className="text-base font-bold text-[#1b2028] dark:text-white mt-0.5">
                       {trip.title}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                    <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-1">
                       {trip.jarak} · {trip.durasi} · {trip.langkah} langkah
                     </p>
                   </div>
-                  <span className="text-slate-400 dark:text-zinc-500">→</span>
+                  <span className="text-[#5b616e] dark:text-slate-400">→</span>
                 </button>
               ))}
             </div>
@@ -1100,50 +1458,50 @@ export default function TemanJalanApp() {
             <button
               type="button"
               onClick={() => setActiveTab("riwayat")}
-              className="text-xs font-bold text-[#78223a] dark:text-[#c84b76] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+              className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
             >
               <span>←</span>
               <span>Kembali ke riwayat</span>
             </button>
 
             <div>
-              <h1 className="text-2xl font-extrabold text-[#112238] dark:text-white">
+              <h1 className="text-2xl font-extrabold text-[#1b2028] dark:text-white">
                 {selectedRekap.title}
               </h1>
-              <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
+              <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1">
                 {selectedRekap.dateStr}
               </p>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-                <p className="text-xs text-slate-400 dark:text-zinc-500">
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+                <p className="text-xs text-[#5b616e] dark:text-slate-400">
                   Jarak tempuh
                 </p>
-                <p className="text-xl font-extrabold text-[#112238] dark:text-white mt-1">
+                <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
                   {selectedRekap.jarak}
                 </p>
               </div>
-              <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-                <p className="text-xs text-slate-400 dark:text-zinc-500">
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+                <p className="text-xs text-[#5b616e] dark:text-slate-400">
                   Durasi
                 </p>
-                <p className="text-xl font-extrabold text-[#112238] dark:text-white mt-1">
+                <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
                   {selectedRekap.durasi}
                 </p>
               </div>
-              <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-                <p className="text-xs text-slate-400 dark:text-zinc-500">
+              <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+                <p className="text-xs text-[#5b616e] dark:text-slate-400">
                   Langkah
                 </p>
-                <p className="text-xl font-extrabold text-[#112238] dark:text-white mt-1">
+                <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
                   {selectedRekap.langkah}
                 </p>
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-              <div className="rounded-xl overflow-hidden border border-[#eceef2] dark:border-[#26262a]">
+            <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+              <div className="rounded-xl overflow-hidden border border-[#e0d9c8] dark:border-[#2a323e]">
                 <LeafletMap
                   mode="rekap"
                   coords={coords}
@@ -1161,47 +1519,48 @@ export default function TemanJalanApp() {
             <button
               type="button"
               onClick={() => setActiveTab("beranda")}
-              className="text-xs font-bold text-[#78223a] dark:text-[#c84b76] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+              className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
             >
               <span>←</span>
               <span>Kembali ke beranda</span>
             </button>
 
-            <div className="rounded-2xl bg-[#f8ebef] dark:bg-[#2b1520] border border-[#ebd0d8] dark:border-[#5a263b] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-2xl bg-[#e7dec8] border border-[#dcd1b6] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[#1b2028]">
               <div>
-                <p className="font-extrabold text-lg text-[#78223a] dark:text-[#f5c2d3]">
-                  Pak Budi meminta bantuan
+                <p className="font-extrabold text-lg">
+                  {stickUserName} meminta bantuan
                 </p>
-                <p className="text-xs text-[#9c4c63] dark:text-[#d48ba3] mt-1">
+                <p className="text-xs text-[#4e535e] mt-1">
                   {sosTime} • {addressMain}, {addressSub}
                 </p>
               </div>
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={handleCallPakBudi}
-                  className="px-4 h-10 rounded-xl bg-[#78223a] hover:bg-[#631b2f] dark:bg-[#c84b76] dark:hover:bg-[#b53f68] text-white font-bold text-xs cursor-pointer"
+                  onClick={handleCallStickUser}
+                  className="px-4 h-10 rounded-xl bg-[#1b2028] text-white font-bold text-xs cursor-pointer"
                 >
-                  Hubungi Pak Budi
+                  Hubungi {stickUserName}
                 </button>
                 <button
                   type="button"
                   onClick={handleResolveSos}
-                  className="px-4 h-10 rounded-xl bg-white dark:bg-[#18181b] border border-[#ebd0d8] dark:border-[#5a263b] text-[#112238] dark:text-white font-bold text-xs cursor-pointer"
+                  className="px-4 h-10 rounded-xl bg-white border border-[#dcd1b6] text-[#1b2028] font-bold text-xs cursor-pointer"
                 >
                   Tandai selesai
                 </button>
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#18181b] border border-[#eceef2] dark:border-[#26262a] rounded-2xl p-4">
-              <div className="rounded-xl overflow-hidden border border-[#eceef2] dark:border-[#26262a]">
+            <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-4">
+              <div className="rounded-xl overflow-hidden border border-[#e0d9c8] dark:border-[#2a323e]">
                 <LeafletMap
                   mode="sos"
                   coords={coords}
                   sosActive={sosActive}
                   darkMode={darkMode}
                   visible={activeTab === "sos"}
+                  label={stickUserName}
                 />
               </div>
             </div>
@@ -1210,7 +1569,7 @@ export default function TemanJalanApp() {
       </main>
 
       {/* Mobile Bottom Navigation (4 items) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white dark:bg-[#111113] border-t border-[#eceef2] dark:border-[#222226] px-3 py-2 pb-safe">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white dark:bg-[#12161d] border-t border-[#ece7da] dark:border-[#1f2630] px-3 py-2 pb-safe">
         <div className="grid grid-cols-4 gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive =
@@ -1223,8 +1582,8 @@ export default function TemanJalanApp() {
                 onClick={() => setActiveTab(item.id)}
                 className={`py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                   isActive
-                    ? "bg-[#f8ebef] text-[#78223a] dark:bg-[#2b1520] dark:text-[#c84b76]"
-                    : "text-slate-400 dark:text-zinc-500"
+                    ? "bg-[#f3efe4] text-[#1b2028] dark:bg-[#2b3340] dark:text-[#e7dec8]"
+                    : "text-[#5b616e] dark:text-slate-400"
                 }`}
               >
                 <i className={`fas ${item.icon} text-sm`} />
@@ -1242,8 +1601,8 @@ export default function TemanJalanApp() {
             key={t.id}
             className={`px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 pointer-events-auto ${
               t.type === "danger"
-                ? "bg-[#78223a] dark:bg-[#c84b76] text-white"
-                : "bg-[#112238] dark:bg-[#27272a] text-white"
+                ? "bg-[#991b1b] text-white"
+                : "bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028]"
             }`}
           >
             <span>{t.msg}</span>

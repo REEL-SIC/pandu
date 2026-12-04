@@ -4,14 +4,13 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-navy-900: #112238;
-  --color-navy-800: #1a304d;
-  --color-maroon-700: #78223a;
-  --color-maroon-800: #631b2f;
-  --color-rose-500: #c84b76;
-  --color-rose-600: #b53f68;
+  --color-cream-50: #f3efe4;
+  --color-cream-100: #e7dec8;
+  --color-cream-200: #dcd1b6;
+  --color-ink-900: #1b2028;
+  --color-ink-800: #252c37;
+  --color-slate-card: #1d232c;
 
-  --color-appbg: #f4f5f7;
   --font-sans: var(--font-plus-jakarta), var(--font-inter), system-ui, -apple-system, sans-serif;
 }
 
@@ -50,7 +49,7 @@ body {
 
 /* Leaflet custom map appearance & Tailwind v4 img preflight protection */
 .leaflet-container {
-  background: #edf0f4;
+  background: #ede9de;
   font-family: inherit;
   height: 100% !important;
   width: 100% !important;
@@ -70,8 +69,8 @@ body {
 
 .leaflet-control-zoom a {
   background-color: #ffffff !important;
-  color: #112238 !important;
-  border-color: #eceef2 !important;
+  color: #1b2028 !important;
+  border-color: #e8e2d2 !important;
   width: 34px !important;
   height: 34px !important;
   line-height: 34px !important;
@@ -79,17 +78,17 @@ body {
 }
 
 .dark .leaflet-control-zoom a {
-  background-color: #27272a !important;
+  background-color: #2b3340 !important;
   color: #f4f4f5 !important;
-  border-color: #3f3f46 !important;
+  border-color: #394354 !important;
 }
 
 .dark .leaflet-control-zoom a:hover {
-  background-color: #3f3f46 !important;
+  background-color: #394354 !important;
 }
 
 .dark .leaflet-container {
-  background: #1c1c1f;
+  background: #1d232c;
 }
 
 /* Dark mode styling directly on OSM tiles so map never disappears when switching themes */
@@ -103,7 +102,7 @@ body {
 }
 
 .person-pin {
-  background: #112238;
+  background: #1b2028;
   color: #ffffff;
   padding: 5px 12px;
   border-radius: 9999px;
@@ -120,7 +119,8 @@ body {
 }
 
 .dark .person-pin {
-  background: #c84b76;
+  background: #e7dec8;
+  color: #1b2028;
 }
 
 .person-pin::after {
@@ -131,16 +131,17 @@ body {
   transform: translateX(-50%);
   border-width: 5px 5px 0 5px;
   border-style: solid;
-  border-color: #112238 transparent transparent transparent;
+  border-color: #1b2028 transparent transparent transparent;
   transition: border-color 0.3s ease;
 }
 
 .dark .person-pin::after {
-  border-color: #c84b76 transparent transparent transparent;
+  border-color: #e7dec8 transparent transparent transparent;
 }
 
 .person-pin.sos {
   background: #dc2626 !important;
+  color: #ffffff !important;
   animation: pulse-sos 1s infinite;
 }
 
@@ -152,20 +153,22 @@ body {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #112238;
+  background: #1b2028;
   border: 3px solid #ffffff;
-  box-shadow: 0 0 0 6px rgba(17, 34, 56, 0.18);
+  box-shadow: 0 0 0 6px rgba(27, 32, 40, 0.18);
   transform: translate(-50%, -50%);
   transition: background 0.3s ease;
 }
 
 .dark .pin-dot {
-  background: #c84b76;
-  box-shadow: 0 0 0 6px rgba(200, 75, 118, 0.25);
+  background: #e7dec8;
+  border-color: #1d232c;
+  box-shadow: 0 0 0 6px rgba(231, 222, 200, 0.25);
 }
 
 .pin-dot.sos {
   background: #dc2626 !important;
+  border-color: #ffffff !important;
   box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.35) !important;
 }
 
@@ -190,22 +193,22 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #d4cdbc;
   border-radius: 9999px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #3f3f46;
+  background: #343e4d;
 }
 
 /* Dark mode leaflet attribution */
 .dark .leaflet-control-attribution {
-  background: rgba(24, 24, 27, 0.85) !important;
-  color: #a1a1aa !important;
+  background: rgba(29, 35, 44, 0.85) !important;
+  color: #9ca3af !important;
 }
 
 .dark .leaflet-control-attribution a {
-  color: #c84b76 !important;
+  color: #e7dec8 !important;
 }
 
 .pb-safe {
