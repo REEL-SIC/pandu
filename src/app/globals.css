@@ -92,6 +92,11 @@ body {
   background: #1c1c1f;
 }
 
+/* Dark mode styling directly on OSM tiles so map never disappears when switching themes */
+.dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(80%);
+}
+
 .custom-person-marker {
   background: none !important;
   border: none !important;

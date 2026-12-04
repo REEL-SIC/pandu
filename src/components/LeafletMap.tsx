@@ -49,13 +49,7 @@ function getTileLayerConfig(
 
   switch (provider) {
     case "osm":
-      if (darkMode) {
-        url = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
-        opt.subdomains = "abcd";
-        opt.attribution = "&copy; OpenStreetMap contributors &copy; CARTO";
-      } else {
-        url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-      }
+      url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
       break;
     case "carto":
       url = darkMode
@@ -260,21 +254,23 @@ export default function LeafletMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  // Update tiles when theme or provider changes
+  // Update tiles when provider changes (OSM dark mode is handled instantly via CSS filter)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    if (tileRef.current) {
-      map.removeLayer(tileRef.current);
+    if (mapProvider !== "osm") {
+      if (tileRef.current) {
+        map.removeLayer(tileRef.current);
+      }
+      tileRef.current = addTileLayerWithFallback(
+        map,
+        mapProvider,
+        darkMode,
+        mapApiKey,
+        customTileUrl
+      );
     }
-    tileRef.current = addTileLayerWithFallback(
-      map,
-      mapProvider,
-      darkMode,
-      mapApiKey,
-      customTileUrl
-    );
 
     if (polylineRef.current) {
       polylineRef.current.setStyle({
