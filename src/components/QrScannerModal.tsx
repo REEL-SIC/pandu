@@ -106,7 +106,9 @@ export default function QrScannerModal({
           return;
         }
 
-        const detector = new win.BarcodeDetector({ formats: ["qr_code"] });
+        const detector = new win.BarcodeDetector({
+          formats: ["qr_code", "code_128", "code_39", "ean_13", "ean_8"],
+        });
 
         const scanLoop = async () => {
           if (stopped) return;

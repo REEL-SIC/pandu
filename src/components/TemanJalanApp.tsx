@@ -47,14 +47,16 @@ export default function TemanJalanApp() {
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
 
-  // In-app Reset Password (3 steps)
+  // In-app Reset Password (3 steps — real Gmail OTP API)
   const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
-  const [resetCodeGenerated, setResetCodeGenerated] = useState("");
+  const [resetToken, setResetToken] = useState("");
   const [resetCodeInput, setResetCodeInput] = useState("");
   const [resetNewPw, setResetNewPw] = useState("");
   const [resetConfirmPw, setResetConfirmPw] = useState("");
   const [resetError, setResetError] = useState("");
   const [resetInfo, setResetInfo] = useState("");
+  const [resetSending, setResetSending] = useState(false);
+  const [resetVerifying, setResetVerifying] = useState(false);
 
   // Live ESP32 & Firebase state
   const [firebaseUrl] = useState(DEFAULT_FIREBASE_URL);
@@ -121,14 +123,16 @@ export default function TemanJalanApp() {
       if (rawSession) {
         const parsed = JSON.parse(rawSession) as Partial<UserAccount>;
         if (parsed && parsed.email) {
+          const cleanStickName = (parsed.stickUserName || "Budi").replace(
+            /^Tongkat\s+/i,
+            ""
+          );
           setCurrentUser({
             fullName: parsed.fullName || "Keluarga",
             email: parsed.email,
             password: parsed.password || "",
-            stickUserName: parsed.stickUserName || "Pak Budi",
-            deviceName:
-              parsed.deviceName ||
-              `Tongkat ${parsed.stickUserName || "Pak Budi"}`,
+            stickUserName: cleanStickName,
+            deviceName: cleanStickName,
             stickCode: parsed.stickCode || "TJ-024",
           });
         }
@@ -366,6 +370,7 @@ export default function TemanJalanApp() {
 
   function openInAppResetPassword() {
     setResetStep(1);
+    setResetToken("");
     setResetCodeInput("");
     setResetNewPw("");
     setResetConfirmPw("");
@@ -374,24 +379,76 @@ export default function TemanJalanApp() {
     setActiveTab("reset-password");
   }
 
-  function handleInAppSendCode(e: React.FormEvent) {
+  async function handleInAppSendCode(e: React.FormEvent) {
     e.preventDefault();
     setResetError("");
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setResetCodeGenerated(code);
-    setResetStep(2);
-    setResetInfo(`Kode verifikasi Anda: ${code}`);
+    setResetInfo("");
+    if (!currentUser?.email) return;
+
+    setResetSending(true);
+    try {
+      const res = await fetch("/api/send-reset-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: currentUser.email }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        token?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.token) {
+        setResetError(
+          data.error || "Gagal mengirim kode verifikasi ke Gmail Anda."
+        );
+        return;
+      }
+      setResetToken(data.token);
+      setResetStep(2);
+      setResetInfo(
+        `Kode verifikasi 6 digit telah dikirim ke ${currentUser.email}.`
+      );
+    } catch {
+      setResetError("Terjadi kesalahan jaringan saat mengirim kode verifikasi.");
+    } finally {
+      setResetSending(false);
+    }
   }
 
-  function handleInAppVerifyCode(e: React.FormEvent) {
+  async function handleInAppVerifyCode(e: React.FormEvent) {
     e.preventDefault();
     setResetError("");
-    if (resetCodeInput.trim() !== resetCodeGenerated) {
-      setResetError("Kode verifikasi 6 digit tidak sesuai.");
+    if (!currentUser?.email) return;
+
+    const code = resetCodeInput.trim();
+    if (code.length !== 6) {
+      setResetError("Masukkan 6 digit kode verifikasi dari Gmail Anda.");
       return;
     }
-    setResetInfo("");
-    setResetStep(3);
+
+    setResetVerifying(true);
+    try {
+      const res = await fetch("/api/verify-reset-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: currentUser.email,
+          code,
+          token: resetToken,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setResetError(data.error || "Kode verifikasi 6 digit tidak sesuai.");
+        return;
+      }
+      setResetInfo("");
+      setResetStep(3);
+    } catch {
+      setResetError("Terjadi kesalahan saat memverifikasi kode.");
+    } finally {
+      setResetVerifying(false);
+    }
   }
 
   function handleInAppSavePassword(e: React.FormEvent) {
@@ -479,9 +536,12 @@ export default function TemanJalanApp() {
   }
 
   const firstName = currentUser.fullName.split(" ")[0] || "Keluarga";
-  const stickUserName = currentUser.stickUserName || "Pak Budi";
+  const stickUserName = (currentUser.stickUserName || "Budi").replace(
+    /^Tongkat\s+/i,
+    ""
+  );
   const stickCode = currentUser.stickCode || "TJ-024";
-  const deviceName = currentUser.deviceName || `Tongkat ${stickUserName}`;
+  const deviceName = stickUserName;
   const isOnline = connectionState === "online";
   const stickStatusText =
     connectionState === "error" ? "Terputus" : "Terhubung";
@@ -575,9 +635,10 @@ export default function TemanJalanApp() {
 
                 <button
                   type="submit"
-                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm cursor-pointer"
+                  disabled={resetSending}
+                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] disabled:opacity-60 dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm cursor-pointer"
                 >
-                  Kirim kode
+                  {resetSending ? "Mengirim kode..." : "Kirim kode"}
                 </button>
 
                 <div className="text-center">
@@ -620,9 +681,10 @@ export default function TemanJalanApp() {
 
                 <button
                   type="submit"
-                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm cursor-pointer"
+                  disabled={resetVerifying}
+                  className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] disabled:opacity-60 dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm cursor-pointer"
                 >
-                  Verifikasi kode
+                  {resetVerifying ? "Memverifikasi..." : "Verifikasi kode"}
                 </button>
 
                 <div className="flex items-center justify-between text-xs font-bold">

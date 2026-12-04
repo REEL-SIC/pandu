@@ -18,14 +18,14 @@ export default function SettingsView({
 }: SettingsViewProps) {
   const [fullName, setFullName] = useState(user.fullName);
   const [email, setEmail] = useState(user.email);
-  const [deviceName, setDeviceName] = useState(user.deviceName);
+  const [stickUserName, setStickUserName] = useState(user.stickUserName);
   const [stickCode, setStickCode] = useState(user.stickCode);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     setFullName(user.fullName);
     setEmail(user.email);
-    setDeviceName(user.deviceName);
+    setStickUserName(user.stickUserName);
     setStickCode(user.stickCode);
     setErrorMsg("");
   }, [user]);
@@ -36,7 +36,7 @@ export default function SettingsView({
 
     const trimmedName = fullName.trim();
     const trimmedEmail = email.trim().toLowerCase();
-    const trimmedDevice = deviceName.trim() || `Tongkat ${user.stickUserName}`;
+    const trimmedStickUser = stickUserName.trim() || user.stickUserName;
     const trimmedCode = stickCode.trim().toUpperCase();
 
     if (!trimmedName) {
@@ -56,7 +56,8 @@ export default function SettingsView({
       ...user,
       fullName: trimmedName,
       email: trimmedEmail,
-      deviceName: trimmedDevice,
+      stickUserName: trimmedStickUser,
+      deviceName: trimmedStickUser,
       stickCode: trimmedCode,
     });
   }
@@ -148,12 +149,12 @@ export default function SettingsView({
 
             <div>
               <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
-                Nama perangkat
+                Nama pengguna tongkat
               </label>
               <input
                 type="text"
-                value={deviceName}
-                onChange={(e) => setDeviceName(e.target.value)}
+                value={stickUserName}
+                onChange={(e) => setStickUserName(e.target.value)}
                 className="w-full h-11 px-3.5 rounded-xl border border-[#e0d9c8] dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
               />
             </div>

@@ -41,32 +41,32 @@ export default function AuthScreen({
 }: AuthScreenProps) {
   const [view, setView] = useState<AuthView>("login");
 
-  // Login state
+  // Login state (ONLY registered Gmail + Password)
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
-  const [loginStickUserName, setLoginStickUserName] = useState("");
-  const [loginStickId, setLoginStickId] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showLoginPw, setShowLoginPw] = useState(false);
 
-  // Register state
+  // Register state (Gmail, Nama pengguna tongkat, Password, ID Tongkat / scan barcode)
   const [fullName, setFullName] = useState("");
   const [regEmail, setRegEmail] = useState("");
+  const [stickUserName, setStickUserName] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [stickCode, setStickCode] = useState("");
   const [showRegPw, setShowRegPw] = useState(false);
 
-  // Password recovery 3-step state
+  // Password recovery 3-step state (real Gmail OTP API)
   const [forgotStep, setForgotStep] = useState<1 | 2 | 3>(1);
   const [forgotEmail, setForgotEmail] = useState("");
-  const [generatedCode, setGeneratedCode] = useState("");
+  const [resetToken, setResetToken] = useState("");
   const [verifyCodeInput, setVerifyCodeInput] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
 
-  // QR Scanner modal state
+  // QR / Barcode Scanner modal state
   const [qrOpen, setQrOpen] = useState(false);
-  const [qrTarget, setQrTarget] = useState<"login" | "register">("login");
 
   // Feedback
   const [errorMsg, setErrorMsg] = useState("");
@@ -78,24 +78,16 @@ export default function AuthScreen({
     setInfoMsg("");
     if (next === "forgot") {
       setForgotStep(1);
+      setResetToken("");
       setVerifyCodeInput("");
       setNewPassword("");
       setConfirmNewPassword("");
     }
   }
 
-  function openQrScanner(target: "login" | "register") {
-    setQrTarget(target);
-    setQrOpen(true);
-  }
-
   function handleQrDetected(code: string) {
-    if (qrTarget === "login") {
-      setLoginStickId(code);
-    } else {
-      setStickCode(code);
-    }
-    setInfoMsg(`Kode QR berhasil dipindai: ${code}`);
+    setStickCode(code);
+    setInfoMsg(`ID tongkat berhasil dipindai: ${code}`);
     setErrorMsg("");
   }
 
@@ -106,8 +98,6 @@ export default function AuthScreen({
 
     const email = loginEmail.trim().toLowerCase();
     const password = loginPassword;
-    const stickUser = loginStickUserName.trim();
-    const stickId = loginStickId.trim().toUpperCase();
 
     if (!email || !password) {
       setErrorMsg("Masukkan alamat Gmail dan password Anda.");
@@ -115,11 +105,11 @@ export default function AuthScreen({
     }
 
     const accounts = loadAccounts();
-    const matchedIdx = accounts.findIndex(
+    const matched = accounts.find(
       (acc) => acc.email.toLowerCase() === email && acc.password === password
     );
 
-    if (matchedIdx === -1) {
+    if (!matched) {
       const emailExists = accounts.some(
         (acc) => acc.email.toLowerCase() === email
       );
@@ -127,31 +117,13 @@ export default function AuthScreen({
         setErrorMsg("Password yang dimasukkan tidak sesuai.");
       } else {
         setErrorMsg(
-          "Akun belum terdaftar. Silakan klik 'Daftar sekarang' untuk membuat akun baru."
+          "Akun belum terdaftar. Silakan klik 'Daftar sekarang' untuk mendaftar."
         );
       }
       return;
     }
 
-    const matched = accounts[matchedIdx];
-    const resolvedStickUser = stickUser || matched.stickUserName || "Pak Budi";
-    const resolvedStickCode = stickId || matched.stickCode || "TJ-024";
-    const resolvedDeviceName = stickUser
-      ? `Tongkat ${stickUser}`
-      : matched.deviceName || `Tongkat ${resolvedStickUser}`;
-
-    const updatedAccount: UserAccount = {
-      ...matched,
-      stickUserName: resolvedStickUser,
-      stickCode: resolvedStickCode,
-      deviceName: resolvedDeviceName,
-    };
-
-    const nextAccounts = [...accounts];
-    nextAccounts[matchedIdx] = updatedAccount;
-    saveAccounts(nextAccounts);
-
-    onLoginSuccess(updatedAccount, rememberMe);
+    onLoginSuccess(matched, rememberMe);
   }
 
   function handleRegisterSubmit(e: React.FormEvent) {
@@ -161,6 +133,7 @@ export default function AuthScreen({
 
     const name = fullName.trim();
     const email = regEmail.trim().toLowerCase();
+    const stickUser = stickUserName.trim();
     const password = regPassword;
     const code = stickCode.trim().toUpperCase();
 
@@ -172,12 +145,16 @@ export default function AuthScreen({
       setErrorMsg("Masukkan alamat Gmail yang valid.");
       return;
     }
+    if (!stickUser) {
+      setErrorMsg("Masukkan nama pengguna tongkat.");
+      return;
+    }
     if (password.length < 8) {
       setErrorMsg("Password minimal 8 karakter.");
       return;
     }
     if (!code) {
-      setErrorMsg("Masukkan kode tongkat (contoh: TJ-024).");
+      setErrorMsg("Masukkan ID tongkat atau pindai QR/barcode pada tongkat.");
       return;
     }
 
@@ -192,8 +169,8 @@ export default function AuthScreen({
       fullName: name,
       email,
       password,
-      stickUserName: "Pak Budi",
-      deviceName: "Tongkat Pak Budi",
+      stickUserName: stickUser,
+      deviceName: stickUser,
       stickCode: code,
     };
 
@@ -201,7 +178,7 @@ export default function AuthScreen({
     onLoginSuccess(newAccount, true);
   }
 
-  function handleSendResetCode(e: React.FormEvent) {
+  async function handleSendResetCode(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
@@ -211,6 +188,7 @@ export default function AuthScreen({
       setErrorMsg("Masukkan alamat Gmail yang terdaftar.");
       return;
     }
+
     const accounts = loadAccounts();
     const exists = accounts.some((acc) => acc.email.toLowerCase() === email);
     if (!exists) {
@@ -218,22 +196,64 @@ export default function AuthScreen({
       return;
     }
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedCode(code);
-    setForgotStep(2);
-    setInfoMsg(`Kode verifikasi Anda: ${code}`);
+    setSendingCode(true);
+    try {
+      const res = await fetch("/api/send-reset-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        token?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.token) {
+        setErrorMsg(
+          data.error || "Gagal mengirim kode verifikasi ke Gmail Anda."
+        );
+        return;
+      }
+      setResetToken(data.token);
+      setForgotStep(2);
+      setInfoMsg(`Kode verifikasi 6 digit telah dikirim ke ${email}.`);
+    } catch {
+      setErrorMsg("Terjadi kesalahan jaringan saat mengirim kode verifikasi.");
+    } finally {
+      setSendingCode(false);
+    }
   }
 
-  function handleVerifyResetCode(e: React.FormEvent) {
+  async function handleVerifyResetCode(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
 
-    if (verifyCodeInput.trim() !== generatedCode) {
-      setErrorMsg("Kode verifikasi 6 digit tidak sesuai.");
+    const email = forgotEmail.trim().toLowerCase();
+    const code = verifyCodeInput.trim();
+    if (code.length !== 6) {
+      setErrorMsg("Masukkan 6 digit kode verifikasi dari Gmail Anda.");
       return;
     }
-    setInfoMsg("");
-    setForgotStep(3);
+
+    setVerifyingCode(true);
+    try {
+      const res = await fetch("/api/verify-reset-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code, token: resetToken }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setErrorMsg(data.error || "Kode verifikasi 6 digit tidak sesuai.");
+        return;
+      }
+      setInfoMsg("");
+      setForgotStep(3);
+    } catch {
+      setErrorMsg("Terjadi kesalahan saat memverifikasi kode.");
+    } finally {
+      setVerifyingCode(false);
+    }
   }
 
   function handleSaveNewPassword(e: React.FormEvent) {
@@ -262,8 +282,6 @@ export default function AuthScreen({
     switchView("login");
     setInfoMsg("Password berhasil diperbarui. Silakan masuk kembali.");
   }
-
-  const previewName = loginStickUserName.trim() || "Pak Budi";
 
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors">
@@ -325,7 +343,7 @@ export default function AuthScreen({
                 <div className="bg-white dark:bg-[#252c37] rounded-2xl p-4 text-[#1b2028] dark:text-white shadow-sm border border-[#e8e2d2] dark:border-[#343e4d]">
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-bold text-xs sm:text-sm">
-                      Tongkat {previewName}
+                      Pak Budi
                     </span>
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1b2028] dark:text-[#e7dec8]">
                       <span className="w-2 h-2 rounded-full bg-[#1b2028] dark:bg-[#e7dec8]" />
@@ -339,7 +357,7 @@ export default function AuthScreen({
                       coords={coords}
                       darkMode={darkMode}
                       visible={true}
-                      label={previewName}
+                      label="Pak Budi"
                     />
                   </div>
 
@@ -422,9 +440,9 @@ export default function AuthScreen({
 
         {/* Right Form Panel */}
         <section className="lg:col-span-7 w-full max-w-[460px] mx-auto">
-          {/* ================= LOGIN VIEW ================= */}
+          {/* ================= LOGIN VIEW (HANYA GMAIL & PASSWORD) ================= */}
           {view === "login" && (
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <form onSubmit={handleLoginSubmit} className="space-y-5">
               {/* Stepper */}
               <div className="flex items-center gap-3 text-[11px] font-semibold mb-4">
                 <span className="text-[#1b2028] dark:text-white">01 Akun</span>
@@ -461,7 +479,7 @@ export default function AuthScreen({
                 </div>
               )}
 
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                     Alamat Gmail
@@ -474,7 +492,7 @@ export default function AuthScreen({
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="nama@gmail.com"
                       autoComplete="email"
-                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                     />
                   </div>
                 </div>
@@ -491,7 +509,7 @@ export default function AuthScreen({
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Masukkan password"
                       autoComplete="current-password"
-                      className="w-full h-11 pl-11 pr-11 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      className="w-full h-12 pl-11 pr-11 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                     />
                     <button
                       type="button"
@@ -505,51 +523,9 @@ export default function AuthScreen({
                     </button>
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Nama pengguna tongkat
-                  </label>
-                  <div className="relative">
-                    <i className="far fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
-                    <input
-                      type="text"
-                      value={loginStickUserName}
-                      onChange={(e) => setLoginStickUserName(e.target.value)}
-                      placeholder="Contoh: Pak Budi"
-                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    ID Tongkat
-                  </label>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <i className="fas fa-qrcode absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
-                      <input
-                        type="text"
-                        value={loginStickId}
-                        onChange={(e) => setLoginStickId(e.target.value)}
-                        placeholder="Contoh: TJ-024"
-                        className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openQrScanner("login")}
-                      className="px-3.5 h-11 rounded-xl bg-[#f3efe4] hover:bg-[#e7dec8] dark:bg-[#252c37] dark:hover:bg-[#2b3340] border border-[#e8e2d2] dark:border-[#343e4d] text-[#1b2028] dark:text-[#e7dec8] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                    >
-                      <i className="fas fa-qrcode text-sm" />
-                      <span>Pindai QR</span>
-                    </button>
-                  </div>
-                </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs pt-0.5">
+              <div className="flex items-center justify-between text-xs">
                 <label className="inline-flex items-center gap-2 text-[#4e535e] dark:text-slate-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -582,11 +558,11 @@ export default function AuthScreen({
             </form>
           )}
 
-          {/* ================= REGISTER VIEW ================= */}
+          {/* ================= REGISTER VIEW (BELUM PUNYA AKUN) ================= */}
           {view === "register" && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-4">
+            <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
               {/* Stepper */}
-              <div className="flex items-center gap-3 text-[11px] font-semibold mb-4">
+              <div className="flex items-center gap-3 text-[11px] font-semibold mb-3">
                 <span className="text-[#1b2028] dark:text-white">01 Akun</span>
                 <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
                 <span className="text-[#1b2028] dark:text-white">
@@ -604,7 +580,7 @@ export default function AuthScreen({
                   <br />
                   langkah mereka.
                 </h2>
-                <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-2">
+                <p className="text-sm text-[#5b616e] dark:text-slate-400 mt-1.5">
                   Lengkapi data diri dan hubungkan tongkat Anda.
                 </p>
               </div>
@@ -612,6 +588,12 @@ export default function AuthScreen({
               {errorMsg && (
                 <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300">
                   {errorMsg}
+                </div>
+              )}
+
+              {infoMsg && (
+                <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#e8e2d2] dark:border-[#343e4d] text-xs text-[#1b2028] dark:text-[#e7dec8]">
+                  {infoMsg}
                 </div>
               )}
 
@@ -651,6 +633,22 @@ export default function AuthScreen({
 
               <div>
                 <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                  Nama pengguna tongkat
+                </label>
+                <div className="relative">
+                  <i className="far fa-id-badge absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                  <input
+                    type="text"
+                    value={stickUserName}
+                    onChange={(e) => setStickUserName(e.target.value)}
+                    placeholder="Contoh: Budi"
+                    className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
                   Password
                 </label>
                 <div className="relative">
@@ -678,7 +676,7 @@ export default function AuthScreen({
 
               <div>
                 <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
-                  Kode tongkat
+                  ID Tongkat
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
@@ -693,19 +691,20 @@ export default function AuthScreen({
                   </div>
                   <button
                     type="button"
-                    onClick={() => openQrScanner("register")}
+                    onClick={() => setQrOpen(true)}
                     className="px-3.5 h-11 rounded-xl bg-[#f3efe4] hover:bg-[#e7dec8] dark:bg-[#252c37] dark:hover:bg-[#2b3340] border border-[#e8e2d2] dark:border-[#343e4d] text-[#1b2028] dark:text-[#e7dec8] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                   >
                     <i className="fas fa-qrcode text-sm" />
                     <span>Pindai QR</span>
                   </button>
                 </div>
-                <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1.5">
-                  Kode ada pada tongkat dan dapat diubah di Pengaturan.
+                <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
+                  Masukkan ID atau pindai QR/barcode pada tongkat. Dapat diubah
+                  di Pengaturan.
                 </p>
               </div>
 
-              <p className="text-[11px] text-[#5b616e] dark:text-slate-400 leading-relaxed pt-1">
+              <p className="text-[11px] text-[#5b616e] dark:text-slate-400 leading-relaxed pt-0.5">
                 Dengan mendaftar, Anda menyetujui Syarat layanan dan Kebijakan
                 privasi TemanJalan.
               </p>
@@ -719,7 +718,7 @@ export default function AuthScreen({
             </form>
           )}
 
-          {/* ================= FORGOT PASSWORD (3-STEP) ================= */}
+          {/* ================= FORGOT PASSWORD (3-STEP REAL GMAIL OTP) ================= */}
           {view === "forgot" && (
             <div className="space-y-5">
               {/* Pill Stepper */}
@@ -795,9 +794,10 @@ export default function AuthScreen({
 
                   <button
                     type="submit"
-                    className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
+                    disabled={sendingCode}
+                    className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] disabled:opacity-60 dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
                   >
-                    Kirim kode
+                    {sendingCode ? "Mengirim kode..." : "Kirim kode"}
                   </button>
 
                   <div className="text-center">
@@ -849,9 +849,10 @@ export default function AuthScreen({
 
                   <button
                     type="submit"
-                    className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
+                    disabled={verifyingCode}
+                    className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] disabled:opacity-60 dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
                   >
-                    Verifikasi kode
+                    {verifyingCode ? "Memverifikasi..." : "Verifikasi kode"}
                   </button>
 
                   <div className="flex items-center justify-between text-xs font-bold text-[#1b2028] dark:text-white">
@@ -950,7 +951,7 @@ export default function AuthScreen({
         </div>
       </footer>
 
-      {/* QR Code Scanner Modal */}
+      {/* QR / Barcode Scanner Modal */}
       <QrScannerModal
         open={qrOpen}
         onClose={() => setQrOpen(false)}
