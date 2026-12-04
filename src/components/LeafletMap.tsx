@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type L from "leaflet";
 import type { Coords, MapProvider } from "@/types/teman-jalan";
 
-export type MapMode = "pantau" | "sekitar" | "rute" | "rekap" | "sos";
+export type MapMode = "beranda" | "preview" | "rute" | "rekap" | "sos";
 
 interface LeafletMapProps {
   mode: MapMode;
@@ -12,11 +12,13 @@ interface LeafletMapProps {
   trail?: [number, number][];
   sosActive?: boolean;
   darkMode: boolean;
-  mapProvider: MapProvider;
-  mapApiKey: string;
-  customTileUrl: string;
+  mapProvider?: MapProvider;
+  mapApiKey?: string;
+  customTileUrl?: string;
   visible: boolean;
   recenterTrigger?: number;
+  label?: string;
+  className?: string;
 }
 
 declare global {
@@ -134,11 +136,13 @@ export default function LeafletMap({
   trail = [],
   sosActive = false,
   darkMode,
-  mapProvider,
-  mapApiKey,
-  customTileUrl,
+  mapProvider = "osm",
+  mapApiKey = "",
+  customTileUrl = "",
   visible,
   recenterTrigger = 0,
+  label = "Pak Budi",
+  className,
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletRef = useRef<typeof L | null>(null);
@@ -157,9 +161,16 @@ export default function LeafletMap({
       if (cancelled || !containerRef.current) return;
 
       leafletRef.current = leaflet;
-      const zoom = mode === "sos" ? 17 : 16;
+      const isPreview = mode === "preview";
+      const zoom = mode === "sos" ? 17 : isPreview ? 15 : 16;
       const map = leaflet
-        .map(containerRef.current, { zoomControl: false })
+        .map(containerRef.current, {
+          zoomControl: false,
+          attributionControl: !isPreview,
+          dragging: !isPreview,
+          scrollWheelZoom: !isPreview,
+          doubleClickZoom: !isPreview,
+        })
         .setView([coords.lat, coords.lng], zoom);
 
       const { url, opt } = getTileLayerConfig(
@@ -170,24 +181,24 @@ export default function LeafletMap({
       );
       tileRef.current = leaflet.tileLayer(url, opt).addTo(map);
 
-      if (mode === "pantau" || mode === "sekitar" || mode === "rute") {
+      if (mode === "beranda" || mode === "rute") {
         leaflet.control.zoom({ position: "bottomright" }).addTo(map);
       }
 
-      const label = mode === "rekap" ? "Taman Dago" : "Pak Budi";
-      const isSosMarker = (mode === "pantau" || mode === "sos") && sosActive;
+      const pinLabel = mode === "rekap" ? "Taman Dago" : label;
+      const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
       const personMarker = leaflet
         .marker([coords.lat, coords.lng], {
-          icon: createPersonIcon(leaflet, label, isSosMarker),
+          icon: createPersonIcon(leaflet, pinLabel, isSosMarker),
         })
         .addTo(map);
 
       markerRef.current = personMarker;
 
-      if (mode === "pantau") {
+      if (mode === "beranda") {
         polylineRef.current = leaflet
           .polyline(trail, {
-            color: "#093c3b",
+            color: darkMode ? "#c84b76" : "#112238",
             weight: 4,
             opacity: 0.85,
             lineJoin: "round",
@@ -197,16 +208,14 @@ export default function LeafletMap({
         window.marker = personMarker;
       }
 
-      if (mode === "sekitar") {
-        addPoiMarker(leaflet, map, -6.8895, 107.6102, "Taman Dago", "tree", "#1b7d6d");
-        addPoiMarker(leaflet, map, -6.8924, 107.6085, "Apotek Dago", "plus", "#b45309");
-        addPoiMarker(leaflet, map, -6.888, 107.612, "Puskesmas Dago", "hospital", "#1d4ed8");
-      }
-
       if (mode === "rute" || mode === "rekap") {
-        addPoiMarker(leaflet, map, -6.8924, 107.6085, "Apotek Dago", "plus", "#b45309");
+        addPoiMarker(leaflet, map, -6.8924, 107.6085, "Apotek Dago", "plus", "#78223a");
         leaflet
-          .polyline(ROUTE_PTS, { color: "#093c3b", weight: 5, opacity: 0.9 })
+          .polyline(ROUTE_PTS, {
+            color: darkMode ? "#c84b76" : "#112238",
+            weight: 5,
+            opacity: 0.9,
+          })
           .addTo(map);
       }
 
@@ -244,11 +253,17 @@ export default function LeafletMap({
       map.removeLayer(tileRef.current);
     }
     tileRef.current = leaflet.tileLayer(url, opt).addTo(map);
+
+    if (polylineRef.current) {
+      polylineRef.current.setStyle({
+        color: darkMode ? "#c84b76" : "#112238",
+      });
+    }
   }, [mapProvider, darkMode, mapApiKey, customTileUrl]);
 
   // Update marker position & camera pan when coords change
   useEffect(() => {
-    if (mode === "rekap") return;
+    if (mode === "rekap" || mode === "preview") return;
     const map = mapRef.current;
     const marker = markerRef.current;
     if (!map || !marker) return;
@@ -256,27 +271,27 @@ export default function LeafletMap({
     const posisiBaru: [number, number] = [coords.lat, coords.lng];
     marker.setLatLng(posisiBaru);
 
-    if (mode === "pantau" || (mode === "sos" && sosActive)) {
+    if (mode === "beranda" || (mode === "sos" && sosActive)) {
       map.panTo(posisiBaru, { animate: true, duration: 0.8 });
     }
   }, [coords.lat, coords.lng, mode, sosActive]);
 
-  // Update trail polyline on pantau map
+  // Update trail polyline on beranda map
   useEffect(() => {
-    if (mode === "pantau" && polylineRef.current) {
+    if (mode === "beranda" && polylineRef.current) {
       polylineRef.current.setLatLngs(trail);
     }
   }, [trail, mode]);
 
   // Update SOS marker styling
   useEffect(() => {
-    if (mode !== "pantau" && mode !== "sos") return;
+    if (mode !== "beranda" && mode !== "sos") return;
     const leaflet = leafletRef.current;
     const marker = markerRef.current;
     if (!leaflet || !marker) return;
 
-    marker.setIcon(createPersonIcon(leaflet, "Pak Budi", sosActive));
-  }, [sosActive, mode]);
+    marker.setIcon(createPersonIcon(leaflet, label, sosActive));
+  }, [sosActive, mode, label]);
 
   // Observe container resize so Leaflet never renders grey/offset tiles
   useEffect(() => {
@@ -299,9 +314,8 @@ export default function LeafletMap({
       if (!map) return;
       map.invalidateSize(true);
       if (mode !== "rekap") {
-        map.setView([coords.lat, coords.lng], mode === "sos" ? 17 : 16, {
-          animate: false,
-        });
+        const zoom = mode === "sos" ? 17 : mode === "preview" ? 15 : 16;
+        map.setView([coords.lat, coords.lng], zoom, { animate: false });
       }
     }, 120);
     return () => clearTimeout(t);
@@ -313,5 +327,13 @@ export default function LeafletMap({
     mapRef.current.setView([coords.lat, coords.lng], 16, { animate: true });
   }, [recenterTrigger, coords.lat, coords.lng]);
 
-  return <div ref={containerRef} className="tj-map-container" />;
+  return (
+    <div
+      ref={containerRef}
+      className={
+        className ||
+        (mode === "preview" ? "tj-map-preview" : "tj-map-container")
+      }
+    />
+  );
 }

@@ -15,7 +15,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "TemanJalan — Ruang Keluarga",
+  title: "temanjalan — Pendamping Perjalanan",
   description:
     "Dashboard IoT Real-Time Smart Blind Stick (Tongkat Bantu Jalan Tunanetra) terintegrasi ESP32 dan Firebase Realtime Database.",
 };
@@ -44,7 +44,7 @@ export default function RootLayout({
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
         />
       </head>
-      <body className="bg-[#f6f8f7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen antialiased select-none transition-colors duration-300">
+      <body className="bg-[#f4f5f7] dark:bg-[#09090b] text-[#112238] dark:text-[#f4f4f5] min-h-screen antialiased transition-colors duration-200">
         {children}
       </body>
     </html>

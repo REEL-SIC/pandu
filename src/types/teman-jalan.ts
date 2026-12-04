@@ -1,15 +1,25 @@
 export type TabId =
-  | "pantau"
+  | "beranda"
   | "kamera"
-  | "sekitar"
   | "rute"
   | "riwayat"
   | "detail-rekap"
-  | "sos";
+  | "sos"
+  | "pengaturan";
+
+export type AuthView = "login" | "register";
 
 export type MapProvider = "osm" | "carto" | "mapbox" | "stadia" | "custom";
 
 export type ConnectionState = "idle" | "online" | "waiting" | "error";
+
+export interface UserAccount {
+  fullName: string;
+  email: string;
+  password: string;
+  deviceName: string;
+  stickCode: string;
+}
 
 export interface Coords {
   lat: number;
