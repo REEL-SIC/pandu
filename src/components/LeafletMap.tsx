@@ -1,0 +1,291 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type L from "leaflet";
+import type { Coords, MapProvider } from "@/types/teman-jalan";
+
+export type MapMode = "pantau" | "sekitar" | "rute" | "rekap" | "sos";
+
+interface LeafletMapProps {
+  mode: MapMode;
+  coords: Coords;
+  trail?: [number, number][];
+  sosActive?: boolean;
+  darkMode: boolean;
+  mapProvider: MapProvider;
+  mapApiKey: string;
+  customTileUrl: string;
+  visible: boolean;
+  recenterTrigger?: number;
+}
+
+declare global {
+  interface Window {
+    map?: L.Map;
+    marker?: L.Marker;
+  }
+}
+
+const ROUTE_PTS: [number, number][] = [
+  [-6.8905, 107.6105],
+  [-6.8918, 107.611],
+  [-6.8924, 107.6085],
+];
+
+function getTileLayerConfig(
+  provider: MapProvider,
+  darkMode: boolean,
+  apiKey: string,
+  customTileUrl: string
+): { url: string; opt: L.TileLayerOptions } {
+  let url = "";
+  const opt: L.TileLayerOptions = {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors",
+  };
+
+  switch (provider) {
+    case "osm":
+      url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+      opt.subdomains = ["a", "b", "c"];
+      break;
+    case "carto":
+      url = darkMode
+        ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+      opt.subdomains = "abcd";
+      opt.attribution = "&copy; OSM &copy; CARTO";
+      break;
+    case "mapbox": {
+      const mbKey = apiKey || "pk.placeholder";
+      const mbStyle = darkMode ? "dark-v11" : "streets-v11";
+      url = `https://api.mapbox.com/styles/v1/mapbox/${mbStyle}/tiles/{z}/{x}/{y}?access_token=${mbKey}`;
+      opt.tileSize = 512;
+      opt.zoomOffset = -1;
+      opt.attribution = "&copy; Mapbox &copy; OSM";
+      break;
+    }
+    case "stadia": {
+      const stKey = apiKey ? `?api_key=${apiKey}` : "";
+      const stStyle = darkMode ? "alidade_smooth_dark" : "alidade_smooth";
+      url = `https://tiles.stadiamaps.com/tiles/${stStyle}/{z}/{x}/{y}{r}.png${stKey}`;
+      opt.attribution = "&copy; Stadia Maps &copy; OSM";
+      break;
+    }
+    case "custom":
+      url =
+        customTileUrl || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+      if (apiKey) {
+        url = url.replace("{key}", apiKey).replace("{apiKey}", apiKey);
+      }
+      break;
+    default:
+      url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+      break;
+  }
+
+  return { url, opt };
+}
+
+function createPersonIcon(leaflet: typeof L, label: string, isSos: boolean) {
+  return leaflet.divIcon({
+    className: "custom-person-marker",
+    html: `
+      <div class="person-pin ${isSos ? "sos" : ""}">${label}</div>
+      <div class="pin-dot ${isSos ? "sos" : ""}"></div>
+    `,
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+  });
+}
+
+function addPoiMarker(
+  leaflet: typeof L,
+  map: L.Map,
+  lat: number,
+  lng: number,
+  title: string,
+  iconName: string,
+  color: string
+) {
+  const html = `
+    <div style="background: white; border: 2px solid ${color}; border-radius: 12px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: bold; color: ${color}; transform: translate(-50%, -100%); white-space: nowrap;">
+      <i class="fas fa-${iconName}"></i> ${title}
+    </div>
+  `;
+  const icon = leaflet.divIcon({
+    className: "custom-person-marker",
+    html,
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+  });
+  return leaflet.marker([lat, lng], { icon }).addTo(map);
+}
+
+export default function LeafletMap({
+  mode,
+  coords,
+  trail = [],
+  sosActive = false,
+  darkMode,
+  mapProvider,
+  mapApiKey,
+  customTileUrl,
+  visible,
+  recenterTrigger = 0,
+}: LeafletMapProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const leafletRef = useRef<typeof L | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const tileRef = useRef<L.TileLayer | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const polylineRef = useRef<L.Polyline | null>(null);
+
+  // Initialize Leaflet map once on client
+  useEffect(() => {
+    let cancelled = false;
+
+    async function setupMap() {
+      if (!containerRef.current || mapRef.current) return;
+      const leaflet = (await import("leaflet")).default;
+      if (cancelled || !containerRef.current) return;
+
+      leafletRef.current = leaflet;
+      const zoom = mode === "sos" ? 17 : 16;
+      const map = leaflet
+        .map(containerRef.current, { zoomControl: false })
+        .setView([coords.lat, coords.lng], zoom);
+
+      const { url, opt } = getTileLayerConfig(
+        mapProvider,
+        darkMode,
+        mapApiKey,
+        customTileUrl
+      );
+      tileRef.current = leaflet.tileLayer(url, opt).addTo(map);
+
+      if (mode === "pantau" || mode === "sekitar" || mode === "rute") {
+        leaflet.control.zoom({ position: "bottomright" }).addTo(map);
+      }
+
+      const label = mode === "rekap" ? "Taman Dago" : "Pak Budi";
+      const isSosMarker = (mode === "pantau" || mode === "sos") && sosActive;
+      const personMarker = leaflet
+        .marker([coords.lat, coords.lng], {
+          icon: createPersonIcon(leaflet, label, isSosMarker),
+        })
+        .addTo(map);
+
+      markerRef.current = personMarker;
+
+      if (mode === "pantau") {
+        polylineRef.current = leaflet
+          .polyline(trail, {
+            color: "#093c3b",
+            weight: 4,
+            opacity: 0.85,
+            lineJoin: "round",
+          })
+          .addTo(map);
+        window.map = map;
+        window.marker = personMarker;
+      }
+
+      if (mode === "sekitar") {
+        addPoiMarker(leaflet, map, -6.8895, 107.6102, "Taman Dago", "tree", "#1b7d6d");
+        addPoiMarker(leaflet, map, -6.8924, 107.6085, "Apotek Dago", "plus", "#b45309");
+        addPoiMarker(leaflet, map, -6.888, 107.612, "Puskesmas Dago", "hospital", "#1d4ed8");
+      }
+
+      if (mode === "rute" || mode === "rekap") {
+        addPoiMarker(leaflet, map, -6.8924, 107.6085, "Apotek Dago", "plus", "#b45309");
+        leaflet
+          .polyline(ROUTE_PTS, { color: "#093c3b", weight: 5, opacity: 0.9 })
+          .addTo(map);
+      }
+
+      mapRef.current = map;
+    }
+
+    setupMap();
+
+    return () => {
+      cancelled = true;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+        tileRef.current = null;
+        markerRef.current = null;
+        polylineRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
+  // Update tiles when theme or provider changes
+  useEffect(() => {
+    const map = mapRef.current;
+    const leaflet = leafletRef.current;
+    if (!map || !leaflet) return;
+
+    const { url, opt } = getTileLayerConfig(
+      mapProvider,
+      darkMode,
+      mapApiKey,
+      customTileUrl
+    );
+    if (tileRef.current) {
+      map.removeLayer(tileRef.current);
+    }
+    tileRef.current = leaflet.tileLayer(url, opt).addTo(map);
+  }, [mapProvider, darkMode, mapApiKey, customTileUrl]);
+
+  // Update marker position & camera pan when coords change
+  useEffect(() => {
+    if (mode === "rekap") return;
+    const map = mapRef.current;
+    const marker = markerRef.current;
+    if (!map || !marker) return;
+
+    const posisiBaru: [number, number] = [coords.lat, coords.lng];
+    marker.setLatLng(posisiBaru);
+
+    if (mode === "pantau" || (mode === "sos" && sosActive)) {
+      map.panTo(posisiBaru, { animate: true, duration: 0.8 });
+    }
+  }, [coords.lat, coords.lng, mode, sosActive]);
+
+  // Update trail polyline on pantau map
+  useEffect(() => {
+    if (mode === "pantau" && polylineRef.current) {
+      polylineRef.current.setLatLngs(trail);
+    }
+  }, [trail, mode]);
+
+  // Update SOS marker styling
+  useEffect(() => {
+    if (mode !== "pantau" && mode !== "sos") return;
+    const leaflet = leafletRef.current;
+    const marker = markerRef.current;
+    if (!leaflet || !marker) return;
+
+    marker.setIcon(createPersonIcon(leaflet, "Pak Budi", sosActive));
+  }, [sosActive, mode]);
+
+  // Invalidate map size when tab becomes visible
+  useEffect(() => {
+    if (!visible || !mapRef.current) return;
+    const t = setTimeout(() => {
+      mapRef.current?.invalidateSize();
+    }, 100);
+    return () => clearTimeout(t);
+  }, [visible]);
+
+  // Recenter map on explicit trigger
+  useEffect(() => {
+    if (recenterTrigger === 0 || !mapRef.current) return;
+    mapRef.current.setView([coords.lat, coords.lng], 16, { animate: true });
+  }, [recenterTrigger, coords.lat, coords.lng]);
+
+  return <div ref={containerRef} className="tj-map-container" />;
+}
