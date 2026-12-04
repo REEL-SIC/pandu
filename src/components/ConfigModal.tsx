@@ -75,7 +75,7 @@ export default function ConfigModal({
   const handleReset = () => {
     onReset();
     setFbInput("");
-    setProvider("carto");
+    setProvider("osm");
     setApiKey("");
     setCustomUrl("");
     setStatus({ type: "info", msg: "Pengaturan direset ke default" });

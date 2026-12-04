@@ -46,8 +46,14 @@ function getTileLayerConfig(
 
   switch (provider) {
     case "osm":
-      url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-      opt.subdomains = ["a", "b", "c"];
+      if (darkMode) {
+        url = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+        opt.subdomains = "abcd";
+        opt.attribution = "&copy; OpenStreetMap contributors &copy; CARTO";
+      } else {
+        url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+        opt.subdomains = ["a", "b", "c"];
+      }
       break;
     case "carto":
       url = darkMode
@@ -272,14 +278,34 @@ export default function LeafletMap({
     marker.setIcon(createPersonIcon(leaflet, "Pak Budi", sosActive));
   }, [sosActive, mode]);
 
-  // Invalidate map size when tab becomes visible
+  // Observe container resize so Leaflet never renders grey/offset tiles
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (mapRef.current && el.clientWidth > 0 && el.clientHeight > 0) {
+        mapRef.current.invalidateSize(false);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Invalidate map size & recenter when tab becomes visible
   useEffect(() => {
     if (!visible || !mapRef.current) return;
     const t = setTimeout(() => {
-      mapRef.current?.invalidateSize();
-    }, 100);
+      const map = mapRef.current;
+      if (!map) return;
+      map.invalidateSize(true);
+      if (mode !== "rekap") {
+        map.setView([coords.lat, coords.lng], mode === "sos" ? 17 : 16, {
+          animate: false,
+        });
+      }
+    }, 120);
     return () => clearTimeout(t);
-  }, [visible]);
+  }, [visible, mode, coords.lat, coords.lng]);
 
   // Recenter map on explicit trigger
   useEffect(() => {

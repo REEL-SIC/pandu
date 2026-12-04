@@ -1,8 +1,17 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import LeafletMap from "@/components/LeafletMap";
+import dynamic from "next/dynamic";
 import ConfigModal from "@/components/ConfigModal";
+
+const LeafletMap = dynamic(() => import("@/components/LeafletMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="tj-map-container flex items-center justify-center bg-slate-100 dark:bg-slate-900 text-xs font-semibold text-slate-400">
+      Memuat peta Leaflet + OpenStreetMap...
+    </div>
+  ),
+});
 import {
   DEFAULT_COORDS,
   DEFAULT_FIREBASE_URL,
@@ -46,7 +55,7 @@ export default function TemanJalanApp() {
 
   // Settings
   const [firebaseUrl, setFirebaseUrl] = useState<string>(DEFAULT_FIREBASE_URL);
-  const [mapProvider, setMapProvider] = useState<MapProvider>("carto");
+  const [mapProvider, setMapProvider] = useState<MapProvider>("osm");
   const [mapApiKey, setMapApiKey] = useState<string>("");
   const [customTileUrl, setCustomTileUrl] = useState<string>("");
 
@@ -449,7 +458,7 @@ export default function TemanJalanApp() {
     localStorage.removeItem("tj-map-apikey");
     localStorage.removeItem("tj-map-customurl");
     setFirebaseUrl("");
-    setMapProvider("carto");
+    setMapProvider("osm");
     setMapApiKey("");
     setCustomTileUrl("");
     setConnState("idle");
