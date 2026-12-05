@@ -871,7 +871,7 @@ export default function TemanJalanApp() {
   }
 
   return (
-    <div className="h-[100dvh] overflow-hidden flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors animate-fade-in">
+    <div className="fixed inset-0 overflow-hidden overscroll-none flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors animate-fade-in">
       {/* Hidden shared file input for gallery avatar upload (Desktop & Mobile) */}
       <input
         ref={avatarInputRef}
@@ -1417,7 +1417,7 @@ export default function TemanJalanApp() {
                 </div>
               )}
 
-              {/* Rounded Swipeable Bottom Sheet (ONLY this sheet swipes up/down; bottom bar stays locked!) */}
+              {/* Rounded Swipeable Bottom Sheet (ONLY this sheet swipes up/down; bottom bar & header stay locked!) */}
               <div
                 onTouchStart={(e) => {
                   sheetTouchStartYRef.current = e.touches[0].clientY;
@@ -1430,7 +1430,7 @@ export default function TemanJalanApp() {
                   if (deltaY > 35) setMobileSheetExpanded(false);
                   if (deltaY < -35) setMobileSheetExpanded(true);
                 }}
-                className="pointer-events-auto bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 animate-fade-in"
+                className="pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 animate-fade-in"
               >
                 <button
                   type="button"

@@ -17,6 +17,7 @@
 body {
   font-family: var(--font-plus-jakarta), var(--font-inter), system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
 }
 
 /* Explicit map container height so Leaflet never renders at 0px */
