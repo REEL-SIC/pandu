@@ -10,6 +10,7 @@ export type MapMode = "beranda" | "preview" | "rute" | "rekap" | "sos";
 interface LeafletMapProps {
   mode: MapMode;
   coords: Coords;
+  showMarker?: boolean;
   trail?: [number, number][];
   routePoints?: [number, number][];
   destination?: { lat: number; lng: number; name: string } | null;
@@ -141,6 +142,7 @@ function addTileLayerWithFallback(
 export default function LeafletMap({
   mode,
   coords,
+  showMarker = true,
   trail = [],
   routePoints = [],
   destination = null,
@@ -203,23 +205,26 @@ export default function LeafletMap({
       L.control.zoom({ position: "bottomright" }).addTo(map);
     }
 
-    const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
-    const personMarker = L.marker([coords.lat, coords.lng], {
-      icon: createPersonIcon(label, isSosMarker),
-    }).addTo(map);
-
-    markerRef.current = personMarker;
+    if (showMarker) {
+      const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
+      const personMarker = L.marker([coords.lat, coords.lng], {
+        icon: createPersonIcon(label, isSosMarker),
+      }).addTo(map);
+      markerRef.current = personMarker;
+      if (mode === "beranda") {
+        window.marker = personMarker;
+      }
+    }
 
     if (mode === "beranda") {
-      polylineRef.current = L.polyline(trail, {
-        color: darkMode ? "#e7dec8" : "#1b2028",
-        weight: 4,
-        opacity: 0.85,
+      polylineRef.current = L.polyline(showMarker ? trail : [], {
+        color: "#1a23ff",
+        weight: 6,
+        opacity: 0.9,
         lineCap: "round",
         lineJoin: "round",
       }).addTo(map);
       window.map = map;
-      window.marker = personMarker;
     }
 
     if (mode === "rute") {
@@ -275,20 +280,40 @@ export default function LeafletMap({
     }
 
     const lineColor = darkMode ? "#e7dec8" : "#1b2028";
-    if (polylineRef.current) {
-      polylineRef.current.setStyle({ color: lineColor });
-    }
     if (routePolylineRef.current) {
       routePolylineRef.current.setStyle({ color: lineColor });
     }
   }, [mapProvider, darkMode, mapApiKey, customTileUrl]);
 
-  // Update marker position & pan ONLY when coordinates actually change (preserves user zoom!)
+  // Add/remove or update marker position & pan ONLY when showMarker/coords change (preserves user zoom!)
   useEffect(() => {
     if (mode === "rekap" || mode === "preview") return;
     const map = mapRef.current;
-    const marker = markerRef.current;
-    if (!map || !marker) return;
+    if (!map) return;
+
+    if (!showMarker) {
+      if (markerRef.current) {
+        map.removeLayer(markerRef.current);
+        markerRef.current = null;
+      }
+      return;
+    }
+
+    const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
+    const posisiBaru: [number, number] = [coords.lat, coords.lng];
+
+    if (!markerRef.current) {
+      const m = L.marker(posisiBaru, {
+        icon: createPersonIcon(label, isSosMarker),
+      }).addTo(map);
+      markerRef.current = m;
+      if (mode === "beranda") {
+        window.marker = m;
+      }
+      prevCoordsRef.current = coords;
+      map.panTo(posisiBaru, { animate: true, duration: 0.8 });
+      return;
+    }
 
     const prev = prevCoordsRef.current;
     const moved =
@@ -296,20 +321,19 @@ export default function LeafletMap({
       Math.abs(coords.lng - prev.lng) > 0.000001;
     prevCoordsRef.current = coords;
 
-    const posisiBaru: [number, number] = [coords.lat, coords.lng];
-    marker.setLatLng(posisiBaru);
+    markerRef.current.setLatLng(posisiBaru);
 
     if (moved && (mode === "beranda" || (mode === "sos" && sosActive))) {
       map.panTo(posisiBaru, { animate: true, duration: 0.8 });
     }
-  }, [coords, mode, sosActive]);
+  }, [coords, mode, sosActive, showMarker, label]);
 
-  // Update trail polyline on beranda map
+  // Update trail polyline on beranda map (hidden when not connected / no trail)
   useEffect(() => {
     if (mode === "beranda" && polylineRef.current) {
-      polylineRef.current.setLatLngs(trail);
+      polylineRef.current.setLatLngs(showMarker && trail.length >= 2 ? trail : []);
     }
-  }, [trail, mode]);
+  }, [trail, mode, showMarker]);
 
   // Update real route polyline & destination marker on rute map; fitBounds ONLY ONCE per new route
   const destLat = destination?.lat ?? null;

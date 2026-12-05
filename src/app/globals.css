@@ -30,6 +30,16 @@ body {
   z-index: 0;
 }
 
+.tj-map-fullscreen {
+  height: 100%;
+  min-height: calc(100vh - 64px);
+  width: 100%;
+  display: block;
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+}
+
 .tj-map-preview {
   height: 170px;
   min-height: 170px;
@@ -38,6 +48,21 @@ body {
   position: relative;
   isolation: isolate;
   z-index: 0;
+}
+
+@keyframes tjFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: tjFadeIn 0.35s ease-out both;
 }
 
 @media (max-width: 640px) {
