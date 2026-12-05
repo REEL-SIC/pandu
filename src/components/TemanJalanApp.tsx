@@ -998,34 +998,40 @@ export default function TemanJalanApp() {
             {/* Main Left Card (Icon Rail + Active Panel) */}
             <section className="pointer-events-auto w-full max-w-[360px] bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl flex min-h-[460px] overflow-hidden animate-fade-in">
               {/* Left Vertical Icon Rail */}
-              <aside className="w-12 sm:w-14 border-r border-slate-200 dark:border-[#2a323e] py-8 flex flex-col items-center gap-6 shrink-0">
+              <aside className="w-16 border-r border-slate-200 dark:border-[#2a323e] py-7 px-1.5 flex flex-col items-center gap-4 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setActivePanel("cane");
                     setAccountModal("none");
                   }}
-                  aria-label="Status Tongkat"
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                  aria-label="Tongkat"
+                  className={`w-full py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                     activePanel === "cane"
                       ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
                       : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
                   }`}
                 >
                   <CaneIcon className="w-5 h-5" />
+                  <span className="text-[10px] font-semibold leading-none">
+                    Tongkat
+                  </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActivePanel("account")}
-                  aria-label="Account"
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                  aria-label="Akun"
+                  className={`w-full py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                     activePanel === "account"
                       ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
                       : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
                   }`}
                 >
                   <i className="far fa-user text-base" />
+                  <span className="text-[10px] font-semibold leading-none">
+                    Akun
+                  </span>
                 </button>
               </aside>
 
@@ -1858,7 +1864,7 @@ export default function TemanJalanApp() {
         </main>
       )}
 
-      {/* ================= MOBILE BOTTOM NAVIGATION BAR (3 ICONS — ALWAYS LOCKED AT BOTTOM) ================= */}
+      {/* ================= MOBILE BOTTOM NAVIGATION BAR (3 ICONS WITH LABELS — ALWAYS LOCKED AT BOTTOM) ================= */}
       <nav className="md:hidden shrink-0 z-30 h-16 bg-white dark:bg-[#12161d] border-t border-slate-200 dark:border-[#1f2630] grid grid-cols-3 items-center pb-safe">
         <button
           type="button"
@@ -1868,16 +1874,16 @@ export default function TemanJalanApp() {
             setAccountModal("none");
           }}
           aria-label="Tongkat"
-          className="h-full flex flex-col items-center justify-center gap-1 text-[#1b2028] dark:text-white cursor-pointer"
+          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+            screen === "dashboard" && activePanel === "cane"
+              ? "text-[#1b2028] dark:text-white"
+              : "text-slate-400 dark:text-slate-500"
+          }`}
         >
           <CaneIcon className="w-5 h-5" />
-          <span
-            className={`w-6 h-0.5 rounded-full transition-opacity ${
-              screen === "dashboard" && activePanel === "cane"
-                ? "bg-slate-400 dark:bg-slate-300 opacity-100"
-                : "opacity-0"
-            }`}
-          />
+          <span className="text-[10px] font-semibold leading-none">
+            Tongkat
+          </span>
         </button>
 
         <button
@@ -1887,7 +1893,11 @@ export default function TemanJalanApp() {
             setAccountModal("none");
           }}
           aria-label="Notifikasi"
-          className="h-full flex flex-col items-center justify-center gap-1 text-[#1b2028] dark:text-white cursor-pointer"
+          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+            screen === "notifications"
+              ? "text-[#1b2028] dark:text-white"
+              : "text-slate-400 dark:text-slate-500"
+          }`}
         >
           <span className="relative inline-flex">
             <i className="far fa-bell text-lg" />
@@ -1895,13 +1905,9 @@ export default function TemanJalanApp() {
               <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#12161d]" />
             )}
           </span>
-          <span
-            className={`w-6 h-0.5 rounded-full transition-opacity ${
-              screen === "notifications"
-                ? "bg-slate-400 dark:bg-slate-300 opacity-100"
-                : "opacity-0"
-            }`}
-          />
+          <span className="text-[10px] font-semibold leading-none">
+            Notifikasi
+          </span>
         </button>
 
         <button
@@ -1912,16 +1918,14 @@ export default function TemanJalanApp() {
             setAccountModal("none");
           }}
           aria-label="Akun"
-          className="h-full flex flex-col items-center justify-center gap-1 text-[#1b2028] dark:text-white cursor-pointer"
+          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+            screen === "dashboard" && activePanel === "account"
+              ? "text-[#1b2028] dark:text-white"
+              : "text-slate-400 dark:text-slate-500"
+          }`}
         >
           <i className="far fa-user text-lg" />
-          <span
-            className={`w-6 h-0.5 rounded-full transition-opacity ${
-              screen === "dashboard" && activePanel === "account"
-                ? "bg-slate-400 dark:bg-slate-300 opacity-100"
-                : "opacity-0"
-            }`}
-          />
+          <span className="text-[10px] font-semibold leading-none">Akun</span>
         </button>
       </nav>
 
