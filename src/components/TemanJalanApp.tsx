@@ -76,6 +76,7 @@ export default function TemanJalanApp() {
   const [screen, setScreen] = useState<AppScreen>("dashboard");
   const [activePanel, setActivePanel] = useState<InnerPanel>("cane");
   const [accountModal, setAccountModal] = useState<AccountModal>("none");
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
 
   // Account sub-card form states
   const [editFullName, setEditFullName] = useState("");
@@ -908,9 +909,9 @@ export default function TemanJalanApp() {
 
       {/* ================= SCREEN: MAIN MAP DASHBOARD (PDF 2–7) ================= */}
       {screen === "dashboard" && (
-        <main className="relative flex-1 w-full min-h-[calc(100vh-64px)] overflow-hidden">
+        <main className="relative flex-1 w-full min-h-[calc(100vh-64px)] overflow-y-auto md:overflow-hidden">
           {/* Full-screen Interactive Leaflet Map */}
-          <div className="absolute inset-0">
+          <div className="fixed md:absolute inset-0 top-16 md:top-0">
             <LeafletMap
               mode="beranda"
               coords={coords}
@@ -924,10 +925,28 @@ export default function TemanJalanApp() {
             />
           </div>
 
+          {/* Mobile Map/Panel Toggle Pill */}
+          <div className="md:hidden relative z-20 px-4 pt-3 flex justify-start pointer-events-none">
+            <button
+              type="button"
+              onClick={() => setMobilePanelOpen((v) => !v)}
+              className="pointer-events-auto px-3.5 h-9 rounded-full bg-white/95 dark:bg-[#1d232c]/95 border border-slate-200 dark:border-[#2a323e] shadow-md text-xs font-bold text-[#1b2028] dark:text-white inline-flex items-center gap-2 cursor-pointer"
+            >
+              <i
+                className={`fas ${mobilePanelOpen ? "fa-map" : "fa-sliders"} text-xs`}
+              />
+              <span>{mobilePanelOpen ? "Lihat peta penuh" : "Tampilkan panel"}</span>
+            </button>
+          </div>
+
           {/* Floating Left Panel + Optional Floating Account Sub-Card */}
-          <div className="relative z-20 pointer-events-none p-4 sm:p-6 flex flex-col md:flex-row items-start gap-5">
+          <div
+            className={`relative z-20 pointer-events-none p-4 sm:p-6 flex flex-col md:flex-row items-start gap-4 md:gap-5 ${
+              mobilePanelOpen ? "" : "hidden md:flex"
+            }`}
+          >
             {/* Main Left Card (Icon Rail + Active Panel) */}
-            <section className="pointer-events-auto w-full max-w-[360px] bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl flex min-h-[460px] overflow-hidden animate-fade-in">
+            <section className="pointer-events-auto w-full md:max-w-[360px] bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl flex md:min-h-[460px] overflow-hidden animate-fade-in">
               {/* Left Vertical Icon Rail */}
               <aside className="w-12 sm:w-14 border-r border-slate-200 dark:border-[#2a323e] py-8 flex flex-col items-center gap-6 shrink-0">
                 <button
