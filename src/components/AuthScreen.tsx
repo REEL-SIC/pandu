@@ -70,6 +70,7 @@ export default function AuthScreen({
 
   // Rotating feature card slide (0 = Jarak boleh jauh + Map, 1 = Satu koneksi + 3 poin)
   const [featureSlide, setFeatureSlide] = useState<0 | 1>(0);
+  const [isFormInView, setIsFormInView] = useState(false);
   const formSectionRef = useRef<HTMLElement | null>(null);
 
   // Feedback
@@ -81,6 +82,23 @@ export default function AuthScreen({
       setFeatureSlide((prev) => (prev === 0 ? 1 : 0));
     }, 5000);
     return () => clearInterval(id);
+  }, []);
+
+  // Track whether the form section is visible in viewport (for smart mobile header CTA)
+  useEffect(() => {
+    const el = formSectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setIsFormInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsFormInView(entry.isIntersecting);
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   function switchView(next: AuthView, scrollToForm = false) {
@@ -302,26 +320,40 @@ export default function AuthScreen({
     setInfoMsg("Password berhasil diperbarui. Silakan masuk kembali.");
   }
 
+  // Header CTA: on mobile when user hasn't scrolled to the form yet, show current form's CTA ("Buat akun") & scroll to it;
+  // once the form is visible (or on desktop), show the opposite CTA ("Masuk" / "Buat akun") to switch views.
+  const headerShowsCreate =
+    view === "register" ? !isFormInView : isFormInView;
+
+  function handleHeaderCtaClick() {
+    if (!isFormInView) {
+      formSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+      return;
+    }
+    switchView(view === "register" ? "login" : "register", true);
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors">
-      {/* Top Bar */}
-      <header className="w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between bg-white dark:bg-[#12161d] border-b border-transparent dark:border-[#1f2630]">
+      {/* Top Bar (sticky so smart CTA updates smoothly while scrolling on mobile) */}
+      <header className="sticky top-0 z-30 w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between bg-white/95 dark:bg-[#12161d]/95 backdrop-blur-xs border-b border-transparent dark:border-[#1f2630]">
         <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
           temanjalan
         </span>
 
         <div className="flex items-center gap-2 text-xs sm:text-sm">
           <span className="text-[#5b616e] dark:text-slate-400 hidden sm:inline">
-            {view === "register" ? "Sudah punya akun?" : "Belum punya akun?"}
+            {headerShowsCreate ? "Belum punya akun?" : "Sudah punya akun?"}
           </span>
           <button
             type="button"
-            onClick={() =>
-              switchView(view === "register" ? "login" : "register", true)
-            }
+            onClick={handleHeaderCtaClick}
             className="font-bold text-[#1b2028] dark:text-white hover:underline cursor-pointer"
           >
-            {view === "register" ? "Masuk" : "Buat akun"}
+            {headerShowsCreate ? "Buat akun" : "Masuk"}
           </button>
         </div>
       </header>
