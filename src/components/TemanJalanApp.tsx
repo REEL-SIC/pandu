@@ -76,7 +76,8 @@ export default function TemanJalanApp() {
   const [screen, setScreen] = useState<AppScreen>("dashboard");
   const [activePanel, setActivePanel] = useState<InnerPanel>("cane");
   const [accountModal, setAccountModal] = useState<AccountModal>("none");
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  const [mobileCameraOpen, setMobileCameraOpen] = useState(false);
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(true);
 
   // Account sub-card form states
   const [editFullName, setEditFullName] = useState("");
@@ -823,12 +824,13 @@ export default function TemanJalanApp() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors animate-fade-in">
-      {/* Top Bar: temanjalan (left) + Bell notification icon (right) */}
+      {/* Top Bar: temanjalan (left) + Bell notification icon (desktop only; on mobile bell is in bottom nav) */}
       <header className="sticky top-0 z-30 h-16 bg-white dark:bg-[#12161d] border-b border-slate-100 dark:border-[#1f2630] px-5 sm:px-8 flex items-center justify-between">
         <button
           type="button"
           onClick={() => {
             setScreen("dashboard");
+            setActivePanel("cane");
             setAccountModal("none");
           }}
           className="font-extrabold text-xl tracking-tight text-black dark:text-white cursor-pointer"
@@ -844,7 +846,7 @@ export default function TemanJalanApp() {
             )
           }
           aria-label="Notifikasi permintaan bantuan"
-          className="relative w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
+          className="hidden md:flex relative w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
         >
           <i className="far fa-bell text-lg" />
           {hasUnreadSos && (
@@ -853,9 +855,9 @@ export default function TemanJalanApp() {
         </button>
       </header>
 
-      {/* ================= SCREEN: NOTIFIKASI BANTUAN (PDF 1) ================= */}
+      {/* ================= SCREEN: NOTIFIKASI BANTUAN ================= */}
       {screen === "notifications" && (
-        <main className="flex-1 w-full max-w-[1000px] mx-auto px-5 sm:px-8 py-8 space-y-5 animate-fade-in">
+        <main className="flex-1 w-full max-w-[1000px] mx-auto px-5 sm:px-8 py-8 pb-24 md:pb-8 space-y-5 animate-fade-in">
           {sosAlerts.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 dark:border-[#2a323e] bg-slate-50 dark:bg-[#1d232c] p-10 text-center">
               <i className="far fa-bell text-2xl text-slate-400 mb-3 block" />
@@ -907,11 +909,15 @@ export default function TemanJalanApp() {
         </main>
       )}
 
-      {/* ================= SCREEN: MAIN MAP DASHBOARD (PDF 2–7) ================= */}
+      {/* ================= SCREEN: MAIN MAP DASHBOARD ================= */}
       {screen === "dashboard" && (
-        <main className="relative flex-1 w-full min-h-[calc(100vh-64px)] overflow-y-auto md:overflow-hidden">
-          {/* Full-screen Interactive Leaflet Map */}
-          <div className="fixed md:absolute inset-0 top-16 md:top-0">
+        <main className="relative flex-1 w-full min-h-[calc(100vh-64px)] overflow-hidden">
+          {/* Full-screen Interactive Leaflet Map (always mounted on desktop; mounted on mobile when on Cane tab) */}
+          <div
+            className={`absolute inset-0 ${
+              activePanel === "account" ? "hidden md:block" : "block"
+            }`}
+          >
             <LeafletMap
               mode="beranda"
               coords={coords}
@@ -925,28 +931,10 @@ export default function TemanJalanApp() {
             />
           </div>
 
-          {/* Mobile Map/Panel Toggle Pill */}
-          <div className="md:hidden relative z-20 px-4 pt-3 flex justify-start pointer-events-none">
-            <button
-              type="button"
-              onClick={() => setMobilePanelOpen((v) => !v)}
-              className="pointer-events-auto px-3.5 h-9 rounded-full bg-white/95 dark:bg-[#1d232c]/95 border border-slate-200 dark:border-[#2a323e] shadow-md text-xs font-bold text-[#1b2028] dark:text-white inline-flex items-center gap-2 cursor-pointer"
-            >
-              <i
-                className={`fas ${mobilePanelOpen ? "fa-map" : "fa-sliders"} text-xs`}
-              />
-              <span>{mobilePanelOpen ? "Lihat peta penuh" : "Tampilkan panel"}</span>
-            </button>
-          </div>
-
-          {/* Floating Left Panel + Optional Floating Account Sub-Card */}
-          <div
-            className={`relative z-20 pointer-events-none p-4 sm:p-6 flex flex-col md:flex-row items-start gap-4 md:gap-5 ${
-              mobilePanelOpen ? "" : "hidden md:flex"
-            }`}
-          >
+          {/* ================= DESKTOP FLOATING LEFT PANEL + SUB-CARDS (md:flex) ================= */}
+          <div className="hidden md:flex relative z-20 pointer-events-none p-6 flex-row items-start gap-5">
             {/* Main Left Card (Icon Rail + Active Panel) */}
-            <section className="pointer-events-auto w-full md:max-w-[360px] bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl flex md:min-h-[460px] overflow-hidden animate-fade-in">
+            <section className="pointer-events-auto w-full max-w-[360px] bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl flex min-h-[460px] overflow-hidden animate-fade-in">
               {/* Left Vertical Icon Rail */}
               <aside className="w-12 sm:w-14 border-r border-slate-200 dark:border-[#2a323e] py-8 flex flex-col items-center gap-6 shrink-0">
                 <button
@@ -1308,7 +1296,354 @@ export default function TemanJalanApp() {
             )}
           </div>
 
-          {/* Floating Top-Right SOS Card (PDF 3) — ONLY shown when sos_aktif === true from ESP32 */}
+          {/* ================= MOBILE CANE BOTTOM SHEET + CAMERA OVERLAY (< md) ================= */}
+          {activePanel === "cane" && (
+            <div className="md:hidden fixed left-0 right-0 bottom-16 z-20 pointer-events-none flex flex-col">
+              {/* Floating Camera Preview Card above bottom sheet (toggled by center camera button) */}
+              {mobileCameraOpen && (
+                <div className="px-4 pb-3 pointer-events-auto animate-fade-in">
+                  <div className="w-full max-w-[340px] aspect-[16/10] rounded-3xl overflow-hidden bg-slate-900 dark:bg-[#12161d] border border-slate-200 dark:border-[#2a323e] shadow-2xl flex items-center justify-center relative">
+                    {fotoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={fotoUrl}
+                        alt={`Kamera ${stickUserName}`}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="p-5 text-center">
+                        <i className="fas fa-video-slash text-slate-400 text-xl mb-2 block" />
+                        <p className="text-xs font-medium text-slate-300 leading-snug">
+                          Menunggu konfigurasi dari ESP32-CAM
+                        </p>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setMobileCameraOpen(false)}
+                      aria-label="Tutup kamera"
+                      className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-xs cursor-pointer"
+                    >
+                      <i className="fas fa-xmark" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Rounded Bottom Sheet */}
+              <div className="pointer-events-auto bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-5 pt-3 pb-4 animate-fade-in">
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetExpanded((v) => !v)}
+                  aria-label="Ubah ukuran panel"
+                  className="w-full flex justify-center pb-3 cursor-pointer"
+                >
+                  <span className="w-16 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 block" />
+                </button>
+
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h1 className="text-lg font-extrabold text-[#1b2028] dark:text-white truncate">
+                    {stickUserName}
+                  </h1>
+                  <span
+                    className={`text-xs font-bold shrink-0 ${
+                      isOnline
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {isOnline ? "Terhubung" : "Belum tersambung"}
+                  </span>
+                </div>
+
+                {mobileSheetExpanded && (
+                  <div className="space-y-3">
+                    {/* Green Route Card */}
+                    <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3 text-[#1b2028] dark:text-emerald-100">
+                      <p className="text-xs font-extrabold">
+                        {stickUserName} Sedang Menuju :
+                      </p>
+                      <p className="text-[11px] leading-relaxed mt-0.5 text-[#1b2028]/85 dark:text-emerald-200/90">
+                        {gpsActive && addressFull
+                          ? addressFull
+                          : "Belum ada rute"}
+                      </p>
+                    </div>
+
+                    {/* 3-Column Row: Baterai | Camera Toggle | Akurasi Lokasi */}
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="rounded-2xl bg-[#fef5e7] dark:bg-amber-950/40 px-2.5 py-3 text-center flex flex-col justify-center">
+                        <p className="text-[10px] font-medium text-[#1b2028] dark:text-amber-100">
+                          Baterai
+                        </p>
+                        <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
+                          {isOnline && battery !== null ? `${battery} %` : "--"}
+                        </p>
+                        <p className="text-[9px] text-[#5b616e] dark:text-amber-200/80 mt-0.5 leading-tight">
+                          {isOnline && battery !== null
+                            ? battery >= 25
+                              ? "cukup untuk perjalanan"
+                              : "baterai lemah"
+                            : "belum tersambung"}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setMobileCameraOpen((v) => !v)}
+                        aria-label="Buka atau tutup kamera"
+                        className={`rounded-2xl flex items-center justify-center transition-colors cursor-pointer ${
+                          mobileCameraOpen
+                            ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                            : "bg-slate-200 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
+                        }`}
+                      >
+                        <i className="fas fa-camera text-xl" />
+                      </button>
+
+                      <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-2.5 py-3 text-center flex flex-col justify-center">
+                        <p className="text-[10px] font-medium text-[#1b2028] dark:text-indigo-100">
+                          Akurasi Lokasi
+                        </p>
+                        <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
+                          {distanceFromStartM !== null
+                            ? formatDistance(distanceFromStartM)
+                            : "--"}
+                        </p>
+                        <p className="text-[9px] text-[#5b616e] dark:text-indigo-200/80 mt-0.5 leading-tight">
+                          {gpsActive ? "dari titik awal" : "belum ada data"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ================= MOBILE FULL-PAGE AKUN & SUB-PAGES (< md) ================= */}
+          {activePanel === "account" && (
+            <div className="md:hidden relative z-20 min-h-[calc(100vh-128px)] bg-white dark:bg-[#050608] px-5 pt-5 pb-24 animate-fade-in">
+              {accountModal === "none" && (
+                <div className="space-y-4">
+                  <h1 className="text-2xl font-extrabold text-[#1b2028] dark:text-white mb-2">
+                    Akun
+                  </h1>
+
+                  <button
+                    type="button"
+                    onClick={() => openAccountSubModal("profile")}
+                    className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center gap-4 text-left cursor-pointer"
+                  >
+                    <div className="w-11 h-11 rounded-full bg-slate-200 dark:bg-[#2b3340] flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
+                      <i className="fas fa-user text-base" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#1b2028] dark:text-white truncate">
+                        {currentUser.fullName}
+                      </p>
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400 truncate">
+                        {currentUser.email}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openAccountSubModal("password")}
+                    className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center gap-4 text-left cursor-pointer"
+                  >
+                    <i className="fas fa-key text-lg text-[#1b2028] dark:text-slate-200 w-7 text-center" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                        Password
+                      </p>
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                        Kelola Password Anda
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openAccountSubModal("cane-id")}
+                    className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center gap-4 text-left cursor-pointer"
+                  >
+                    <CaneIcon className="w-6 h-6 text-[#1b2028] dark:text-slate-200 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                        ID Tongkat &amp; Nama Pengguna
+                      </p>
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                        {stickCode}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDarkMode((d) => !d)}
+                    className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center gap-4 text-left cursor-pointer"
+                  >
+                    <i
+                      className={`far ${darkMode ? "fa-moon" : "fa-sun"} text-lg text-[#1b2028] dark:text-slate-200 w-7 text-center`}
+                    />
+                    <div>
+                      <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                        Tampilan
+                      </p>
+                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                        {darkMode ? "Gelap" : "Terang"}
+                      </p>
+                    </div>
+                  </button>
+
+                  <div className="pt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="text-sm font-bold text-[#991b1b] dark:text-red-400 cursor-pointer"
+                    >
+                      Keluar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {accountModal === "profile" && (
+                <form
+                  onSubmit={handleSaveProfile}
+                  className="space-y-5 pt-2 animate-fade-in"
+                >
+                  <div className="flex justify-center py-4">
+                    <div className="w-36 h-36 rounded-full bg-slate-200 dark:bg-[#2b3340] flex items-center justify-center text-slate-400 dark:text-slate-300">
+                      <i className="fas fa-user text-6xl" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-[#1b2028] dark:text-slate-200 mb-2">
+                      Nama lengkap
+                    </label>
+                    <input
+                      type="text"
+                      value={editFullName}
+                      onChange={(e) => setEditFullName(e.target.value)}
+                      className="w-full h-12 px-5 rounded-full bg-slate-100 dark:bg-[#252c37] text-base font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-[#1b2028] dark:text-slate-200 mb-2">
+                      Alamat Gmail
+                    </label>
+                    <input
+                      type="email"
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      className="w-full h-12 px-5 rounded-full bg-slate-100 dark:bg-[#252c37] text-base font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      className="text-sm font-bold text-[#1d4ed8] dark:text-[#e7dec8] px-3 py-1.5 cursor-pointer"
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {accountModal === "password" && (
+                <form
+                  onSubmit={handleSavePassword}
+                  className="space-y-5 pt-4 animate-fade-in"
+                >
+                  <h2 className="text-2xl font-extrabold text-[#1b2028] dark:text-white">
+                    Kelola Password Anda
+                  </h2>
+
+                  <div>
+                    <label className="block text-sm font-medium text-[#1b2028] dark:text-slate-200 mb-2">
+                      Masukkan Password Anda
+                    </label>
+                    <input
+                      type="password"
+                      value={editPassword}
+                      onChange={(e) => setEditPassword(e.target.value)}
+                      placeholder="Minimal 8 karakter"
+                      className="w-full h-12 px-5 rounded-full bg-slate-100 dark:bg-[#252c37] text-base text-[#1b2028] dark:text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col items-end gap-3">
+                    <button
+                      type="button"
+                      onClick={openInAppResetPassword}
+                      className="text-xs font-semibold text-[#1b2028] dark:text-slate-300 cursor-pointer"
+                    >
+                      Lupa password?
+                    </button>
+                    <button
+                      type="submit"
+                      className="text-sm font-bold text-[#1d4ed8] dark:text-[#e7dec8] px-3 py-1.5 cursor-pointer"
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {accountModal === "cane-id" && (
+                <form
+                  onSubmit={handleSaveCaneId}
+                  className="space-y-5 pt-4 animate-fade-in"
+                >
+                  <div className="flex items-center gap-3 text-2xl font-extrabold text-[#1b2028] dark:text-white">
+                    <CaneIcon className="w-6 h-6" />
+                    <span>ID Tongkat</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-[#1b2028] dark:text-slate-200 mb-2">
+                      Nama pengguna tongkat
+                    </label>
+                    <input
+                      type="text"
+                      value={editStickUserName}
+                      onChange={(e) => setEditStickUserName(e.target.value)}
+                      className="w-full h-12 px-5 rounded-full bg-slate-100 dark:bg-[#252c37] text-base font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-[#1b2028] dark:text-slate-200 mb-2">
+                      ID Tongkat
+                    </label>
+                    <input
+                      type="text"
+                      value={editStickCode}
+                      onChange={(e) => setEditStickCode(e.target.value)}
+                      className="w-full h-12 px-5 rounded-full bg-slate-100 dark:bg-[#252c37] text-base font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      className="text-sm font-bold text-[#1d4ed8] dark:text-[#e7dec8] px-3 py-1.5 cursor-pointer"
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* Floating Top-Right SOS Card — ONLY shown when sos_aktif === true from ESP32 */}
           {sosActive && (
             <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 w-[calc(100%-2rem)] max-w-[300px] rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2.5 animate-fade-in">
               <div className="flex items-center gap-2 font-extrabold text-sm">
@@ -1330,6 +1665,73 @@ export default function TemanJalanApp() {
           )}
         </main>
       )}
+
+      {/* ================= MOBILE BOTTOM NAVIGATION BAR (3 ICONS) ================= */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white dark:bg-[#12161d] border-t border-slate-200 dark:border-[#1f2630] grid grid-cols-3 items-center pb-safe">
+        <button
+          type="button"
+          onClick={() => {
+            setScreen("dashboard");
+            setActivePanel("cane");
+            setAccountModal("none");
+          }}
+          aria-label="Tongkat"
+          className="h-full flex flex-col items-center justify-center gap-1 text-[#1b2028] dark:text-white cursor-pointer"
+        >
+          <CaneIcon className="w-5 h-5" />
+          <span
+            className={`w-6 h-0.5 rounded-full transition-opacity ${
+              screen === "dashboard" && activePanel === "cane"
+                ? "bg-slate-400 dark:bg-slate-300 opacity-100"
+                : "opacity-0"
+            }`}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setScreen("notifications");
+            setAccountModal("none");
+          }}
+          aria-label="Notifikasi"
+          className="h-full flex flex-col items-center justify-center gap-1 text-[#1b2028] dark:text-white cursor-pointer"
+        >
+          <span className="relative inline-flex">
+            <i className="far fa-bell text-lg" />
+            {hasUnreadSos && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#12161d]" />
+            )}
+          </span>
+          <span
+            className={`w-6 h-0.5 rounded-full transition-opacity ${
+              screen === "notifications"
+                ? "bg-slate-400 dark:bg-slate-300 opacity-100"
+                : "opacity-0"
+            }`}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setScreen("dashboard");
+            setActivePanel("account");
+            setAccountModal("none");
+          }}
+          aria-label="Akun"
+          className="h-full flex flex-col items-center justify-center gap-1 text-[#1b2028] dark:text-white cursor-pointer"
+        >
+          <i className="far fa-user text-lg" />
+          <span
+            className={`w-6 h-0.5 rounded-full transition-opacity ${
+              screen === "dashboard" && activePanel === "account"
+                ? "bg-slate-400 dark:bg-slate-300 opacity-100"
+                : "opacity-0"
+            }`}
+          />
+        </button>
+      </nav>
 
       {/* Toast Notifications */}
       <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
