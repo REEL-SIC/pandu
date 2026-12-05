@@ -79,7 +79,6 @@ export default function TemanJalanApp() {
   const [mobileCameraOpen, setMobileCameraOpen] = useState(false);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [sheetOffsetY, setSheetOffsetY] = useState<number | null>(null);
-  const [sheetContentH, setSheetContentH] = useState(196);
   const [isDraggingSheet, setIsDraggingSheet] = useState(false);
 
   // Account sub-card form states
@@ -94,8 +93,9 @@ export default function TemanJalanApp() {
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const sheetTouchStartYRef = useRef<number | null>(null);
-  const sheetStartOffsetRef = useRef<number>(196);
-  const sheetContentRef = useRef<HTMLDivElement | null>(null);
+  const sheetStartOffsetRef = useRef<number>(0);
+  const sheetMaxOffsetRef = useRef<number>(180);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
 
   // In-app Reset Password (3 steps — real Gmail OTP API, untouched)
   const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
@@ -194,22 +194,6 @@ export default function TemanJalanApp() {
       // ignore
     }
   }, [darkMode]);
-
-  // Measure expandable mobile bottom sheet content height so collapsed offset is exact
-  useEffect(() => {
-    const el = sheetContentRef.current;
-    if (!el) return;
-    const measure = () => {
-      const h = el.offsetHeight;
-      if (h > 0) setSheetContentH(h);
-    };
-    measure();
-    if (typeof ResizeObserver !== "undefined") {
-      const obs = new ResizeObserver(measure);
-      obs.observe(el);
-      return () => obs.disconnect();
-    }
-  }, [screen, activePanel]);
 
   // Reverse geocode via Nominatim (OSM)
   const reverseGeocode = useCallback(async (lat: number, lng: number) => {
@@ -1438,100 +1422,104 @@ export default function TemanJalanApp() {
                 </div>
               )}
 
-              {/* Native-style Swipeable Bottom Sheet (tucked cleanly behind bottom nav when collapsed; 1:1 finger slide with zero gap underneath) */}
+              {/* Native-style Swipeable Bottom Sheet (exact 72px visible header when collapsed via CSS calc — zero cut-off on refresh!) */}
               <div
+                ref={sheetRef}
                 onTouchStart={(e) => {
-                  const h = sheetContentRef.current?.offsetHeight || sheetContentH;
-                  if (h > 0 && h !== sheetContentH) setSheetContentH(h);
+                  const totalH = sheetRef.current?.offsetHeight || 256;
+                  const maxOff = Math.max(0, totalH - 72);
+                  sheetMaxOffsetRef.current = maxOff;
                   sheetTouchStartYRef.current = e.touches[0].clientY;
-                  sheetStartOffsetRef.current = mobileSheetExpanded ? 0 : h;
+                  const startOff = mobileSheetExpanded ? 0 : maxOff;
+                  sheetStartOffsetRef.current = startOff;
                   setIsDraggingSheet(true);
-                  setSheetOffsetY(mobileSheetExpanded ? 0 : h);
+                  setSheetOffsetY(startOff);
                 }}
                 onTouchMove={(e) => {
                   if (sheetTouchStartYRef.current === null) return;
-                  const h = sheetContentRef.current?.offsetHeight || sheetContentH;
+                  const maxOff = sheetMaxOffsetRef.current;
                   const deltaY =
                     e.touches[0].clientY - sheetTouchStartYRef.current;
                   const nextY = Math.max(
                     0,
-                    Math.min(h, sheetStartOffsetRef.current + deltaY)
+                    Math.min(maxOff, sheetStartOffsetRef.current + deltaY)
                   );
                   setSheetOffsetY(nextY);
                 }}
                 onTouchEnd={(e) => {
                   if (sheetTouchStartYRef.current === null) return;
-                  const h = sheetContentRef.current?.offsetHeight || sheetContentH;
+                  const maxOff = sheetMaxOffsetRef.current;
                   const deltaY =
                     e.changedTouches[0].clientY - sheetTouchStartYRef.current;
                   const finalY = Math.max(
                     0,
-                    Math.min(h, sheetStartOffsetRef.current + deltaY)
+                    Math.min(maxOff, sheetStartOffsetRef.current + deltaY)
                   );
                   sheetTouchStartYRef.current = null;
                   setIsDraggingSheet(false);
                   setSheetOffsetY(null);
 
                   const shouldExpand =
-                    Math.abs(deltaY) > 25 ? deltaY < 0 : finalY < h / 2;
+                    Math.abs(deltaY) > 25 ? deltaY < 0 : finalY < maxOff / 2;
                   setMobileSheetExpanded(shouldExpand);
                   if (!shouldExpand) setMobileCameraOpen(false);
                 }}
                 style={{
-                  transform: `translateY(${
+                  transform:
                     sheetOffsetY !== null
-                      ? sheetOffsetY
+                      ? `translateY(${sheetOffsetY}px)`
                       : mobileSheetExpanded
-                        ? 0
-                        : sheetContentH
-                  }px)`,
+                        ? "translateY(0px)"
+                        : "translateY(calc(100% - 72px))",
                 }}
-                className={`pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 will-change-transform ${
+                className={`pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-4 will-change-transform ${
                   isDraggingSheet
                     ? "transition-none"
                     : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileSheetExpanded((v) => {
-                      if (v) setMobileCameraOpen(false);
-                      return !v;
-                    });
-                  }}
-                  aria-label="Tarik atas atau bawah panel tongkat"
-                  className="w-full flex justify-center pb-2.5 cursor-pointer"
-                >
-                  <span className="w-16 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 block" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileSheetExpanded((v) => {
-                      if (v) setMobileCameraOpen(false);
-                      return !v;
-                    });
-                  }}
-                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-                >
-                  <h1 className="text-lg font-extrabold text-[#1b2028] dark:text-white truncate">
-                    {stickUserName}
-                  </h1>
-                  <span
-                    className={`text-xs font-bold shrink-0 ${
-                      isOnline
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-red-600 dark:text-red-400"
-                    }`}
+                <div className="h-[58px] flex flex-col justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheetExpanded((v) => {
+                        if (v) setMobileCameraOpen(false);
+                        return !v;
+                      });
+                    }}
+                    aria-label="Tarik atas atau bawah panel tongkat"
+                    className="w-full flex justify-center py-1 cursor-pointer"
                   >
-                    {isOnline ? "Terhubung" : "Belum tersambung"}
-                  </span>
-                </button>
+                    <span className="w-16 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 block" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheetExpanded((v) => {
+                        if (v) setMobileCameraOpen(false);
+                        return !v;
+                      });
+                    }}
+                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer pb-1"
+                  >
+                    <h1 className="text-lg font-extrabold text-[#1b2028] dark:text-white truncate">
+                      {stickUserName}
+                    </h1>
+                    <span
+                      className={`text-xs font-bold shrink-0 ${
+                        isOnline
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {isOnline ? "Terhubung" : "Belum tersambung"}
+                    </span>
+                  </button>
+                </div>
 
                 {/* Expandable content — always rendered inside sheet so sliding up reveals it smoothly with zero gap */}
-                <div ref={sheetContentRef} className="pt-3 space-y-3">
+                <div className="pt-3 space-y-3">
                   {/* Green Route Card */}
                   <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3 text-[#1b2028] dark:text-emerald-100">
                     <p className="text-xs font-extrabold">
