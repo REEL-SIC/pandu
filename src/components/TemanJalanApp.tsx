@@ -77,7 +77,9 @@ export default function TemanJalanApp() {
   const [activePanel, setActivePanel] = useState<InnerPanel>("cane");
   const [accountModal, setAccountModal] = useState<AccountModal>("none");
   const [mobileCameraOpen, setMobileCameraOpen] = useState(false);
-  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(true);
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
 
   // Account sub-card form states
   const [editFullName, setEditFullName] = useState("");
@@ -1417,31 +1419,70 @@ export default function TemanJalanApp() {
                 </div>
               )}
 
-              {/* Rounded Swipeable Bottom Sheet (ONLY this sheet swipes up/down; bottom bar & header stay locked!) */}
+              {/* Rounded Swipeable Bottom Sheet (starts collapsed; follows finger + smooth spring animation) */}
               <div
                 onTouchStart={(e) => {
                   sheetTouchStartYRef.current = e.touches[0].clientY;
+                  setIsDraggingSheet(true);
+                  setSheetDragY(0);
+                }}
+                onTouchMove={(e) => {
+                  if (sheetTouchStartYRef.current === null) return;
+                  const rawDelta =
+                    e.touches[0].clientY - sheetTouchStartYRef.current;
+                  // Clamp drag distance for natural rubber-band feel
+                  const clamped = mobileSheetExpanded
+                    ? Math.max(-24, Math.min(140, rawDelta))
+                    : Math.max(-140, Math.min(24, rawDelta));
+                  setSheetDragY(clamped);
                 }}
                 onTouchEnd={(e) => {
                   if (sheetTouchStartYRef.current === null) return;
                   const deltaY =
                     e.changedTouches[0].clientY - sheetTouchStartYRef.current;
                   sheetTouchStartYRef.current = null;
-                  if (deltaY > 35) setMobileSheetExpanded(false);
-                  if (deltaY < -35) setMobileSheetExpanded(true);
+                  setIsDraggingSheet(false);
+                  setSheetDragY(0);
+                  if (deltaY > 30) {
+                    setMobileSheetExpanded(false);
+                    setMobileCameraOpen(false);
+                  } else if (deltaY < -30) {
+                    setMobileSheetExpanded(true);
+                  }
                 }}
-                className="pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 animate-fade-in"
+                style={{
+                  transform: `translateY(${sheetDragY}px)`,
+                }}
+                className={`pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 ${
+                  isDraggingSheet
+                    ? "transition-none"
+                    : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                }`}
               >
                 <button
                   type="button"
-                  onClick={() => setMobileSheetExpanded((v) => !v)}
+                  onClick={() => {
+                    setMobileSheetExpanded((v) => {
+                      if (v) setMobileCameraOpen(false);
+                      return !v;
+                    });
+                  }}
                   aria-label="Tarik atas atau bawah panel tongkat"
                   className="w-full flex justify-center pb-2.5 cursor-pointer"
                 >
                   <span className="w-16 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 block" />
                 </button>
 
-                <div className="flex items-center justify-between gap-2 mb-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheetExpanded((v) => {
+                      if (v) setMobileCameraOpen(false);
+                      return !v;
+                    });
+                  }}
+                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
                   <h1 className="text-lg font-extrabold text-[#1b2028] dark:text-white truncate">
                     {stickUserName}
                   </h1>
@@ -1454,69 +1495,80 @@ export default function TemanJalanApp() {
                   >
                     {isOnline ? "Terhubung" : "Belum tersambung"}
                   </span>
-                </div>
+                </button>
 
-                {mobileSheetExpanded && (
-                  <div className="space-y-3">
-                    {/* Green Route Card */}
-                    <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3 text-[#1b2028] dark:text-emerald-100">
-                      <p className="text-xs font-extrabold">
-                        {stickUserName} Sedang Menuju :
-                      </p>
-                      <p className="text-[11px] leading-relaxed mt-0.5 text-[#1b2028]/85 dark:text-emerald-200/90">
-                        {gpsActive && addressFull
-                          ? addressFull
-                          : "Belum ada rute"}
-                      </p>
-                    </div>
-
-                    {/* 3-Column Row: Baterai | Camera Toggle | Akurasi Lokasi */}
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="rounded-2xl bg-[#fef5e7] dark:bg-amber-950/40 px-2.5 py-3 text-center flex flex-col justify-center">
-                        <p className="text-[10px] font-medium text-[#1b2028] dark:text-amber-100">
-                          Baterai
+                {/* Smooth animated expandable content (hidden by default until swiped up or tapped) */}
+                <div
+                  className={`grid transition-[grid-template-rows,opacity,margin] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    mobileSheetExpanded
+                      ? "grid-rows-[1fr] opacity-100 mt-3"
+                      : "grid-rows-[0fr] opacity-0 mt-0 pointer-events-none"
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="space-y-3">
+                      {/* Green Route Card */}
+                      <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3 text-[#1b2028] dark:text-emerald-100">
+                        <p className="text-xs font-extrabold">
+                          {stickUserName} Sedang Menuju :
                         </p>
-                        <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
-                          {isOnline && battery !== null ? `${battery} %` : "--"}
-                        </p>
-                        <p className="text-[9px] text-[#5b616e] dark:text-amber-200/80 mt-0.5 leading-tight">
-                          {isOnline && battery !== null
-                            ? battery >= 25
-                              ? "cukup untuk perjalanan"
-                              : "baterai lemah"
-                            : "belum tersambung"}
+                        <p className="text-[11px] leading-relaxed mt-0.5 text-[#1b2028]/85 dark:text-emerald-200/90">
+                          {gpsActive && addressFull
+                            ? addressFull
+                            : "Belum ada rute"}
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setMobileCameraOpen((v) => !v)}
-                        aria-label="Buka atau tutup kamera"
-                        className={`rounded-2xl flex items-center justify-center transition-colors cursor-pointer ${
-                          mobileCameraOpen
-                            ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                            : "bg-slate-200 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
-                        }`}
-                      >
-                        <i className="fas fa-camera text-xl" />
-                      </button>
+                      {/* 3-Column Row: Baterai | Camera Toggle | Akurasi Lokasi */}
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div className="rounded-2xl bg-[#fef5e7] dark:bg-amber-950/40 px-2.5 py-3 text-center flex flex-col justify-center">
+                          <p className="text-[10px] font-medium text-[#1b2028] dark:text-amber-100">
+                            Baterai
+                          </p>
+                          <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
+                            {isOnline && battery !== null
+                              ? `${battery} %`
+                              : "--"}
+                          </p>
+                          <p className="text-[9px] text-[#5b616e] dark:text-amber-200/80 mt-0.5 leading-tight">
+                            {isOnline && battery !== null
+                              ? battery >= 25
+                                ? "cukup untuk perjalanan"
+                                : "baterai lemah"
+                              : "belum tersambung"}
+                          </p>
+                        </div>
 
-                      <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-2.5 py-3 text-center flex flex-col justify-center">
-                        <p className="text-[10px] font-medium text-[#1b2028] dark:text-indigo-100">
-                          Akurasi Lokasi
-                        </p>
-                        <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
-                          {distanceFromStartM !== null
-                            ? formatDistance(distanceFromStartM)
-                            : "--"}
-                        </p>
-                        <p className="text-[9px] text-[#5b616e] dark:text-indigo-200/80 mt-0.5 leading-tight">
-                          {gpsActive ? "dari titik awal" : "belum ada data"}
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setMobileCameraOpen((v) => !v)}
+                          aria-label="Buka atau tutup kamera"
+                          className={`rounded-2xl flex items-center justify-center transition-colors cursor-pointer ${
+                            mobileCameraOpen
+                              ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                              : "bg-slate-200 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
+                          }`}
+                        >
+                          <i className="fas fa-camera text-xl" />
+                        </button>
+
+                        <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-2.5 py-3 text-center flex flex-col justify-center">
+                          <p className="text-[10px] font-medium text-[#1b2028] dark:text-indigo-100">
+                            Akurasi Lokasi
+                          </p>
+                          <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
+                            {distanceFromStartM !== null
+                              ? formatDistance(distanceFromStartM)
+                              : "--"}
+                          </p>
+                          <p className="text-[9px] text-[#5b616e] dark:text-indigo-200/80 mt-0.5 leading-tight">
+                            {gpsActive ? "dari titik awal" : "belum ada data"}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>
-                )}
+                </div>
               </div>
             </div>
           )}
