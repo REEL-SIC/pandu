@@ -1071,15 +1071,15 @@ export default function TemanJalanApp() {
                   </div>
                 )}
 
-                {/* ---------- PANEL 2: ACCOUNT VIEW (PDF 4, 5, 6, 7) ---------- */}
+                {/* ---------- PANEL 2: AKUN VIEW ---------- */}
                 {activePanel === "account" && (
                   <div className="flex flex-col justify-between h-full animate-fade-in">
                     <div className="space-y-3.5">
                       <h1 className="text-xl font-extrabold text-[#1b2028] dark:text-white mb-2">
-                        Account
+                        Akun
                       </h1>
 
-                      {/* 1. Profile Pill */}
+                      {/* 1. Profil Pill */}
                       <button
                         type="button"
                         onClick={() => openAccountSubModal("profile")}
@@ -1110,12 +1110,12 @@ export default function TemanJalanApp() {
                             Password
                           </p>
                           <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
-                            Manage Your Password
+                            Kelola Password Anda
                           </p>
                         </div>
                       </button>
 
-                      {/* 3. Cane ID Pill */}
+                      {/* 3. ID Tongkat Pill */}
                       <button
                         type="button"
                         onClick={() => openAccountSubModal("cane-id")}
@@ -1124,7 +1124,7 @@ export default function TemanJalanApp() {
                         <CaneIcon className="w-5 h-5 text-[#1b2028] dark:text-slate-200 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#1b2028] dark:text-white">
-                            Cane ID
+                            ID Tongkat
                           </p>
                           <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
                             {stickCode}
@@ -1132,7 +1132,7 @@ export default function TemanJalanApp() {
                         </div>
                       </button>
 
-                      {/* 4. Mode Pill (Light / Dark) */}
+                      {/* 4. Tampilan Pill (Terang / Gelap) */}
                       <button
                         type="button"
                         onClick={() => setDarkMode((d) => !d)}
@@ -1143,23 +1143,23 @@ export default function TemanJalanApp() {
                         />
                         <div>
                           <p className="text-xs font-bold text-[#1b2028] dark:text-white">
-                            Mode
+                            Tampilan
                           </p>
                           <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
-                            {darkMode ? "Dark" : "Light"}
+                            {darkMode ? "Gelap" : "Terang"}
                           </p>
                         </div>
                       </button>
                     </div>
 
-                    {/* Sign out */}
+                    {/* Keluar */}
                     <div className="pt-6 flex justify-end">
                       <button
                         type="button"
                         onClick={handleSignOut}
                         className="text-xs font-bold text-[#991b1b] dark:text-red-400 hover:underline cursor-pointer"
                       >
-                        Sign out
+                        Keluar
                       </button>
                     </div>
                   </div>
@@ -1167,7 +1167,7 @@ export default function TemanJalanApp() {
               </div>
             </section>
 
-            {/* ---------- FLOATING ACCOUNT SUB-CARDS (PDF 5, 6, 7) ---------- */}
+            {/* ---------- FLOATING AKUN SUB-CARDS ---------- */}
             {activePanel === "account" && accountModal === "profile" && (
               <form
                 onSubmit={handleSaveProfile}
@@ -1189,7 +1189,7 @@ export default function TemanJalanApp() {
 
                 <div>
                   <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Nama :
+                    Nama lengkap
                   </label>
                   <input
                     type="text"
@@ -1201,7 +1201,7 @@ export default function TemanJalanApp() {
 
                 <div>
                   <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Email :
+                    Alamat Gmail
                   </label>
                   <input
                     type="email"
@@ -1216,7 +1216,7 @@ export default function TemanJalanApp() {
                     type="submit"
                     className="px-5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#2b3340] dark:hover:bg-[#343e4d] text-[#1d4ed8] dark:text-[#e7dec8] text-xs font-bold transition-colors cursor-pointer"
                   >
-                    Save
+                    Simpan
                   </button>
                 </div>
               </form>
@@ -1228,7 +1228,7 @@ export default function TemanJalanApp() {
                 className="pointer-events-auto w-full max-w-[360px] md:mt-8 bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl p-6 space-y-4 animate-fade-in"
               >
                 <h2 className="text-lg font-extrabold text-[#1b2028] dark:text-white">
-                  Manage Your Password
+                  Kelola Password Anda
                 </h2>
 
                 <div>
@@ -1256,7 +1256,7 @@ export default function TemanJalanApp() {
                     type="submit"
                     className="px-5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#2b3340] dark:hover:bg-[#343e4d] text-[#1d4ed8] dark:text-[#e7dec8] text-xs font-bold transition-colors cursor-pointer"
                   >
-                    Save
+                    Simpan
                   </button>
                 </div>
               </form>
@@ -1269,12 +1269,12 @@ export default function TemanJalanApp() {
               >
                 <div className="flex items-center gap-2.5 text-lg font-extrabold text-[#1b2028] dark:text-white">
                   <CaneIcon className="w-5 h-5" />
-                  <span>Cane ID</span>
+                  <span>ID Tongkat</span>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Nama Pengguna
+                    Nama pengguna tongkat
                   </label>
                   <input
                     type="text"
@@ -1301,7 +1301,7 @@ export default function TemanJalanApp() {
                     type="submit"
                     className="px-5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#2b3340] dark:hover:bg-[#343e4d] text-[#1d4ed8] dark:text-[#e7dec8] text-xs font-bold transition-colors cursor-pointer"
                   >
-                    Save
+                    Simpan
                   </button>
                 </div>
               </form>
