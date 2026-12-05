@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import QrScannerModal from "./QrScannerModal";
 import type { AuthView, Coords, UserAccount } from "@/types/teman-jalan";
@@ -70,6 +70,7 @@ export default function AuthScreen({
 
   // Rotating feature card slide (0 = Jarak boleh jauh + Map, 1 = Satu koneksi + 3 poin)
   const [featureSlide, setFeatureSlide] = useState<0 | 1>(0);
+  const formSectionRef = useRef<HTMLElement | null>(null);
 
   // Feedback
   const [errorMsg, setErrorMsg] = useState("");
@@ -82,7 +83,7 @@ export default function AuthScreen({
     return () => clearInterval(id);
   }, []);
 
-  function switchView(next: AuthView) {
+  function switchView(next: AuthView, scrollToForm = false) {
     setView(next);
     setErrorMsg("");
     setInfoMsg("");
@@ -92,6 +93,14 @@ export default function AuthScreen({
       setVerifyCodeInput("");
       setNewPassword("");
       setConfirmNewPassword("");
+    }
+    if (scrollToForm) {
+      requestAnimationFrame(() => {
+        formSectionRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
     }
   }
 
@@ -308,11 +317,11 @@ export default function AuthScreen({
           <button
             type="button"
             onClick={() =>
-              switchView(view === "register" ? "login" : "register")
+              switchView(view === "register" ? "login" : "register", true)
             }
             className="font-bold text-[#1b2028] dark:text-white hover:underline cursor-pointer"
           >
-            {view === "register" ? "Masuk akun" : "Daftar sekarang"}
+            {view === "register" ? "Masuk" : "Buat akun"}
           </button>
         </div>
       </header>
@@ -478,7 +487,10 @@ export default function AuthScreen({
         </section>
 
         {/* Right Form Panel (below feature card on mobile, right on desktop) */}
-        <section className="order-2 lg:col-span-7 w-full max-w-[460px] mx-auto">
+        <section
+          ref={formSectionRef}
+          className="order-2 lg:col-span-7 w-full max-w-[460px] mx-auto scroll-mt-20"
+        >
           {/* ================= LOGIN VIEW (HANYA GMAIL & PASSWORD) ================= */}
           {view === "login" && (
             <form onSubmit={handleLoginSubmit} className="space-y-5">
