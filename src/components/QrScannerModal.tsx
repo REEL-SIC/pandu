@@ -8,20 +8,6 @@ interface QrScannerModalProps {
   onDetected: (stickId: string) => void;
 }
 
-interface BarcodeDetectorResult {
-  rawValue?: string;
-}
-
-interface BarcodeDetectorInstance {
-  detect: (
-    source: HTMLVideoElement | ImageBitmap
-  ) => Promise<BarcodeDetectorResult[]>;
-}
-
-interface BarcodeDetectorConstructor {
-  new (options?: { formats?: string[] }): BarcodeDetectorInstance;
-}
-
 function parseStickCodeFromQr(raw: string): string {
   const cleaned = raw.trim();
   if (!cleaned) return "";
@@ -36,7 +22,7 @@ function parseStickCodeFromQr(raw: string): string {
       parsed.id_tongkat || parsed.stickCode || parsed.kode || parsed.id;
     if (found) return String(found).trim().toUpperCase();
   } catch {
-    // not JSON, check URL params or plain code
+    // not JSON
   }
   try {
     const url = new URL(cleaned);
@@ -56,113 +42,202 @@ export default function QrScannerModal({
   onClose,
   onDetected,
 }: QrScannerModalProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
-
+  const [scanMode, setScanMode] = useState<"camera" | "gallery">("camera");
   const [cameraError, setCameraError] = useState("");
-  const [detectorSupported, setDetectorSupported] = useState(true);
-  const [manualCode, setManualCode] = useState("");
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [galleryError, setGalleryError] = useState("");
+  const [galleryScanning, setGalleryScanning] = useState(false);
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scannerRef = useRef<{
+    stop: () => Promise<void>;
+    clear: () => void;
+  } | null>(null);
+  const hasDetectedRef = useRef(false);
+
+  // Cleanly stop active camera scanner
+  async function stopActiveScanner() {
+    const instance = scannerRef.current;
+    scannerRef.current = null;
+    if (!instance) return;
+    try {
+      await instance.stop();
+    } catch {
+      // ignore if already stopped
+    }
+    try {
+      instance.clear();
+    } catch {
+      // ignore
+    }
+  }
+
+  // Start live camera scanner when modal is open in "camera" mode
   useEffect(() => {
-    if (!open) return;
+    if (!open || scanMode !== "camera") {
+      stopActiveScanner();
+      return;
+    }
 
-    let stopped = false;
+    let cancelled = false;
+    hasDetectedRef.current = false;
     setCameraError("");
-    setManualCode("");
+    setCameraStarting(true);
 
-    async function startCamera() {
-      if (
-        typeof navigator === "undefined" ||
-        !navigator.mediaDevices?.getUserMedia
-      ) {
-        setCameraError(
-          "Kamera tidak tersedia di browser ini. Masukkan ID tongkat secara manual di bawah."
-        );
-        return;
-      }
-
+    async function initCamera() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false,
-        });
-        if (stopped) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-
-        const win = window as unknown as {
-          BarcodeDetector?: BarcodeDetectorConstructor;
-        };
-
-        if (!win.BarcodeDetector) {
-          setDetectorSupported(false);
-          return;
-        }
-
-        const detector = new win.BarcodeDetector({
-          formats: ["qr_code", "code_128", "code_39", "ean_13", "ean_8"],
-        });
-
-        const scanLoop = async () => {
-          if (stopped) return;
-          const video = videoRef.current;
-          if (video && video.readyState >= 2) {
-            try {
-              const codes = await detector.detect(video);
-              if (codes.length > 0 && codes[0].rawValue) {
-                const parsed = parseStickCodeFromQr(codes[0].rawValue);
-                if (parsed) {
-                  onDetected(parsed);
-                  onClose();
-                  return;
-                }
-              }
-            } catch {
-              // keep scanning
-            }
-          }
-          rafRef.current = requestAnimationFrame(scanLoop);
-        };
-
-        rafRef.current = requestAnimationFrame(scanLoop);
-      } catch {
-        setCameraError(
-          "Izin kamera ditolak atau kamera tidak ditemukan. Anda tetap bisa memasukkan ID tongkat di bawah."
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+          "html5-qrcode"
         );
+        if (cancelled) return;
+
+        const formatsToSupport = [
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+        ];
+
+        const html5Qr = new Html5Qrcode("tj-qr-camera-region", {
+          formatsToSupport,
+          verbose: false,
+        });
+        scannerRef.current = html5Qr;
+
+        const onSuccess = (decodedText: string) => {
+          if (hasDetectedRef.current || cancelled) return;
+          const parsed = parseStickCodeFromQr(decodedText);
+          if (!parsed) return;
+          hasDetectedRef.current = true;
+          stopActiveScanner().finally(() => {
+            onDetected(parsed);
+            onClose();
+          });
+        };
+
+        const config = {
+          fps: 10,
+          qrbox: { width: 220, height: 220 },
+          aspectRatio: 1,
+        };
+
+        try {
+          await html5Qr.start(
+            { facingMode: "environment" },
+            config,
+            onSuccess,
+            () => {
+              // ignore per-frame no-code errors
+            }
+          );
+        } catch {
+          // Fallback to first available camera (e.g. laptop webcam)
+          const cameras = await Html5Qrcode.getCameras();
+          if (cancelled) return;
+          if (!cameras || cameras.length === 0) {
+            throw new Error("Kamera tidak ditemukan pada perangkat ini.");
+          }
+          await html5Qr.start(cameras[0].id, config, onSuccess, () => {
+            // ignore
+          });
+        }
+
+        if (!cancelled) {
+          setCameraStarting(false);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCameraStarting(false);
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : "Gagal membuka kamera. Pastikan izin kamera diaktifkan atau gunakan tab Upload Foto.";
+          setCameraError(
+            msg.includes("NotAllowedError") || msg.includes("Permission")
+              ? "Izin kamera ditolak. Aktifkan izin kamera di browser atau pilih 'Upload Foto' dari galeri."
+              : "Kamera tidak dapat diakses. Gunakan opsi 'Upload Foto' dari galeri atau ketik ID langsung."
+          );
+        }
       }
     }
 
-    startCamera();
+    // Small delay to ensure #tj-qr-camera-region is mounted in DOM
+    const t = setTimeout(initCamera, 80);
 
     return () => {
-      stopped = true;
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+      cancelled = true;
+      clearTimeout(t);
+      stopActiveScanner();
     };
-  }, [open, onClose, onDetected]);
+  }, [open, scanMode, onClose, onDetected]);
+
+  // Reset state when modal opens
+  useEffect(() => {
+    if (open) {
+      setScanMode("camera");
+      setCameraError("");
+      setGalleryError("");
+      setGalleryScanning(false);
+    }
+  }, [open]);
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setGalleryError("");
+    setGalleryScanning(true);
+
+    try {
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+        "html5-qrcode"
+      );
+      const formatsToSupport = [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+      ];
+
+      const fileScanner = new Html5Qrcode("tj-qr-file-region", {
+        formatsToSupport,
+        verbose: false,
+      });
+
+      const decodedText = await fileScanner.scanFile(file, false);
+      try {
+        fileScanner.clear();
+      } catch {
+        // ignore
+      }
+
+      const parsed = parseStickCodeFromQr(decodedText);
+      if (!parsed) {
+        setGalleryError("Kode tidak terbaca dari foto ini. Coba foto yang lebih jelas.");
+        return;
+      }
+
+      onDetected(parsed);
+      onClose();
+    } catch {
+      setGalleryError(
+        "QR code / barcode tidak terdeteksi di foto ini. Pastikan foto jelas, tidak buram, dan barcode terlihat utuh."
+      );
+    } finally {
+      setGalleryScanning(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }
 
   if (!open) return null;
-
-  function handleConfirmManual(e: React.FormEvent) {
-    e.preventDefault();
-    const code = parseStickCodeFromQr(manualCode);
-    if (!code) return;
-    onDetected(code);
-    onClose();
-  }
 
   return (
     <div
@@ -173,68 +248,131 @@ export default function QrScannerModal({
         className="w-full max-w-md bg-white dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Header */}
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-base font-extrabold text-[#1b2028] dark:text-white">
-              Pindai kode QR tongkat
+              Pindai QR / Barcode Tongkat
             </h3>
             <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-0.5">
-              Arahkan kamera ke label QR pada tongkat untuk menyambungkan.
+              Pindai langsung lewat kamera atau upload foto dari galeri.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pemindai QR"
+            aria-label="Tutup pemindai"
             className="w-8 h-8 rounded-lg bg-[#f3efe4] dark:bg-[#2b3340] text-[#1b2028] dark:text-white flex items-center justify-center cursor-pointer"
           >
             <i className="fas fa-xmark text-sm" />
           </button>
         </div>
 
-        <div className="relative rounded-xl overflow-hidden bg-[#1b2028] aspect-square max-h-[260px] w-full flex items-center justify-center">
-          {cameraError ? (
-            <div className="p-5 text-center text-xs text-slate-300 leading-relaxed">
-              <i className="fas fa-camera-slash text-2xl text-[#e7dec8] mb-2 block" />
-              {cameraError}
-            </div>
-          ) : (
-            <>
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                className="w-full h-full object-cover"
-              />
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="w-44 h-44 rounded-2xl border-2 border-[#e7dec8] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
-              </div>
-            </>
-          )}
+        {/* Mode Switcher: Kamera Langsung vs Upload Foto */}
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#f3efe4] dark:bg-[#252c37]">
+          <button
+            type="button"
+            onClick={() => {
+              setScanMode("camera");
+              setGalleryError("");
+            }}
+            className={`h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              scanMode === "camera"
+                ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                : "text-[#5b616e] dark:text-slate-300"
+            }`}
+          >
+            <i className="fas fa-camera text-xs" />
+            <span>Kamera langsung</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setScanMode("gallery");
+              setCameraError("");
+            }}
+            className={`h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              scanMode === "gallery"
+                ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                : "text-[#5b616e] dark:text-slate-300"
+            }`}
+          >
+            <i className="fas fa-image text-xs" />
+            <span>Upload foto</span>
+          </button>
         </div>
 
-        {!detectorSupported && !cameraError && (
-          <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
-            Browser ini tidak mendukung deteksi QR otomatis. Ketik ID yang
-            tertera pada label QR tongkat di bawah.
-          </p>
+        {/* Camera View */}
+        {scanMode === "camera" && (
+          <div className="space-y-3">
+            <div className="relative rounded-xl overflow-hidden bg-[#1b2028] min-h-[260px] w-full flex items-center justify-center">
+              <div id="tj-qr-camera-region" className="w-full" />
+
+              {cameraStarting && !cameraError && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1b2028] text-slate-200 text-xs gap-2">
+                  <i className="fas fa-spinner fa-spin text-lg text-[#e7dec8]" />
+                  <span>Membuka kamera...</span>
+                </div>
+              )}
+
+              {cameraError && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1b2028] p-5 text-center text-xs text-slate-300 leading-relaxed gap-3">
+                  <i className="fas fa-camera-slash text-2xl text-[#e7dec8]" />
+                  <p>{cameraError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setScanMode("gallery")}
+                    className="px-4 h-9 rounded-lg bg-[#e7dec8] text-[#1b2028] font-bold text-xs cursor-pointer"
+                  >
+                    Upload foto dari galeri
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
-        <form onSubmit={handleConfirmManual} className="flex gap-2">
-          <input
-            type="text"
-            value={manualCode}
-            onChange={(e) => setManualCode(e.target.value)}
-            placeholder="Atau ketik ID tongkat (mis. TJ-024)"
-            className="flex-1 h-10 px-3.5 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-xs text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
-          />
-          <button
-            type="submit"
-            className="px-4 h-10 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-xs font-bold cursor-pointer"
-          >
-            Pakai ID
-          </button>
-        </form>
+        {/* Gallery Upload View */}
+        {scanMode === "gallery" && (
+          <div className="space-y-3">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={galleryScanning}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full min-h-[200px] rounded-xl border-2 border-dashed border-[#dcd1b6] dark:border-[#343e4d] bg-[#f3efe4]/60 dark:bg-[#252c37] hover:bg-[#f3efe4] dark:hover:bg-[#2b3340] p-6 flex flex-col items-center justify-center gap-2.5 text-center transition-colors cursor-pointer"
+            >
+              <div className="w-12 h-12 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] flex items-center justify-center">
+                <i
+                  className={`fas ${galleryScanning ? "fa-spinner fa-spin" : "fa-cloud-arrow-up"} text-lg`}
+                />
+              </div>
+              <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                {galleryScanning
+                  ? "Memindai foto barcode..."
+                  : "Pilih foto QR / barcode dari galeri"}
+              </p>
+              <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                Mendukung format JPG, PNG, WebP (QR Code &amp; Barcode)
+              </p>
+            </button>
+
+            {galleryError && (
+              <div className="p-3 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300">
+                {galleryError}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Hidden DOM element required by html5-qrcode for file scanning */}
+        <div id="tj-qr-file-region" className="hidden" />
       </div>
     </div>
   );

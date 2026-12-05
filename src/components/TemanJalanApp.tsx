@@ -101,11 +101,13 @@ export default function TemanJalanApp() {
   const [sosActive, setSosActive] = useState(false);
   const [sosTime, setSosTime] = useState("09.41 WIB");
   const [objekSekitar, setObjekSekitar] = useState("Menunggu data sensor...");
-  const [battery, setBattery] = useState<number>(82);
+  const [battery, setBattery] = useState<number | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
-  const [addressMain, setAddressMain] = useState("Jl. Ir. H. Juanda No. 42");
-  const [addressSub, setAddressSub] = useState("Dago, Coblong, Kota Bandung");
-  const [lastUpdatedSec, setLastUpdatedSec] = useState(2);
+  const [addressMain, setAddressMain] = useState("Lokasi belum tersedia");
+  const [addressSub, setAddressSub] = useState(
+    "Menunggu sinyal GPS dari perangkat"
+  );
+  const [lastUpdatedSec, setLastUpdatedSec] = useState<number | null>(null);
 
   // UI Helpers
   const [recenterTrigger, setRecenterTrigger] = useState(0);
@@ -193,21 +195,23 @@ export default function TemanJalanApp() {
     }
   }, [darkMode]);
 
-  // Camera clock & relative seconds counter
+  // Camera clock & relative seconds counter (only updates lastUpdatedSec when connected)
   useEffect(() => {
     const updateClock = () => {
       const now = new Date();
       setCameraTime(now.toTimeString().split(" ")[0]);
-      const diffSec = Math.max(
-        1,
-        Math.floor((Date.now() - lastUpdateTimeRef.current) / 1000)
-      );
-      setLastUpdatedSec(diffSec);
+      if (gpsActive) {
+        const diffSec = Math.max(
+          1,
+          Math.floor((Date.now() - lastUpdateTimeRef.current) / 1000)
+        );
+        setLastUpdatedSec(diffSec);
+      }
     };
     updateClock();
     const id = setInterval(updateClock, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [gpsActive]);
 
   // Reverse geocode via Nominatim (OSM)
   const reverseGeocode = useCallback(async (lat: number, lng: number) => {
@@ -655,10 +659,14 @@ export default function TemanJalanApp() {
                 ? Math.max(60, Math.round(best.distance / 1.25))
                 : best.duration;
             if (best.geometry?.coordinates?.length) {
-              geometry = best.geometry.coordinates.map(([lng, lat]) => [
-                lat,
-                lng,
-              ]);
+              const roadCoords: [number, number][] =
+                best.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+              // Snap start and end precisely to user pin and destination pin (no floating gap)
+              geometry = [
+                [coords.lat, coords.lng],
+                ...roadCoords,
+                [dest.lat, dest.lng],
+              ];
             }
           }
         }
@@ -860,8 +868,7 @@ export default function TemanJalanApp() {
   const stickCode = currentUser.stickCode || "TJ-024";
   const deviceName = stickUserName;
   const isOnline = connectionState === "online";
-  const stickStatusText =
-    connectionState === "error" ? "Terputus" : "Terhubung";
+  const stickStatusText = isOnline ? "Terhubung" : "Tidak terhubung";
 
   // Dedicated Reset Password Page (from Profil akun)
   if (activeTab === "reset-password") {
@@ -1277,7 +1284,9 @@ export default function TemanJalanApp() {
                     {stickStatusText}
                   </p>
                   <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate mt-0.5">
-                    {stickCode} · {deviceName}
+                    {isOnline
+                      ? `${stickCode} · ${deviceName}`
+                      : `${stickCode} · Menunggu perangkat`}
                   </p>
                 </div>
               </div>
@@ -1291,10 +1300,14 @@ export default function TemanJalanApp() {
                     Baterai perangkat
                   </p>
                   <p className="text-xl font-extrabold text-[#1b2028] dark:text-white leading-tight mt-0.5">
-                    {battery}%
+                    {isOnline && battery !== null ? `${battery}%` : "--"}
                   </p>
                   <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate mt-0.5">
-                    Daya cukup untuk perjalanan
+                    {isOnline && battery !== null
+                      ? battery >= 25
+                        ? "Daya cukup untuk perjalanan"
+                        : "Baterai lemah, segera isi daya"
+                      : "Menunggu data perangkat"}
                   </p>
                 </div>
               </div>
@@ -1308,10 +1321,12 @@ export default function TemanJalanApp() {
                     Akurasi lokasi
                   </p>
                   <p className="text-xl font-extrabold text-[#1b2028] dark:text-white leading-tight mt-0.5">
-                    ±5 meter
+                    {gpsActive ? "±5 meter" : "--"}
                   </p>
                   <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate mt-0.5">
-                    GPS aktif · Diperbarui {lastUpdatedSec} detik lalu
+                    {gpsActive && lastUpdatedSec !== null
+                      ? `GPS aktif · Diperbarui ${lastUpdatedSec} detik lalu`
+                      : "GPS tidak aktif · Belum ada data"}
                   </p>
                 </div>
               </div>
@@ -1330,17 +1345,17 @@ export default function TemanJalanApp() {
                 </div>
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                    gpsActive
+                    isOnline
                       ? "text-emerald-600 dark:text-emerald-400"
                       : "text-red-600 dark:text-red-400"
                   }`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      gpsActive ? "bg-emerald-500" : "bg-red-500"
+                      isOnline ? "bg-emerald-500" : "bg-red-500"
                     }`}
                   />
-                  {gpsActive ? "Online" : "Offline"}
+                  {isOnline ? "Online" : "Offline"}
                 </span>
               </div>
 
@@ -1350,10 +1365,14 @@ export default function TemanJalanApp() {
                     Baterai perangkat
                   </p>
                   <p className="text-2xl font-extrabold text-[#1b2028] dark:text-white mt-1">
-                    {battery}%
+                    {isOnline && battery !== null ? `${battery}%` : "--"}
                   </p>
                   <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
-                    Daya cukup untuk perjalanan
+                    {isOnline && battery !== null
+                      ? battery >= 25
+                        ? "Daya cukup untuk perjalanan"
+                        : "Baterai lemah"
+                      : "Menunggu data perangkat"}
                   </p>
                 </div>
 
@@ -1362,10 +1381,12 @@ export default function TemanJalanApp() {
                     Akurasi lokasi
                   </p>
                   <p className="text-2xl font-extrabold text-[#1b2028] dark:text-white mt-1">
-                    ±5 meter
+                    {gpsActive ? "±5 meter" : "--"}
                   </p>
                   <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
-                    GPS aktif · {lastUpdatedSec} detik lalu
+                    {gpsActive && lastUpdatedSec !== null
+                      ? `GPS aktif · ${lastUpdatedSec} detik lalu`
+                      : "GPS tidak aktif"}
                   </p>
                 </div>
               </div>
@@ -1455,7 +1476,7 @@ export default function TemanJalanApp() {
                         {deviceName}
                       </p>
                       <p className="text-xs text-[#5b616e] dark:text-slate-400">
-                        {stickCode} · {isOnline ? "Online" : "Online"}
+                        {stickCode} · {isOnline ? "Online" : "Offline"}
                       </p>
                     </div>
                   </div>
@@ -1467,19 +1488,27 @@ export default function TemanJalanApp() {
                           Kondisi saat ini
                         </p>
                         <p className="text-2xl font-extrabold text-[#1b2028] dark:text-white mt-1">
-                          {statusBahaya ? "Hambatan dekat" : "Berjalan"}
+                          {!isOnline
+                            ? "Tidak diketahui"
+                            : statusBahaya
+                              ? "Hambatan dekat"
+                              : "Aman"}
                         </p>
                         <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-1">
-                          {statusBahaya && jarakCm !== null
-                            ? `Objek terdeteksi · ${jarakCm} cm`
-                            : "Ke utara · 3 km/j"}
+                          {!isOnline
+                            ? "Perangkat belum terhubung"
+                            : jarakCm !== null
+                              ? `Jarak sensor depan · ${jarakCm} cm`
+                              : "Sensor aktif memantau"}
                         </p>
                       </div>
                       <i className="fas fa-shield-halved text-[#5b616e] dark:text-slate-400 text-lg mt-1" />
                     </div>
 
                     <p className="text-xs text-[#5b616e] dark:text-slate-400 pt-1">
-                      Di zona aman · Radius rumah 500 m
+                      {gpsActive
+                        ? "Lokasi GPS aktif terpantau"
+                        : "Status zona tidak diketahui"}
                     </p>
                   </div>
                 </div>
@@ -1510,12 +1539,18 @@ export default function TemanJalanApp() {
                       Pergerakan
                     </p>
                     <p className="text-base font-extrabold text-[#1b2028] dark:text-white mt-1">
-                      {statusBahaya ? "Hambatan" : "Berjalan"}
+                      {!isOnline
+                        ? "Tidak diketahui"
+                        : statusBahaya
+                          ? "Hambatan"
+                          : "Aman"}
                     </p>
                     <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-0.5">
-                      {statusBahaya && jarakCm !== null
-                        ? `Jarak ${jarakCm} cm`
-                        : "Ke arah utara · 3 km/j"}
+                      {!isOnline
+                        ? "Perangkat tidak terhubung"
+                        : jarakCm !== null
+                          ? `Jarak ${jarakCm} cm`
+                          : "Sensor aktif"}
                     </p>
                   </div>
 
@@ -1524,10 +1559,10 @@ export default function TemanJalanApp() {
                       Zona keluarga
                     </p>
                     <p className="text-base font-extrabold text-[#1b2028] dark:text-white mt-1">
-                      Di zona aman
+                      {gpsActive ? "Terpantau" : "Tidak diketahui"}
                     </p>
                     <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-0.5">
-                      Radius rumah 500 m
+                      {gpsActive ? "GPS aktif" : "GPS tidak aktif"}
                     </p>
                   </div>
                 </div>

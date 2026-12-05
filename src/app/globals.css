@@ -102,6 +102,9 @@ body {
 }
 
 .person-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
   background: #1b2028;
   color: #ffffff;
   padding: 5px 12px;
@@ -113,8 +116,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  transform: translate(-50%, -100%);
-  margin-top: -10px;
+  transform: translate(-50%, calc(-100% - 12px));
   transition: background 0.3s ease;
 }
 
@@ -150,6 +152,9 @@ body {
 }
 
 .pin-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 14px;
   height: 14px;
   border-radius: 50%;

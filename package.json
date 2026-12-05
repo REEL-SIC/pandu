@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "html5-qrcode": "^2.3.8",
     "leaflet": "^1.9.4",
     "next": "^16.5.0",
     "nodemailer": "^10.6.3",

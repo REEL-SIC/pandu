@@ -91,8 +91,8 @@ function createPersonIcon(label: string, isSos: boolean) {
       <div class="person-pin ${isSos ? "sos" : ""}">${label}</div>
       <div class="pin-dot ${isSos ? "sos" : ""}"></div>
     `,
-    iconSize: [20, 20],
-    iconAnchor: [10, 10],
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
   });
 }
 
@@ -101,13 +101,13 @@ function createDestinationIcon(title: string) {
   return L.divIcon({
     className: "custom-person-marker",
     html: `
-      <div style="background: #1b2028; color: #e7dec8; border: 2px solid #e7dec8; border-radius: 9999px; padding: 4px 10px; box-shadow: 0 3px 10px rgba(0,0,0,0.22); display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; transform: translate(-50%, -100%); margin-top: -8px; white-space: nowrap;">
+      <div style="position: absolute; left: 0; top: 0; background: #1b2028; color: #e7dec8; border: 2px solid #e7dec8; border-radius: 9999px; padding: 4px 10px; box-shadow: 0 3px 10px rgba(0,0,0,0.22); display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; transform: translate(-50%, calc(-100% - 12px)); white-space: nowrap;">
         <i class="fas fa-flag-checkered"></i> ${safeTitle}
       </div>
-      <div style="width: 12px; height: 12px; border-radius: 50%; background: #dc2626; border: 3px solid #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transform: translate(-50%, -50%);"></div>
+      <div style="position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50%; background: #dc2626; border: 3px solid #ffffff; box-shadow: 0 0 0 5px rgba(220,38,38,0.28); transform: translate(-50%, -50%);"></div>
     `,
-    iconSize: [20, 20],
-    iconAnchor: [10, 10],
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
   });
 }
 
@@ -162,6 +162,10 @@ export default function LeafletMap({
   const polylineRef = useRef<L.Polyline | null>(null);
   const routePolylineRef = useRef<L.Polyline | null>(null);
 
+  const prevCoordsRef = useRef<Coords>(coords);
+  const prevVisibleRef = useRef<boolean>(visible);
+  const lastFittedRouteKeyRef = useRef<string>("");
+
   // Initialize Leaflet map synchronously on client
   useEffect(() => {
     const container = containerRef.current as
@@ -182,6 +186,9 @@ export default function LeafletMap({
       dragging: !isPreview,
       scrollWheelZoom: !isPreview,
       doubleClickZoom: !isPreview,
+      maxZoom: 19,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
     }).setView([coords.lat, coords.lng], zoom);
 
     tileRef.current = addTileLayerWithFallback(
@@ -208,6 +215,7 @@ export default function LeafletMap({
         color: darkMode ? "#e7dec8" : "#1b2028",
         weight: 4,
         opacity: 0.85,
+        lineCap: "round",
         lineJoin: "round",
       }).addTo(map);
       window.map = map;
@@ -218,7 +226,8 @@ export default function LeafletMap({
       routePolylineRef.current = L.polyline(routePoints, {
         color: darkMode ? "#e7dec8" : "#1b2028",
         weight: 5,
-        opacity: 0.9,
+        opacity: 0.95,
+        lineCap: "round",
         lineJoin: "round",
       }).addTo(map);
     }
@@ -242,6 +251,7 @@ export default function LeafletMap({
       destMarkerRef.current = null;
       polylineRef.current = null;
       routePolylineRef.current = null;
+      lastFittedRouteKeyRef.current = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
@@ -273,20 +283,26 @@ export default function LeafletMap({
     }
   }, [mapProvider, darkMode, mapApiKey, customTileUrl]);
 
-  // Update marker position & camera pan when coords change
+  // Update marker position & pan ONLY when coordinates actually change (preserves user zoom!)
   useEffect(() => {
     if (mode === "rekap" || mode === "preview") return;
     const map = mapRef.current;
     const marker = markerRef.current;
     if (!map || !marker) return;
 
+    const prev = prevCoordsRef.current;
+    const moved =
+      Math.abs(coords.lat - prev.lat) > 0.000001 ||
+      Math.abs(coords.lng - prev.lng) > 0.000001;
+    prevCoordsRef.current = coords;
+
     const posisiBaru: [number, number] = [coords.lat, coords.lng];
     marker.setLatLng(posisiBaru);
 
-    if (mode === "beranda" || (mode === "sos" && sosActive)) {
+    if (moved && (mode === "beranda" || (mode === "sos" && sosActive))) {
       map.panTo(posisiBaru, { animate: true, duration: 0.8 });
     }
-  }, [coords.lat, coords.lng, mode, sosActive]);
+  }, [coords, mode, sosActive]);
 
   // Update trail polyline on beranda map
   useEffect(() => {
@@ -295,7 +311,15 @@ export default function LeafletMap({
     }
   }, [trail, mode]);
 
-  // Update real route polyline & destination marker on rute map
+  // Update real route polyline & destination marker on rute map; fitBounds ONLY ONCE per new route
+  const destLat = destination?.lat ?? null;
+  const destLng = destination?.lng ?? null;
+  const destName = destination?.name ?? "";
+  const routeKey =
+    destLat !== null && destLng !== null
+      ? `${destLat.toFixed(5)},${destLng.toFixed(5)},${routePoints.length}`
+      : "";
+
   useEffect(() => {
     if (mode !== "rute") return;
     const map = mapRef.current;
@@ -310,23 +334,30 @@ export default function LeafletMap({
       destMarkerRef.current = null;
     }
 
-    if (destination) {
-      destMarkerRef.current = L.marker([destination.lat, destination.lng], {
-        icon: createDestinationIcon(destination.name),
+    if (destLat !== null && destLng !== null) {
+      destMarkerRef.current = L.marker([destLat, destLng], {
+        icon: createDestinationIcon(destName),
       }).addTo(map);
 
-      if (routePoints.length >= 2) {
-        const bounds = L.latLngBounds(routePoints);
-        map.fitBounds(bounds, { padding: [48, 48] });
-      } else {
-        const bounds = L.latLngBounds([
-          [coords.lat, coords.lng],
-          [destination.lat, destination.lng],
-        ]);
-        map.fitBounds(bounds, { padding: [48, 48] });
+      // Fit bounds ONLY once when a new route is selected so user zoom is NEVER reset!
+      if (routeKey && routeKey !== lastFittedRouteKeyRef.current) {
+        lastFittedRouteKeyRef.current = routeKey;
+        if (routePoints.length >= 2) {
+          map.fitBounds(L.latLngBounds(routePoints), { padding: [48, 48] });
+        } else {
+          map.fitBounds(
+            L.latLngBounds([
+              [coords.lat, coords.lng],
+              [destLat, destLng],
+            ]),
+            { padding: [48, 48] }
+          );
+        }
       }
+    } else {
+      lastFittedRouteKeyRef.current = "";
     }
-  }, [mode, routePoints, destination, coords.lat, coords.lng]);
+  }, [mode, routePoints, destLat, destLng, destName, routeKey, coords.lat, coords.lng]);
 
   // Update SOS / label marker styling
   useEffect(() => {
@@ -350,24 +381,19 @@ export default function LeafletMap({
     return () => observer.disconnect();
   }, []);
 
-  // Invalidate map size & recenter when tab becomes visible
+  // Only invalidateSize when tab transitions from hidden -> visible (NEVER reset user zoom!)
   useEffect(() => {
-    if (!visible || !mapRef.current) return;
-    const t = setTimeout(() => {
-      const map = mapRef.current;
-      if (!map) return;
-      map.invalidateSize(true);
-      if (mode === "rute" && routePoints.length >= 2) {
-        map.fitBounds(L.latLngBounds(routePoints), { padding: [48, 48] });
-      } else if (mode !== "rekap") {
-        const zoom = mode === "sos" ? 17 : mode === "preview" ? 15 : 16;
-        map.setView([coords.lat, coords.lng], zoom, { animate: false });
-      }
-    }, 150);
-    return () => clearTimeout(t);
-  }, [visible, mode, coords.lat, coords.lng, routePoints]);
+    const becameVisible = visible && !prevVisibleRef.current;
+    prevVisibleRef.current = visible;
+    if (!becameVisible || !mapRef.current) return;
 
-  // Recenter map on explicit trigger
+    const t = setTimeout(() => {
+      mapRef.current?.invalidateSize(true);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [visible]);
+
+  // Recenter map only on explicit user click
   useEffect(() => {
     if (recenterTrigger === 0 || !mapRef.current) return;
     mapRef.current.setView([coords.lat, coords.lng], 16, { animate: true });
