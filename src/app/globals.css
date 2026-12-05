@@ -61,8 +61,23 @@ body {
   }
 }
 
+@keyframes tjPopUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-fade-in {
   animation: tjFadeIn 0.35s ease-out both;
+}
+
+.animate-pop-up {
+  animation: tjPopUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (max-width: 640px) {

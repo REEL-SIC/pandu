@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import QrScannerModal from "./QrScannerModal";
 import type { AuthView, Coords, UserAccount } from "@/types/teman-jalan";
@@ -68,9 +68,19 @@ export default function AuthScreen({
   // QR / Barcode Scanner modal state
   const [qrOpen, setQrOpen] = useState(false);
 
+  // Rotating feature card slide (0 = Jarak boleh jauh + Map, 1 = Satu koneksi + 3 poin)
+  const [featureSlide, setFeatureSlide] = useState<0 | 1>(0);
+
   // Feedback
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setFeatureSlide((prev) => (prev === 0 ? 1 : 0));
+    }, 5000);
+    return () => clearInterval(id);
+  }, []);
 
   function switchView(next: AuthView) {
     setView(next);
@@ -287,15 +297,9 @@ export default function AuthScreen({
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors">
       {/* Top Bar */}
       <header className="w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between bg-white dark:bg-[#12161d] border-b border-transparent dark:border-[#1f2630]">
-        <div className="flex items-center gap-2.5 text-sm">
-          <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
-            temanjalan
-          </span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <span className="text-[#5b616e] dark:text-slate-400 text-xs sm:text-sm">
-            {view === "register" ? "Ruang keluarga" : "Pendamping perjalanan"}
-          </span>
-        </div>
+        <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
+          temanjalan
+        </span>
 
         <div className="flex items-center gap-2 text-xs sm:text-sm">
           <span className="text-[#5b616e] dark:text-slate-400 hidden sm:inline">
@@ -313,28 +317,28 @@ export default function AuthScreen({
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        {/* Left Feature Card (below form on mobile so form is immediately visible) */}
-        <section className="order-2 lg:order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-9 flex flex-col justify-between min-h-[400px] lg:min-h-[600px]">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-7">
-              {view !== "register" && (
+      {/* Main Content (Pop-up animation on entry; Feature card on top on mobile, left on desktop) */}
+      <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center animate-pop-up">
+        {/* Rotating Feature Card (combines both designs, alternates smoothly) */}
+        <section className="order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-9 flex flex-col justify-between min-h-[420px] lg:min-h-[600px]">
+          <div key={featureSlide} className="animate-fade-in">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-6">
+              {featureSlide === 0 && (
                 <i className="fas fa-location-dot text-[10px]" />
               )}
               <span>HADIR DI SETIAP LANGKAH</span>
             </div>
 
-            {view !== "register" ? (
+            {featureSlide === 0 ? (
               <>
-                <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-5">
+                <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-4">
                   Jarak boleh jauh.
                   <br />
                   Rasa tenang
                   <br />
                   tetap dekat.
                 </h1>
-                <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-7">
+                <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-6">
                   Temani perjalanan orang tersayang dengan lokasi, kamera, dan
                   kabar tongkat dalam satu ruang.
                 </p>
@@ -369,14 +373,14 @@ export default function AuthScreen({
               </>
             ) : (
               <>
-                <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-5">
+                <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-4">
                   Satu koneksi.
                   <br />
                   Seribu langkah
                   <br />
                   lebih tenang.
                 </h1>
-                <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-8">
+                <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-7">
                   Untuk keluarga yang ingin tetap dekat. Untuk pengguna tongkat
                   yang ingin melangkah lebih mandiri.
                 </p>
@@ -427,19 +431,41 @@ export default function AuthScreen({
             )}
           </div>
 
-          {view !== "register" && (
-            <div className="mt-7 pt-4 flex items-center gap-3 text-[11px] text-[#5b616e] dark:text-slate-400 font-medium">
+          <div className="mt-6 pt-4 flex items-center justify-between text-[11px] text-[#5b616e] dark:text-slate-400 font-medium">
+            <div className="flex items-center gap-2.5">
               <span>01 Lokasi</span>
               <span>/</span>
               <span>02 Destinasi</span>
               <span>/</span>
               <span>03 Perjalanan</span>
             </div>
-          )}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Slide 1"
+                onClick={() => setFeatureSlide(0)}
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  featureSlide === 0
+                    ? "w-5 bg-[#1b2028] dark:bg-[#e7dec8]"
+                    : "w-1.5 bg-[#1b2028]/25 dark:bg-slate-600"
+                }`}
+              />
+              <button
+                type="button"
+                aria-label="Slide 2"
+                onClick={() => setFeatureSlide(1)}
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  featureSlide === 1
+                    ? "w-5 bg-[#1b2028] dark:bg-[#e7dec8]"
+                    : "w-1.5 bg-[#1b2028]/25 dark:bg-slate-600"
+                }`}
+              />
+            </div>
+          </div>
         </section>
 
-        {/* Right Form Panel (first on mobile) */}
-        <section className="order-1 lg:order-2 lg:col-span-7 w-full max-w-[460px] mx-auto">
+        {/* Right Form Panel (below feature card on mobile, right on desktop) */}
+        <section className="order-2 lg:col-span-7 w-full max-w-[460px] mx-auto">
           {/* ================= LOGIN VIEW (HANYA GMAIL & PASSWORD) ================= */}
           {view === "login" && (
             <form onSubmit={handleLoginSubmit} className="space-y-5">
