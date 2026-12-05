@@ -319,15 +319,15 @@ export default function AuthScreen({
 
       {/* Main Content (Pop-up animation on entry; Feature card on top on mobile, left on desktop) */}
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center animate-pop-up">
-        {/* Rotating Feature Card (smooth crossfade in-place, zero height jump) */}
-        <section className="order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-9 flex flex-col justify-between lg:h-[600px]">
-          <div className="relative flex-1 min-h-[430px] lg:min-h-0">
+        {/* Rotating Feature Card (fixed height on both mobile & desktop so form below never shifts) */}
+        <section className="order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-9 flex flex-col justify-between h-[560px] sm:h-[580px] lg:h-[600px] overflow-hidden">
+          <div className="relative flex-1 overflow-hidden">
             {/* Slide 1: Jarak boleh jauh + Map preview */}
             <div
-              className={`transition-all duration-700 ease-in-out ${
+              className={`absolute inset-0 transition-all duration-700 ease-in-out ${
                 featureSlide === 0
-                  ? "opacity-100 translate-y-0 relative z-10"
-                  : "opacity-0 translate-y-2 absolute inset-0 pointer-events-none z-0"
+                  ? "opacity-100 translate-y-0 z-10"
+                  : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
             >
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-6">
@@ -377,10 +377,10 @@ export default function AuthScreen({
 
             {/* Slide 2: Satu koneksi + 3 poin */}
             <div
-              className={`transition-all duration-700 ease-in-out ${
+              className={`absolute inset-0 transition-all duration-700 ease-in-out ${
                 featureSlide === 1
-                  ? "opacity-100 translate-y-0 relative z-10"
-                  : "opacity-0 translate-y-2 absolute inset-0 pointer-events-none z-0"
+                  ? "opacity-100 translate-y-0 z-10"
+                  : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
             >
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-6">
