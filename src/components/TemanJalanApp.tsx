@@ -1013,8 +1013,8 @@ export default function TemanJalanApp() {
                   }`}
                 >
                   <CaneIcon className="w-5 h-5" />
-                  <span className="text-[10px] font-semibold leading-none">
-                    Tongkat
+                  <span className="text-[10px] font-semibold leading-tight text-center line-clamp-2 w-full">
+                    Pantau {stickUserName}
                   </span>
                 </button>
 
@@ -1058,8 +1058,8 @@ export default function TemanJalanApp() {
 
                     {/* Camera Box */}
                     <div>
-                      <p className="text-[11px] font-medium text-[#5b616e] dark:text-slate-400 mb-1.5">
-                        *Kamera
+                      <p className="text-[11px] font-semibold text-[#5b616e] dark:text-slate-400 mb-1.5">
+                        Kamera
                       </p>
                       <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden bg-slate-900 dark:bg-[#12161d] border border-slate-200 dark:border-[#2a323e] flex items-center justify-center">
                         {fotoUrl ? (
@@ -1559,14 +1559,17 @@ export default function TemanJalanApp() {
                     <button
                       type="button"
                       onClick={() => setMobileCameraOpen((v) => !v)}
-                      aria-label="Buka atau tutup kamera"
-                      className={`rounded-2xl flex items-center justify-center transition-colors cursor-pointer ${
+                      aria-label="Kamera"
+                      className={`rounded-2xl flex flex-col items-center justify-center gap-1 py-2 transition-colors cursor-pointer ${
                         mobileCameraOpen
                           ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
                           : "bg-slate-200 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
                       }`}
                     >
-                      <i className="fas fa-camera text-xl" />
+                      <i className="fas fa-camera text-lg" />
+                      <span className="text-[10px] font-semibold leading-none">
+                        Kamera
+                      </span>
                     </button>
 
                     <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-2.5 py-3 text-center flex flex-col justify-center">
@@ -1881,8 +1884,8 @@ export default function TemanJalanApp() {
           }`}
         >
           <CaneIcon className="w-5 h-5" />
-          <span className="text-[10px] font-semibold leading-none">
-            Tongkat
+          <span className="text-[10px] font-semibold leading-none truncate max-w-[92px]">
+            Pantau {stickUserName}
           </span>
         </button>
 
