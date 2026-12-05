@@ -21,6 +21,7 @@ export interface UserAccount {
   stickUserName: string;
   deviceName: string;
   stickCode: string;
+  avatarUrl?: string;
 }
 
 export interface Coords {

@@ -82,9 +82,15 @@ export default function TemanJalanApp() {
   // Account sub-card form states
   const [editFullName, setEditFullName] = useState("");
   const [editEmail, setEditEmail] = useState("");
+  const [editAvatarUrl, setEditAvatarUrl] = useState<string | undefined>(
+    undefined
+  );
   const [editPassword, setEditPassword] = useState("");
   const [editStickUserName, setEditStickUserName] = useState("");
   const [editStickCode, setEditStickCode] = useState("");
+
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const sheetTouchStartYRef = useRef<number | null>(null);
 
   // In-app Reset Password (3 steps — real Gmail OTP API, untouched)
   const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
@@ -157,6 +163,7 @@ export default function TemanJalanApp() {
             stickUserName: cleanStickName,
             deviceName: cleanStickName,
             stickCode: parsed.stickCode || "TJ-024",
+            avatarUrl: parsed.avatarUrl,
           });
         }
       }
@@ -387,6 +394,7 @@ export default function TemanJalanApp() {
     if (modal === "profile") {
       setEditFullName(currentUser.fullName);
       setEditEmail(currentUser.email);
+      setEditAvatarUrl(currentUser.avatarUrl);
     } else if (modal === "password") {
       setEditPassword("");
     } else if (modal === "cane-id") {
@@ -398,6 +406,41 @@ export default function TemanJalanApp() {
     setAccountModal(modal);
   }
 
+  function handleAvatarFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showToast("Pilih file gambar (JPG/PNG/WebP).", "danger");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        // Center-crop square
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        setEditAvatarUrl(dataUrl);
+        showToast("Foto profil dipilih. Klik Simpan untuk menerapkan.", "info");
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
   function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser) return;
@@ -407,7 +450,12 @@ export default function TemanJalanApp() {
       showToast("Nama dan email harus valid.", "danger");
       return;
     }
-    const updated: UserAccount = { ...currentUser, fullName: name, email };
+    const updated: UserAccount = {
+      ...currentUser,
+      fullName: name,
+      email,
+      avatarUrl: editAvatarUrl,
+    };
     setCurrentUser(updated);
     persistAccount(updated);
     setAccountModal("none");
@@ -823,9 +871,18 @@ export default function TemanJalanApp() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors animate-fade-in">
+    <div className="h-[100dvh] overflow-hidden flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors animate-fade-in">
+      {/* Hidden shared file input for gallery avatar upload (Desktop & Mobile) */}
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleAvatarFileChange}
+        className="hidden"
+      />
+
       {/* Top Bar: temanjalan (left) + Bell notification icon (desktop only; on mobile bell is in bottom nav) */}
-      <header className="sticky top-0 z-30 h-16 bg-white dark:bg-[#12161d] border-b border-slate-100 dark:border-[#1f2630] px-5 sm:px-8 flex items-center justify-between">
+      <header className="shrink-0 z-30 h-14 md:h-16 bg-white dark:bg-[#12161d] border-b border-slate-100 dark:border-[#1f2630] px-5 sm:px-8 flex items-center justify-between">
         <button
           type="button"
           onClick={() => {
@@ -857,7 +914,7 @@ export default function TemanJalanApp() {
 
       {/* ================= SCREEN: NOTIFIKASI BANTUAN ================= */}
       {screen === "notifications" && (
-        <main className="flex-1 w-full max-w-[1000px] mx-auto px-5 sm:px-8 py-8 pb-24 md:pb-8 space-y-5 animate-fade-in">
+        <main className="flex-1 min-h-0 overflow-y-auto w-full max-w-[1000px] mx-auto px-5 sm:px-8 py-6 space-y-5 animate-fade-in">
           {sosAlerts.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 dark:border-[#2a323e] bg-slate-50 dark:bg-[#1d232c] p-10 text-center">
               <i className="far fa-bell text-2xl text-slate-400 mb-3 block" />
@@ -911,7 +968,7 @@ export default function TemanJalanApp() {
 
       {/* ================= SCREEN: MAIN MAP DASHBOARD ================= */}
       {screen === "dashboard" && (
-        <main className="relative flex-1 w-full min-h-[calc(100vh-64px)] overflow-hidden">
+        <main className="relative flex-1 min-h-0 w-full overflow-hidden">
           {/* Full-screen Interactive Leaflet Map (always mounted on desktop; mounted on mobile when on Cane tab) */}
           <div
             className={`absolute inset-0 ${
@@ -1073,8 +1130,17 @@ export default function TemanJalanApp() {
                         onClick={() => openAccountSubModal("profile")}
                         className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
                       >
-                        <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-[#2b3340] flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
-                          <i className="fas fa-user text-sm" />
+                        <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
+                          {currentUser.avatarUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={currentUser.avatarUrl}
+                              alt={currentUser.fullName}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <i className="fas fa-user text-sm" />
+                          )}
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#1b2028] dark:text-white truncate">
@@ -1162,16 +1228,37 @@ export default function TemanJalanApp() {
                 className="pointer-events-auto w-full max-w-[360px] md:mt-8 bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl p-6 space-y-4 animate-fade-in"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-[#2b3340] flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
-                    <i className="fas fa-user text-sm" />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => avatarInputRef.current?.click()}
+                    aria-label="Ganti foto profil"
+                    className="relative w-12 h-12 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0 group cursor-pointer"
+                  >
+                    {editAvatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={editAvatarUrl}
+                        alt={currentUser.fullName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <i className="fas fa-user text-base" />
+                    )}
+                    <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs transition-opacity">
+                      <i className="fas fa-camera" />
+                    </span>
+                  </button>
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-[#1b2028] dark:text-white truncate">
                       {currentUser.fullName}
                     </p>
-                    <p className="text-xs text-[#5b616e] dark:text-slate-400 truncate">
-                      {currentUser.email}
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      className="text-[11px] font-semibold text-[#1d4ed8] dark:text-[#e7dec8] hover:underline cursor-pointer"
+                    >
+                      Upload foto dari galeri
+                    </button>
                   </div>
                 </div>
 
@@ -1298,11 +1385,11 @@ export default function TemanJalanApp() {
 
           {/* ================= MOBILE CANE BOTTOM SHEET + CAMERA OVERLAY (< md) ================= */}
           {activePanel === "cane" && (
-            <div className="md:hidden fixed left-0 right-0 bottom-16 z-20 pointer-events-none flex flex-col">
+            <div className="md:hidden absolute left-0 right-0 bottom-0 z-20 pointer-events-none flex flex-col">
               {/* Floating Camera Preview Card above bottom sheet (toggled by center camera button) */}
               {mobileCameraOpen && (
-                <div className="px-4 pb-3 pointer-events-auto animate-fade-in">
-                  <div className="w-full max-w-[340px] aspect-[16/10] rounded-3xl overflow-hidden bg-slate-900 dark:bg-[#12161d] border border-slate-200 dark:border-[#2a323e] shadow-2xl flex items-center justify-center relative">
+                <div className="px-4 pb-2.5 pointer-events-auto animate-fade-in">
+                  <div className="w-full max-w-[320px] aspect-[16/10] rounded-3xl overflow-hidden bg-slate-900 dark:bg-[#12161d] border border-slate-200 dark:border-[#2a323e] shadow-2xl flex items-center justify-center relative">
                     {fotoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -1330,13 +1417,26 @@ export default function TemanJalanApp() {
                 </div>
               )}
 
-              {/* Rounded Bottom Sheet */}
-              <div className="pointer-events-auto bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-5 pt-3 pb-4 animate-fade-in">
+              {/* Rounded Swipeable Bottom Sheet (ONLY this sheet swipes up/down; bottom bar stays locked!) */}
+              <div
+                onTouchStart={(e) => {
+                  sheetTouchStartYRef.current = e.touches[0].clientY;
+                }}
+                onTouchEnd={(e) => {
+                  if (sheetTouchStartYRef.current === null) return;
+                  const deltaY =
+                    e.changedTouches[0].clientY - sheetTouchStartYRef.current;
+                  sheetTouchStartYRef.current = null;
+                  if (deltaY > 35) setMobileSheetExpanded(false);
+                  if (deltaY < -35) setMobileSheetExpanded(true);
+                }}
+                className="pointer-events-auto bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 animate-fade-in"
+              >
                 <button
                   type="button"
                   onClick={() => setMobileSheetExpanded((v) => !v)}
-                  aria-label="Ubah ukuran panel"
-                  className="w-full flex justify-center pb-3 cursor-pointer"
+                  aria-label="Tarik atas atau bawah panel tongkat"
+                  className="w-full flex justify-center pb-2.5 cursor-pointer"
                 >
                   <span className="w-16 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 block" />
                 </button>
@@ -1423,7 +1523,7 @@ export default function TemanJalanApp() {
 
           {/* ================= MOBILE FULL-PAGE AKUN & SUB-PAGES (< md) ================= */}
           {activePanel === "account" && (
-            <div className="md:hidden relative z-20 min-h-[calc(100vh-128px)] bg-white dark:bg-[#050608] px-5 pt-5 pb-24 animate-fade-in">
+            <div className="md:hidden relative z-20 h-full overflow-y-auto bg-white dark:bg-[#050608] px-5 pt-5 pb-6 animate-fade-in">
               {accountModal === "none" && (
                 <div className="space-y-4">
                   <h1 className="text-2xl font-extrabold text-[#1b2028] dark:text-white mb-2">
@@ -1435,8 +1535,17 @@ export default function TemanJalanApp() {
                     onClick={() => openAccountSubModal("profile")}
                     className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center gap-4 text-left cursor-pointer"
                   >
-                    <div className="w-11 h-11 rounded-full bg-slate-200 dark:bg-[#2b3340] flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
-                      <i className="fas fa-user text-base" />
+                    <div className="w-11 h-11 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
+                      {currentUser.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={currentUser.avatarUrl}
+                          alt={currentUser.fullName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <i className="fas fa-user text-base" />
+                      )}
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-[#1b2028] dark:text-white truncate">
@@ -1515,10 +1624,32 @@ export default function TemanJalanApp() {
                   onSubmit={handleSaveProfile}
                   className="space-y-5 pt-2 animate-fade-in"
                 >
-                  <div className="flex justify-center py-4">
-                    <div className="w-36 h-36 rounded-full bg-slate-200 dark:bg-[#2b3340] flex items-center justify-center text-slate-400 dark:text-slate-300">
-                      <i className="fas fa-user text-6xl" />
-                    </div>
+                  <div className="flex flex-col items-center gap-2.5 py-3">
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      aria-label="Upload foto profil dari galeri"
+                      className="relative w-32 h-32 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-400 dark:text-slate-300 cursor-pointer"
+                    >
+                      {editAvatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={editAvatarUrl}
+                          alt={currentUser.fullName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <i className="fas fa-user text-5xl" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      className="text-xs font-bold text-[#1d4ed8] dark:text-[#e7dec8] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <i className="fas fa-image text-xs" />
+                      <span>Upload foto dari galeri</span>
+                    </button>
                   </div>
 
                   <div>
@@ -1666,8 +1797,8 @@ export default function TemanJalanApp() {
         </main>
       )}
 
-      {/* ================= MOBILE BOTTOM NAVIGATION BAR (3 ICONS) ================= */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white dark:bg-[#12161d] border-t border-slate-200 dark:border-[#1f2630] grid grid-cols-3 items-center pb-safe">
+      {/* ================= MOBILE BOTTOM NAVIGATION BAR (3 ICONS — ALWAYS LOCKED AT BOTTOM) ================= */}
+      <nav className="md:hidden shrink-0 z-30 h-16 bg-white dark:bg-[#12161d] border-t border-slate-200 dark:border-[#1f2630] grid grid-cols-3 items-center pb-safe">
         <button
           type="button"
           onClick={() => {
