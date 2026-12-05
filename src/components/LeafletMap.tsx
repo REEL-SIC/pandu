@@ -201,10 +201,6 @@ export default function LeafletMap({
       customTileUrl
     );
 
-    if (mode === "beranda" || mode === "rute") {
-      L.control.zoom({ position: "bottomright" }).addTo(map);
-    }
-
     if (showMarker) {
       const isSosMarker = (mode === "beranda" || mode === "sos") && sosActive;
       const personMarker = L.marker([coords.lat, coords.lng], {
