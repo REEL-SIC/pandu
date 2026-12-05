@@ -68,8 +68,8 @@ export default function AuthScreen({
   // QR / Barcode Scanner modal state
   const [qrOpen, setQrOpen] = useState(false);
 
-  // Rotating feature card slide (0 = Jarak boleh jauh + Map, 1 = Satu koneksi + 3 poin)
-  const [featureSlide, setFeatureSlide] = useState<0 | 1>(0);
+  // Rotating feature card slide (0 = Jarak boleh jauh + Map, 1 = Satu koneksi + 3 poin, 2 = Daftar sekarang)
+  const [featureSlide, setFeatureSlide] = useState<0 | 1 | 2>(0);
   const [isFormInView, setIsFormInView] = useState(false);
   const formSectionRef = useRef<HTMLElement | null>(null);
 
@@ -79,7 +79,7 @@ export default function AuthScreen({
 
   useEffect(() => {
     const id = setInterval(() => {
-      setFeatureSlide((prev) => (prev === 0 ? 1 : 0));
+      setFeatureSlide((prev) => ((prev + 1) % 3) as 0 | 1 | 2);
     }, 5000);
     return () => clearInterval(id);
   }, []);
@@ -483,6 +483,75 @@ export default function AuthScreen({
                 </div>
               </div>
             </div>
+
+            {/* Slide 3: Daftar sekarang (presentation style) */}
+            <div
+              className={`absolute inset-0 transition-all duration-700 ease-in-out ${
+                featureSlide === 2
+                  ? "opacity-100 translate-y-0 z-10"
+                  : "opacity-0 translate-y-2 pointer-events-none z-0"
+              }`}
+            >
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-6">
+                <span>MULAI SEKARANG</span>
+              </div>
+
+              <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-4">
+                Daftar sekarang.
+                <br />
+                Mulai jaga setiap
+                <br />
+                langkah mereka.
+              </h1>
+              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-6">
+                Buat akun keluarga dalam hitungan menit untuk menghubungkan
+                tongkat pintar TemanJalan ke dashboard pemantauan Anda.
+              </p>
+
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-3 flex items-start gap-3">
+                  <span className="text-xs font-extrabold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
+                    01
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-[#1b2028] dark:text-white">
+                      Pantau lokasi &amp; perjalanan real-time
+                    </p>
+                    <p className="text-[11px] text-[#4e535e] dark:text-slate-300 mt-0.5">
+                      Lihat posisi GPS dan jejak langkah langsung di peta.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-3 flex items-start gap-3">
+                  <span className="text-xs font-extrabold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
+                    02
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-[#1b2028] dark:text-white">
+                      Kamera &amp; notifikasi bantuan SOS
+                    </p>
+                    <p className="text-[11px] text-[#4e535e] dark:text-slate-300 mt-0.5">
+                      Terima peringatan segera saat tombol darurat ditekan.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-3 flex items-start gap-3">
+                  <span className="text-xs font-extrabold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
+                    03
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-[#1b2028] dark:text-white">
+                      Cukup sambungkan ID tongkat
+                    </p>
+                    <p className="text-[11px] text-[#4e535e] dark:text-slate-300 mt-0.5">
+                      Ketik kode, pindai QR kamera, atau upload foto dari galeri.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="mt-6 pt-4 flex items-center justify-between text-[11px] text-[#5b616e] dark:text-slate-400 font-medium">
@@ -494,26 +563,19 @@ export default function AuthScreen({
               <span>03 Perjalanan</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Slide 1"
-                onClick={() => setFeatureSlide(0)}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  featureSlide === 0
-                    ? "w-5 bg-[#1b2028] dark:bg-[#e7dec8]"
-                    : "w-1.5 bg-[#1b2028]/25 dark:bg-slate-600"
-                }`}
-              />
-              <button
-                type="button"
-                aria-label="Slide 2"
-                onClick={() => setFeatureSlide(1)}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  featureSlide === 1
-                    ? "w-5 bg-[#1b2028] dark:bg-[#e7dec8]"
-                    : "w-1.5 bg-[#1b2028]/25 dark:bg-slate-600"
-                }`}
-              />
+              {([0, 1, 2] as const).map((idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setFeatureSlide(idx)}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    featureSlide === idx
+                      ? "w-5 bg-[#1b2028] dark:bg-[#e7dec8]"
+                      : "w-1.5 bg-[#1b2028]/25 dark:bg-slate-600"
+                  }`}
+                />
+              ))}
             </div>
           </div>
         </section>
