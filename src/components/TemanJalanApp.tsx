@@ -1083,48 +1083,34 @@ export default function TemanJalanApp() {
                       <button
                         type="button"
                         onClick={() => openAccountSubModal("password")}
-                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center justify-between text-left transition-all cursor-pointer"
+                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <i className="fas fa-key text-sm text-[#1b2028] dark:text-slate-200 w-5 text-center" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#1b2028] dark:text-white">
-                              Password
-                            </p>
-                            <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
-                              Manage Your Password
-                            </p>
-                          </div>
+                        <i className="fas fa-key text-sm text-[#1b2028] dark:text-slate-200 w-5 text-center" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#1b2028] dark:text-white">
+                            Password
+                          </p>
+                          <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
+                            Manage Your Password
+                          </p>
                         </div>
-                        {accountModal === "password" && (
-                          <span className="text-xs text-[#1b2028] dark:text-white">
-                            ↗
-                          </span>
-                        )}
                       </button>
 
                       {/* 3. Cane ID Pill */}
                       <button
                         type="button"
                         onClick={() => openAccountSubModal("cane-id")}
-                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center justify-between text-left transition-all cursor-pointer"
+                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <CaneIcon className="w-5 h-5 text-[#1b2028] dark:text-slate-200 shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#1b2028] dark:text-white">
-                              Cane ID
-                            </p>
-                            <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
-                              {stickCode}
-                            </p>
-                          </div>
+                        <CaneIcon className="w-5 h-5 text-[#1b2028] dark:text-slate-200 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#1b2028] dark:text-white">
+                            Cane ID
+                          </p>
+                          <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
+                            {stickCode}
+                          </p>
                         </div>
-                        {accountModal === "cane-id" && (
-                          <span className="text-xs text-[#1b2028] dark:text-white">
-                            ↗
-                          </span>
-                        )}
                       </button>
 
                       {/* 4. Mode Pill (Light / Dark) */}
@@ -1186,15 +1172,12 @@ export default function TemanJalanApp() {
                   <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
                     Nama :
                   </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={editFullName}
-                      onChange={(e) => setEditFullName(e.target.value)}
-                      className="w-full h-11 px-4 pr-10 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
-                    />
-                    <i className="fas fa-pen text-xs text-slate-500 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
+                  <input
+                    type="text"
+                    value={editFullName}
+                    onChange={(e) => setEditFullName(e.target.value)}
+                    className="w-full h-11 px-4 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
+                  />
                 </div>
 
                 <div>
@@ -1274,15 +1257,12 @@ export default function TemanJalanApp() {
                   <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
                     Nama Pengguna
                   </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={editStickUserName}
-                      onChange={(e) => setEditStickUserName(e.target.value)}
-                      className="w-full h-11 px-4 pr-10 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
-                    />
-                    <i className="fas fa-pen text-xs text-slate-500 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
+                  <input
+                    type="text"
+                    value={editStickUserName}
+                    onChange={(e) => setEditStickUserName(e.target.value)}
+                    className="w-full h-11 px-4 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
+                  />
                 </div>
 
                 <div>
