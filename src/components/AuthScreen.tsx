@@ -358,10 +358,10 @@ export default function AuthScreen({
         </div>
       </header>
 
-      {/* Main Content (Pop-up animation on entry; Feature card on top on mobile, left on desktop) */}
-      <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center animate-pop-up">
-        {/* Rotating Feature Card (fixed height on both mobile & desktop so form below never shifts) */}
-        <section className="order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-9 flex flex-col justify-between h-[560px] sm:h-[580px] lg:h-[600px] overflow-hidden">
+      {/* Main Content (Pop-up animation on entry; aligned near top on desktop) */}
+      <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-4 lg:py-5 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start animate-pop-up">
+        {/* Rotating Feature Card (fixed height with plenty of breathing room so nothing clips) */}
+        <section className="order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-8 flex flex-col justify-between h-[610px] sm:h-[630px] lg:h-[640px] overflow-hidden">
           <div className="relative flex-1 overflow-hidden">
             {/* Slide 1: Jarak boleh jauh + Map preview */}
             <div
@@ -371,25 +371,25 @@ export default function AuthScreen({
                   : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
             >
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-5">
                 <i className="fas fa-location-dot text-[10px]" />
                 <span>HADIR DI SETIAP LANGKAH</span>
               </div>
 
-              <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-4">
+              <h1 className="text-3xl sm:text-[36px] font-extrabold leading-[1.15] tracking-tight mb-3">
                 Jarak boleh jauh.
                 <br />
                 Rasa tenang
                 <br />
                 tetap dekat.
               </h1>
-              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-6">
+              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-5">
                 Temani perjalanan orang tersayang dengan lokasi, kamera, dan
                 kabar tongkat dalam satu ruang.
               </p>
 
-              <div className="bg-white dark:bg-[#252c37] rounded-2xl p-4 text-[#1b2028] dark:text-white shadow-sm border border-[#e8e2d2] dark:border-[#343e4d]">
-                <div className="flex items-center justify-between mb-3">
+              <div className="bg-white dark:bg-[#252c37] rounded-2xl p-3.5 text-[#1b2028] dark:text-white shadow-sm border border-[#e8e2d2] dark:border-[#343e4d]">
+                <div className="flex items-center justify-between mb-2.5">
                   <span className="font-bold text-xs sm:text-sm">
                     Pak Budi
                   </span>
@@ -399,7 +399,7 @@ export default function AuthScreen({
                   </span>
                 </div>
 
-                <div className="rounded-xl overflow-hidden border border-[#e8e2d2] dark:border-[#343e4d] mb-3">
+                <div className="rounded-xl overflow-hidden border border-[#e8e2d2] dark:border-[#343e4d] mb-2.5">
                   <LeafletMap
                     mode="preview"
                     coords={coords}
@@ -424,23 +424,23 @@ export default function AuthScreen({
                   : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
             >
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-5">
                 <span>HADIR DI SETIAP LANGKAH</span>
               </div>
 
-              <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-4">
+              <h1 className="text-3xl sm:text-[36px] font-extrabold leading-[1.15] tracking-tight mb-3">
                 Satu koneksi.
                 <br />
                 Seribu langkah
                 <br />
                 lebih tenang.
               </h1>
-              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-7">
+              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-6">
                 Untuk keluarga yang ingin tetap dekat. Untuk pengguna tongkat
                 yang ingin melangkah lebih mandiri.
               </p>
 
-              <div className="space-y-5">
+              <div className="space-y-4">
                 <div className="flex items-start gap-3.5">
                   <span className="text-xs font-bold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
                     01
@@ -492,24 +492,24 @@ export default function AuthScreen({
                   : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
             >
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#dcd1b6] dark:bg-[#2b3340] text-[11px] font-semibold tracking-wider uppercase text-[#1b2028] dark:text-slate-200 mb-5">
                 <span>MULAI SEKARANG</span>
               </div>
 
-              <h1 className="text-3xl sm:text-[38px] font-extrabold leading-[1.15] tracking-tight mb-4">
+              <h1 className="text-3xl sm:text-[36px] font-extrabold leading-[1.15] tracking-tight mb-3">
                 Daftar sekarang.
                 <br />
                 Mulai jaga setiap
                 <br />
                 langkah mereka.
               </h1>
-              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-6">
+              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-5">
                 Buat akun keluarga dalam hitungan menit untuk menghubungkan
                 tongkat pintar TemanJalan ke dashboard pemantauan Anda.
               </p>
 
-              <div className="space-y-3">
-                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-3 flex items-start gap-3">
+              <div className="space-y-2.5">
+                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-2.5 flex items-start gap-3">
                   <span className="text-xs font-extrabold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
                     01
                   </span>
@@ -523,7 +523,7 @@ export default function AuthScreen({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-3 flex items-start gap-3">
+                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-2.5 flex items-start gap-3">
                   <span className="text-xs font-extrabold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
                     02
                   </span>
@@ -537,7 +537,7 @@ export default function AuthScreen({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-3 flex items-start gap-3">
+                <div className="rounded-2xl bg-white/75 dark:bg-[#252c37] border border-[#e0d9c8] dark:border-[#343e4d] px-4 py-2.5 flex items-start gap-3">
                   <span className="text-xs font-extrabold text-[#1b2028] dark:text-[#e7dec8] mt-0.5">
                     03
                   </span>
@@ -554,14 +554,7 @@ export default function AuthScreen({
             </div>
           </div>
 
-          <div className="mt-6 pt-4 flex items-center justify-between text-[11px] text-[#5b616e] dark:text-slate-400 font-medium">
-            <div className="flex items-center gap-2.5">
-              <span>01 Lokasi</span>
-              <span>/</span>
-              <span>02 Destinasi</span>
-              <span>/</span>
-              <span>03 Perjalanan</span>
-            </div>
+          <div className="mt-4 pt-3 flex items-center justify-end">
             <div className="flex items-center gap-1.5">
               {([0, 1, 2] as const).map((idx) => (
                 <button
@@ -587,20 +580,7 @@ export default function AuthScreen({
         >
           {/* ================= LOGIN VIEW (HANYA GMAIL & PASSWORD) ================= */}
           {view === "login" && (
-            <form onSubmit={handleLoginSubmit} className="space-y-5">
-              {/* Stepper */}
-              <div className="flex items-center gap-3 text-[11px] font-semibold mb-4">
-                <span className="text-[#1b2028] dark:text-white">01 Akun</span>
-                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
-                <span className="text-[#5b616e] dark:text-slate-400">
-                  02 Data &amp; tongkat
-                </span>
-                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
-                <span className="text-[#5b616e] dark:text-slate-400">
-                  03 Beranda
-                </span>
-              </div>
-
+            <form onSubmit={handleLoginSubmit} className="space-y-5 lg:pt-4">
               <div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1b2028] dark:text-white leading-tight">
                   Selamat datang
@@ -705,20 +685,7 @@ export default function AuthScreen({
 
           {/* ================= REGISTER VIEW (BELUM PUNYA AKUN) ================= */}
           {view === "register" && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-              {/* Stepper */}
-              <div className="flex items-center gap-3 text-[11px] font-semibold mb-3">
-                <span className="text-[#1b2028] dark:text-white">01 Akun</span>
-                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
-                <span className="text-[#1b2028] dark:text-white">
-                  02 Data &amp; tongkat
-                </span>
-                <span className="h-px w-8 bg-slate-200 dark:bg-[#2a323e]" />
-                <span className="text-[#5b616e] dark:text-slate-400">
-                  03 Beranda
-                </span>
-              </div>
-
+            <form onSubmit={handleRegisterSubmit} className="space-y-3.5 lg:pt-4">
               <div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1b2028] dark:text-white leading-tight">
                   Mulai temani
