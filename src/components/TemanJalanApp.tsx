@@ -78,7 +78,8 @@ export default function TemanJalanApp() {
   const [accountModal, setAccountModal] = useState<AccountModal>("none");
   const [mobileCameraOpen, setMobileCameraOpen] = useState(false);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
-  const [sheetDragY, setSheetDragY] = useState(0);
+  const [sheetOffsetY, setSheetOffsetY] = useState<number | null>(null);
+  const [sheetContentH, setSheetContentH] = useState(196);
   const [isDraggingSheet, setIsDraggingSheet] = useState(false);
 
   // Account sub-card form states
@@ -93,6 +94,8 @@ export default function TemanJalanApp() {
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const sheetTouchStartYRef = useRef<number | null>(null);
+  const sheetStartOffsetRef = useRef<number>(196);
+  const sheetContentRef = useRef<HTMLDivElement | null>(null);
 
   // In-app Reset Password (3 steps — real Gmail OTP API, untouched)
   const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
@@ -191,6 +194,22 @@ export default function TemanJalanApp() {
       // ignore
     }
   }, [darkMode]);
+
+  // Measure expandable mobile bottom sheet content height so collapsed offset is exact
+  useEffect(() => {
+    const el = sheetContentRef.current;
+    if (!el) return;
+    const measure = () => {
+      const h = el.offsetHeight;
+      if (h > 0) setSheetContentH(h);
+    };
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const obs = new ResizeObserver(measure);
+      obs.observe(el);
+      return () => obs.disconnect();
+    }
+  }, [screen, activePanel]);
 
   // Reverse geocode via Nominatim (OSM)
   const reverseGeocode = useCallback(async (lat: number, lng: number) => {
@@ -1419,41 +1438,55 @@ export default function TemanJalanApp() {
                 </div>
               )}
 
-              {/* Rounded Swipeable Bottom Sheet (starts collapsed; follows finger + smooth spring animation) */}
+              {/* Native-style Swipeable Bottom Sheet (tucked cleanly behind bottom nav when collapsed; 1:1 finger slide with zero gap underneath) */}
               <div
                 onTouchStart={(e) => {
+                  const h = sheetContentRef.current?.offsetHeight || sheetContentH;
+                  if (h > 0 && h !== sheetContentH) setSheetContentH(h);
                   sheetTouchStartYRef.current = e.touches[0].clientY;
+                  sheetStartOffsetRef.current = mobileSheetExpanded ? 0 : h;
                   setIsDraggingSheet(true);
-                  setSheetDragY(0);
+                  setSheetOffsetY(mobileSheetExpanded ? 0 : h);
                 }}
                 onTouchMove={(e) => {
                   if (sheetTouchStartYRef.current === null) return;
-                  const rawDelta =
+                  const h = sheetContentRef.current?.offsetHeight || sheetContentH;
+                  const deltaY =
                     e.touches[0].clientY - sheetTouchStartYRef.current;
-                  // Clamp drag distance for natural rubber-band feel
-                  const clamped = mobileSheetExpanded
-                    ? Math.max(-24, Math.min(140, rawDelta))
-                    : Math.max(-140, Math.min(24, rawDelta));
-                  setSheetDragY(clamped);
+                  const nextY = Math.max(
+                    0,
+                    Math.min(h, sheetStartOffsetRef.current + deltaY)
+                  );
+                  setSheetOffsetY(nextY);
                 }}
                 onTouchEnd={(e) => {
                   if (sheetTouchStartYRef.current === null) return;
+                  const h = sheetContentRef.current?.offsetHeight || sheetContentH;
                   const deltaY =
                     e.changedTouches[0].clientY - sheetTouchStartYRef.current;
+                  const finalY = Math.max(
+                    0,
+                    Math.min(h, sheetStartOffsetRef.current + deltaY)
+                  );
                   sheetTouchStartYRef.current = null;
                   setIsDraggingSheet(false);
-                  setSheetDragY(0);
-                  if (deltaY > 30) {
-                    setMobileSheetExpanded(false);
-                    setMobileCameraOpen(false);
-                  } else if (deltaY < -30) {
-                    setMobileSheetExpanded(true);
-                  }
+                  setSheetOffsetY(null);
+
+                  const shouldExpand =
+                    Math.abs(deltaY) > 25 ? deltaY < 0 : finalY < h / 2;
+                  setMobileSheetExpanded(shouldExpand);
+                  if (!shouldExpand) setMobileCameraOpen(false);
                 }}
                 style={{
-                  transform: `translateY(${sheetDragY}px)`,
+                  transform: `translateY(${
+                    sheetOffsetY !== null
+                      ? sheetOffsetY
+                      : mobileSheetExpanded
+                        ? 0
+                        : sheetContentH
+                  }px)`,
                 }}
-                className={`pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 ${
+                className={`pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-3.5 will-change-transform ${
                   isDraggingSheet
                     ? "transition-none"
                     : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -1497,75 +1530,63 @@ export default function TemanJalanApp() {
                   </span>
                 </button>
 
-                {/* Smooth animated expandable content (hidden by default until swiped up or tapped) */}
-                <div
-                  className={`grid transition-[grid-template-rows,opacity,margin] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    mobileSheetExpanded
-                      ? "grid-rows-[1fr] opacity-100 mt-3"
-                      : "grid-rows-[0fr] opacity-0 mt-0 pointer-events-none"
-                  }`}
-                >
-                  <div className="overflow-hidden">
-                    <div className="space-y-3">
-                      {/* Green Route Card */}
-                      <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3 text-[#1b2028] dark:text-emerald-100">
-                        <p className="text-xs font-extrabold">
-                          {stickUserName} Sedang Menuju :
-                        </p>
-                        <p className="text-[11px] leading-relaxed mt-0.5 text-[#1b2028]/85 dark:text-emerald-200/90">
-                          {gpsActive && addressFull
-                            ? addressFull
-                            : "Belum ada rute"}
-                        </p>
-                      </div>
+                {/* Expandable content — always rendered inside sheet so sliding up reveals it smoothly with zero gap */}
+                <div ref={sheetContentRef} className="pt-3 space-y-3">
+                  {/* Green Route Card */}
+                  <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3 text-[#1b2028] dark:text-emerald-100">
+                    <p className="text-xs font-extrabold">
+                      {stickUserName} Sedang Menuju :
+                    </p>
+                    <p className="text-[11px] leading-relaxed mt-0.5 text-[#1b2028]/85 dark:text-emerald-200/90">
+                      {gpsActive && addressFull
+                        ? addressFull
+                        : "Belum ada rute"}
+                    </p>
+                  </div>
 
-                      {/* 3-Column Row: Baterai | Camera Toggle | Akurasi Lokasi */}
-                      <div className="grid grid-cols-3 gap-2.5">
-                        <div className="rounded-2xl bg-[#fef5e7] dark:bg-amber-950/40 px-2.5 py-3 text-center flex flex-col justify-center">
-                          <p className="text-[10px] font-medium text-[#1b2028] dark:text-amber-100">
-                            Baterai
-                          </p>
-                          <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
-                            {isOnline && battery !== null
-                              ? `${battery} %`
-                              : "--"}
-                          </p>
-                          <p className="text-[9px] text-[#5b616e] dark:text-amber-200/80 mt-0.5 leading-tight">
-                            {isOnline && battery !== null
-                              ? battery >= 25
-                                ? "cukup untuk perjalanan"
-                                : "baterai lemah"
-                              : "belum tersambung"}
-                          </p>
-                        </div>
+                  {/* 3-Column Row: Baterai | Camera Toggle | Akurasi Lokasi */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="rounded-2xl bg-[#fef5e7] dark:bg-amber-950/40 px-2.5 py-3 text-center flex flex-col justify-center">
+                      <p className="text-[10px] font-medium text-[#1b2028] dark:text-amber-100">
+                        Baterai
+                      </p>
+                      <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
+                        {isOnline && battery !== null ? `${battery} %` : "--"}
+                      </p>
+                      <p className="text-[9px] text-[#5b616e] dark:text-amber-200/80 mt-0.5 leading-tight">
+                        {isOnline && battery !== null
+                          ? battery >= 25
+                            ? "cukup untuk perjalanan"
+                            : "baterai lemah"
+                          : "belum tersambung"}
+                      </p>
+                    </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setMobileCameraOpen((v) => !v)}
-                          aria-label="Buka atau tutup kamera"
-                          className={`rounded-2xl flex items-center justify-center transition-colors cursor-pointer ${
-                            mobileCameraOpen
-                              ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                              : "bg-slate-200 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
-                          }`}
-                        >
-                          <i className="fas fa-camera text-xl" />
-                        </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobileCameraOpen((v) => !v)}
+                      aria-label="Buka atau tutup kamera"
+                      className={`rounded-2xl flex items-center justify-center transition-colors cursor-pointer ${
+                        mobileCameraOpen
+                          ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                          : "bg-slate-200 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
+                      }`}
+                    >
+                      <i className="fas fa-camera text-xl" />
+                    </button>
 
-                        <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-2.5 py-3 text-center flex flex-col justify-center">
-                          <p className="text-[10px] font-medium text-[#1b2028] dark:text-indigo-100">
-                            Akurasi Lokasi
-                          </p>
-                          <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
-                            {distanceFromStartM !== null
-                              ? formatDistance(distanceFromStartM)
-                              : "--"}
-                          </p>
-                          <p className="text-[9px] text-[#5b616e] dark:text-indigo-200/80 mt-0.5 leading-tight">
-                            {gpsActive ? "dari titik awal" : "belum ada data"}
-                          </p>
-                        </div>
-                      </div>
+                    <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-2.5 py-3 text-center flex flex-col justify-center">
+                      <p className="text-[10px] font-medium text-[#1b2028] dark:text-indigo-100">
+                        Akurasi Lokasi
+                      </p>
+                      <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
+                        {distanceFromStartM !== null
+                          ? formatDistance(distanceFromStartM)
+                          : "--"}
+                      </p>
+                      <p className="text-[9px] text-[#5b616e] dark:text-indigo-200/80 mt-0.5 leading-tight">
+                        {gpsActive ? "dari titik awal" : "belum ada data"}
+                      </p>
                     </div>
                   </div>
                 </div>
