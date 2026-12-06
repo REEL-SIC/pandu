@@ -343,9 +343,9 @@ export default function AuthScreen({
         <div className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/pandu-logo.jpg"
+            src="/pandu-logo.png"
             alt="Logo Pandu"
-            className="h-8 w-8 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen"
+            className="h-7 w-auto object-contain dark:invert"
           />
           <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
             pandu
@@ -368,8 +368,8 @@ export default function AuthScreen({
 
       {/* Main Content (Pop-up animation on entry; aligned near top on desktop) */}
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-4 lg:py-5 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start animate-pop-up">
-        {/* Rotating Feature Card (transparent background, blends directly onto page) */}
-        <section className="order-1 lg:col-span-5 bg-transparent text-[#1b2028] dark:text-white rounded-3xl p-2 sm:p-4 flex flex-col justify-between h-[610px] sm:h-[630px] lg:h-[640px] overflow-hidden">
+        {/* Rotating Feature Card (fixed height with plenty of breathing room so nothing clips) */}
+        <section className="order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-8 flex flex-col justify-between h-[610px] sm:h-[630px] lg:h-[640px] overflow-hidden">
           <div className="relative flex-1 overflow-hidden">
             {/* Slide 1: Brand Intro (Logo Pandu + pandu) */}
             <div
@@ -381,9 +381,9 @@ export default function AuthScreen({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/pandu-logo.jpg"
+                src="/pandu-logo.png"
                 alt="Logo Pandu"
-                className="w-36 h-36 sm:w-44 sm:h-44 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen mb-5"
+                className="h-32 sm:h-36 w-auto object-contain dark:invert mb-5"
               />
               <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#1b2028] dark:text-white mb-4">
                 pandu

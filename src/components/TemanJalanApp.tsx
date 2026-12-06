@@ -662,9 +662,9 @@ export default function TemanJalanApp() {
             <div className="flex items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/pandu-logo.jpg"
+                src="/pandu-logo.png"
                 alt="Logo Pandu"
-                className="h-8 w-8 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen"
+                className="h-7 w-auto object-contain dark:invert"
               />
               <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
                 pandu
@@ -907,9 +907,9 @@ export default function TemanJalanApp() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/pandu-logo.jpg"
+            src="/pandu-logo.png"
             alt="Logo Pandu"
-            className="h-8 w-8 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen"
+            className="h-7 w-auto object-contain dark:invert"
           />
           <span className="font-extrabold text-xl tracking-tight text-black dark:text-white">
             pandu
