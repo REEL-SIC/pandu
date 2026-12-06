@@ -368,8 +368,8 @@ export default function AuthScreen({
 
       {/* Main Content (Pop-up animation on entry; aligned near top on desktop) */}
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 py-4 lg:py-5 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start animate-pop-up">
-        {/* Rotating Feature Card (clean outline: black border in light mode, white border in dark mode) */}
-        <section className="order-1 lg:col-span-5 bg-transparent border border-[#1b2028] dark:border-white text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-8 flex flex-col justify-between h-[610px] sm:h-[630px] lg:h-[640px] overflow-hidden">
+        {/* Rotating Feature Card (clean borderless & transparent) */}
+        <section className="order-1 lg:col-span-5 bg-transparent text-[#1b2028] dark:text-white rounded-3xl p-2 sm:p-4 flex flex-col justify-between h-[610px] sm:h-[630px] lg:h-[640px] overflow-hidden">
           <div className="relative flex-1 overflow-hidden">
             {/* Slide 1: Brand Intro (Logo Pandu + pandu) */}
             <div
