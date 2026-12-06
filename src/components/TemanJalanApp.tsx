@@ -659,9 +659,17 @@ export default function TemanJalanApp() {
       <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] animate-fade-in">
         <header className="w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center bg-white dark:bg-[#12161d] border-b border-transparent dark:border-[#1f2630]">
           <div className="flex items-center gap-2.5 text-sm">
-            <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
-              temanjalan
-            </span>
+            <div className="flex items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/pandu-logo.jpg"
+                alt="Logo Pandu"
+                className="h-8 w-8 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen"
+              />
+              <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
+                pandu
+              </span>
+            </div>
             <span className="text-slate-300 dark:text-slate-600">/</span>
             <span className="text-[#5b616e] dark:text-slate-400 text-xs sm:text-sm">
               Pengaturan akun
@@ -886,7 +894,7 @@ export default function TemanJalanApp() {
         className="hidden"
       />
 
-      {/* Top Bar: temanjalan (left) + Bell notification icon (desktop only; on mobile bell is in bottom nav) */}
+      {/* Top Bar: Logo Pandu + pandu (left) + Bell notification icon (desktop only; on mobile bell is in bottom nav) */}
       <header className="shrink-0 z-30 h-14 md:h-16 bg-white dark:bg-[#12161d] border-b border-slate-100 dark:border-[#1f2630] px-5 sm:px-8 flex items-center justify-between">
         <button
           type="button"
@@ -895,9 +903,17 @@ export default function TemanJalanApp() {
             setActivePanel("cane");
             setAccountModal("none");
           }}
-          className="font-extrabold text-xl tracking-tight text-black dark:text-white cursor-pointer"
+          className="flex items-center gap-2 cursor-pointer"
         >
-          temanjalan
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/pandu-logo.jpg"
+            alt="Logo Pandu"
+            className="h-8 w-8 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen"
+          />
+          <span className="font-extrabold text-xl tracking-tight text-black dark:text-white">
+            pandu
+          </span>
         </button>
 
         <button

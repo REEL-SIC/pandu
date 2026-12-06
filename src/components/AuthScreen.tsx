@@ -68,8 +68,8 @@ export default function AuthScreen({
   // QR / Barcode Scanner modal state
   const [qrOpen, setQrOpen] = useState(false);
 
-  // Rotating feature card slide (0 = Jarak boleh jauh + Map, 1 = Satu koneksi + 3 poin, 2 = Daftar sekarang)
-  const [featureSlide, setFeatureSlide] = useState<0 | 1 | 2>(0);
+  // Rotating feature card slide (0 = Pandu intro, 1 = Jarak boleh jauh + Map, 2 = Satu koneksi + 3 poin, 3 = Daftar sekarang)
+  const [featureSlide, setFeatureSlide] = useState<0 | 1 | 2 | 3>(0);
   const [isFormInView, setIsFormInView] = useState(false);
   const formSectionRef = useRef<HTMLElement | null>(null);
 
@@ -79,7 +79,7 @@ export default function AuthScreen({
 
   useEffect(() => {
     const id = setInterval(() => {
-      setFeatureSlide((prev) => ((prev + 1) % 3) as 0 | 1 | 2);
+      setFeatureSlide((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3);
     }, 5000);
     return () => clearInterval(id);
   }, []);
@@ -340,9 +340,17 @@ export default function AuthScreen({
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors">
       {/* Top Bar (sticky so smart CTA updates smoothly while scrolling on mobile) */}
       <header className="sticky top-0 z-30 w-full px-5 sm:px-8 lg:px-10 h-16 flex items-center justify-between bg-white/95 dark:bg-[#12161d]/95 backdrop-blur-xs border-b border-transparent dark:border-[#1f2630]">
-        <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
-          temanjalan
-        </span>
+        <div className="flex items-center gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/pandu-logo.jpg"
+            alt="Logo Pandu"
+            className="h-8 w-8 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen"
+          />
+          <span className="font-extrabold text-xl tracking-tight text-[#1b2028] dark:text-white">
+            pandu
+          </span>
+        </div>
 
         <div className="flex items-center gap-2 text-xs sm:text-sm">
           <span className="text-[#5b616e] dark:text-slate-400 hidden sm:inline">
@@ -363,10 +371,33 @@ export default function AuthScreen({
         {/* Rotating Feature Card (fixed height with plenty of breathing room so nothing clips) */}
         <section className="order-1 lg:col-span-5 bg-[#e7dec8] dark:bg-[#1d232c] dark:border dark:border-[#2a323e] text-[#1b2028] dark:text-white rounded-3xl p-6 sm:p-8 flex flex-col justify-between h-[610px] sm:h-[630px] lg:h-[640px] overflow-hidden">
           <div className="relative flex-1 overflow-hidden">
-            {/* Slide 1: Jarak boleh jauh + Map preview */}
+            {/* Slide 1: Brand Intro (Logo Pandu + pandu) */}
+            <div
+              className={`absolute inset-0 transition-all duration-700 ease-in-out flex flex-col items-center justify-center text-center px-3 ${
+                featureSlide === 0
+                  ? "opacity-100 translate-y-0 z-10"
+                  : "opacity-0 translate-y-2 pointer-events-none z-0"
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/pandu-logo.jpg"
+                alt="Logo Pandu"
+                className="w-36 h-36 sm:w-44 sm:h-44 object-contain mix-blend-multiply dark:invert dark:mix-blend-screen mb-5"
+              />
+              <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#1b2028] dark:text-white mb-4">
+                pandu
+              </h1>
+              <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed max-w-[300px]">
+                Pendamping langkah orang tersayang dengan lokasi real-time,
+                kamera langsung, dan tombol bantuan darurat dalam satu ruang.
+              </p>
+            </div>
+
+            {/* Slide 2: Jarak boleh jauh + Map preview */}
             <div
               className={`absolute inset-0 transition-all duration-700 ease-in-out ${
-                featureSlide === 0
+                featureSlide === 1
                   ? "opacity-100 translate-y-0 z-10"
                   : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
@@ -404,7 +435,7 @@ export default function AuthScreen({
                     mode="preview"
                     coords={coords}
                     darkMode={darkMode}
-                    visible={featureSlide === 0}
+                    visible={featureSlide === 1}
                     label="Pak Budi"
                   />
                 </div>
@@ -416,10 +447,10 @@ export default function AuthScreen({
               </div>
             </div>
 
-            {/* Slide 2: Satu koneksi + 3 poin */}
+            {/* Slide 3: Satu koneksi + 3 poin */}
             <div
               className={`absolute inset-0 transition-all duration-700 ease-in-out ${
-                featureSlide === 1
+                featureSlide === 2
                   ? "opacity-100 translate-y-0 z-10"
                   : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
@@ -484,10 +515,10 @@ export default function AuthScreen({
               </div>
             </div>
 
-            {/* Slide 3: Daftar sekarang (presentation style) */}
+            {/* Slide 4: Daftar sekarang (presentation style) */}
             <div
               className={`absolute inset-0 transition-all duration-700 ease-in-out ${
-                featureSlide === 2
+                featureSlide === 3
                   ? "opacity-100 translate-y-0 z-10"
                   : "opacity-0 translate-y-2 pointer-events-none z-0"
               }`}
@@ -556,7 +587,7 @@ export default function AuthScreen({
 
           <div className="mt-4 pt-3 flex items-center justify-end">
             <div className="flex items-center gap-1.5">
-              {([0, 1, 2] as const).map((idx) => (
+              {([0, 1, 2, 3] as const).map((idx) => (
                 <button
                   key={idx}
                   type="button"

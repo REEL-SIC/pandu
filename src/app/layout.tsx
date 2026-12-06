@@ -15,7 +15,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "temanjalan — Pendamping Perjalanan",
+  title: "pandu — Pendamping Perjalanan",
   description:
     "Dashboard IoT Real-Time Smart Blind Stick (Tongkat Bantu Jalan Tunanetra) terintegrasi ESP32 dan Firebase Realtime Database.",
 };
