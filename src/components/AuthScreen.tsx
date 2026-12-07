@@ -18,26 +18,7 @@ interface AuthScreenProps {
   onLoginSuccess: (account: UserAccount, rememberMe: boolean) => void;
 }
 
-const ACCOUNTS_KEY = "tj_accounts_v1";
-
-function loadAccounts(): UserAccount[] {
-  try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveAccounts(accounts: UserAccount[]) {
-  try {
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-  } catch {
-    // ignore storage errors
-  }
-}
+const SESSION_KEY = "tj_session_v1";
 
 export default function AuthScreen({
   darkMode,
@@ -84,6 +65,12 @@ export default function AuthScreen({
   const [authLoading, setAuthLoading] = useState(false);
 
   useEffect(() => {
+    // Clean up any legacy local-only accounts cache so Firebase RTDB is the single source of truth
+    try {
+      localStorage.removeItem("tj_accounts_v1");
+    } catch {
+      // ignore
+    }
     const id = setInterval(() => {
       setFeatureSlide((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3);
     }, 5000);
@@ -149,29 +136,17 @@ export default function AuthScreen({
 
     setAuthLoading(true);
     try {
-      // 1. Check cloud Firebase first so accounts created on Laptop work on HP & vice versa
-      let cloudAccount: UserAccount | null = null;
-      try {
-        const res = await fetch(getUserFirebaseUrl(email), {
-          cache: "no-store",
-        });
-        if (res.ok) {
-          const data = (await res.json()) as UserAccount | null;
-          if (data && data.email) {
-            cloudAccount = data;
-          }
-        }
-      } catch {
-        // fallback to localStorage below
+      const res = await fetch(getUserFirebaseUrl(email), {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setErrorMsg("Gagal terhubung ke server. Coba lagi beberapa saat.");
+        return;
       }
 
-      const localAccounts = loadAccounts();
-      const localMatch = localAccounts.find(
-        (acc) => acc.email.toLowerCase() === email
-      );
-      const foundAccount = cloudAccount || localMatch || null;
+      const foundAccount = (await res.json()) as UserAccount | null;
 
-      if (!foundAccount) {
+      if (!foundAccount || !foundAccount.email) {
         setErrorMsg(
           "Akun belum terdaftar. Silakan klik 'Buat akun' untuk mendaftar."
         );
@@ -183,22 +158,9 @@ export default function AuthScreen({
         return;
       }
 
-      // Sync cloud account into local cache (or push local-only legacy account up to cloud)
-      if (cloudAccount) {
-        const merged = [
-          ...localAccounts.filter((a) => a.email.toLowerCase() !== email),
-          cloudAccount,
-        ];
-        saveAccounts(merged);
-      } else if (localMatch) {
-        fetch(getUserFirebaseUrl(email), {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(localMatch),
-        }).catch(() => {});
-      }
-
       onLoginSuccess(foundAccount, rememberMe);
+    } catch {
+      setErrorMsg("Gagal terhubung ke server. Periksa koneksi internet Anda.");
     } finally {
       setAuthLoading(false);
     }
@@ -238,27 +200,15 @@ export default function AuthScreen({
 
     setAuthLoading(true);
     try {
-      // Check if email already exists in Firebase cloud
-      let cloudExists = false;
-      try {
-        const res = await fetch(getUserFirebaseUrl(email), {
-          cache: "no-store",
-        });
-        if (res.ok) {
-          const existing = (await res.json()) as UserAccount | null;
-          if (existing && existing.email) {
-            cloudExists = true;
-          }
-        }
-      } catch {
-        // ignore network error
+      const checkRes = await fetch(getUserFirebaseUrl(email), {
+        cache: "no-store",
+      });
+      if (!checkRes.ok) {
+        setErrorMsg("Gagal terhubung ke server. Coba lagi beberapa saat.");
+        return;
       }
-
-      const accounts = loadAccounts();
-      const localExists = accounts.some(
-        (acc) => acc.email.toLowerCase() === email
-      );
-      if (cloudExists || localExists) {
+      const existing = (await checkRes.json()) as UserAccount | null;
+      if (existing && existing.email) {
         setErrorMsg("Alamat Gmail ini sudah terdaftar. Silakan klik 'Masuk'.");
         return;
       }
@@ -272,19 +222,19 @@ export default function AuthScreen({
         stickCode: code,
       };
 
-      // Save to Firebase RTDB so user can log in from any device (HP / Laptop)
-      try {
-        await fetch(getUserFirebaseUrl(email), {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(newAccount),
-        });
-      } catch {
-        // still allow local save if offline
+      const saveRes = await fetch(getUserFirebaseUrl(email), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newAccount),
+      });
+      if (!saveRes.ok) {
+        setErrorMsg("Gagal menyimpan akun ke server. Coba lagi.");
+        return;
       }
 
-      saveAccounts([...accounts, newAccount]);
       onLoginSuccess(newAccount, true);
+    } catch {
+      setErrorMsg("Gagal terhubung ke server. Periksa koneksi internet Anda.");
     } finally {
       setAuthLoading(false);
     }
@@ -301,20 +251,17 @@ export default function AuthScreen({
       return;
     }
 
-    const accounts = loadAccounts();
-    let exists = accounts.some((acc) => acc.email.toLowerCase() === email);
-    if (!exists) {
-      try {
-        const res = await fetch(getUserFirebaseUrl(email), {
-          cache: "no-store",
-        });
-        if (res.ok) {
-          const data = (await res.json()) as UserAccount | null;
-          if (data && data.email) exists = true;
-        }
-      } catch {
-        // ignore
+    let exists = false;
+    try {
+      const res = await fetch(getUserFirebaseUrl(email), {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as UserAccount | null;
+        if (data && data.email) exists = true;
       }
+    } catch {
+      // ignore
     }
     if (!exists) {
       setErrorMsg("Alamat Gmail ini belum terdaftar.");
@@ -395,14 +342,7 @@ export default function AuthScreen({
     }
 
     const email = forgotEmail.trim().toLowerCase();
-    const accounts = loadAccounts();
-    const updated = accounts.map((acc) =>
-      acc.email.toLowerCase() === email
-        ? { ...acc, password: newPassword }
-        : acc
-    );
-    saveAccounts(updated);
-    // Sync new password to Firebase cloud
+    // Sync new password directly to Firebase cloud
     fetch(getUserFirebaseUrl(email), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
