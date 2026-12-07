@@ -64,7 +64,7 @@ export interface ToastItem {
 }
 
 export const FIREBASE_BASE_URL =
-  "https://reel-teman-jalan-default-rtdb.asia-southeast1.firebasedatabase.app";
+  "https://pandu-server-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
 export function getStickFirebaseUrl(stickCode: string): string {
   const cleanCode = (stickCode || "TJ-024").trim().toUpperCase();
