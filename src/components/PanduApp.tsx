@@ -6,6 +6,7 @@ import AuthScreen from "./AuthScreen";
 import {
   DEFAULT_COORDS,
   getStickFirebaseUrl,
+  getUserFirebaseUrl,
   type ConnectionState,
   type Coords,
   type FirebaseStickData,
@@ -323,6 +324,13 @@ export default function PanduApp() {
   }, [currentUser, firebaseUrl, applyFirebaseData]);
 
   function persistAccount(updated: UserAccount) {
+    // Sync account edits (profile, avatar, password, stick ID) to Firebase cloud so HP & Laptop stay in sync
+    fetch(getUserFirebaseUrl(updated.email), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updated),
+    }).catch(() => {});
+
     try {
       const raw = localStorage.getItem(ACCOUNTS_KEY);
       const list: UserAccount[] = raw ? JSON.parse(raw) : [];

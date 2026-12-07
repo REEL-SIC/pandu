@@ -72,6 +72,18 @@ export function getStickFirebaseUrl(stickCode: string): string {
   return `${base}/tongkat/${encodeURIComponent(cleanCode)}.json`;
 }
 
+export function getUserFirebaseKey(email: string): string {
+  return email
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "_");
+}
+
+export function getUserFirebaseUrl(email: string): string {
+  const base = FIREBASE_BASE_URL.replace(/\/+$/, "");
+  return `${base}/users/${getUserFirebaseKey(email)}.json`;
+}
+
 export const DEFAULT_COORDS: Coords = {
   lat: -6.8905,
   lng: 107.6105,

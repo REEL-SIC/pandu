@@ -3,7 +3,12 @@
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import QrScannerModal from "./QrScannerModal";
-import type { AuthView, Coords, UserAccount } from "@/types/pandu";
+import {
+  getUserFirebaseUrl,
+  type AuthView,
+  type Coords,
+  type UserAccount,
+} from "@/types/pandu";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
 
@@ -76,6 +81,7 @@ export default function AuthScreen({
   // Feedback
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -128,7 +134,7 @@ export default function AuthScreen({
     setErrorMsg("");
   }
 
-  function handleLoginSubmit(e: React.FormEvent) {
+  async function handleLoginSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
@@ -141,29 +147,64 @@ export default function AuthScreen({
       return;
     }
 
-    const accounts = loadAccounts();
-    const matched = accounts.find(
-      (acc) => acc.email.toLowerCase() === email && acc.password === password
-    );
+    setAuthLoading(true);
+    try {
+      // 1. Check cloud Firebase first so accounts created on Laptop work on HP & vice versa
+      let cloudAccount: UserAccount | null = null;
+      try {
+        const res = await fetch(getUserFirebaseUrl(email), {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = (await res.json()) as UserAccount | null;
+          if (data && data.email) {
+            cloudAccount = data;
+          }
+        }
+      } catch {
+        // fallback to localStorage below
+      }
 
-    if (!matched) {
-      const emailExists = accounts.some(
+      const localAccounts = loadAccounts();
+      const localMatch = localAccounts.find(
         (acc) => acc.email.toLowerCase() === email
       );
-      if (emailExists) {
-        setErrorMsg("Password yang dimasukkan tidak sesuai.");
-      } else {
-        setErrorMsg(
-          "Akun belum terdaftar. Silakan klik 'Daftar sekarang' untuk mendaftar."
-        );
-      }
-      return;
-    }
+      const foundAccount = cloudAccount || localMatch || null;
 
-    onLoginSuccess(matched, rememberMe);
+      if (!foundAccount) {
+        setErrorMsg(
+          "Akun belum terdaftar. Silakan klik 'Buat akun' untuk mendaftar."
+        );
+        return;
+      }
+
+      if (foundAccount.password !== password) {
+        setErrorMsg("Password yang dimasukkan tidak sesuai.");
+        return;
+      }
+
+      // Sync cloud account into local cache (or push local-only legacy account up to cloud)
+      if (cloudAccount) {
+        const merged = [
+          ...localAccounts.filter((a) => a.email.toLowerCase() !== email),
+          cloudAccount,
+        ];
+        saveAccounts(merged);
+      } else if (localMatch) {
+        fetch(getUserFirebaseUrl(email), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(localMatch),
+        }).catch(() => {});
+      }
+
+      onLoginSuccess(foundAccount, rememberMe);
+    } finally {
+      setAuthLoading(false);
+    }
   }
 
-  function handleRegisterSubmit(e: React.FormEvent) {
+  async function handleRegisterSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
     setInfoMsg("");
@@ -195,24 +236,58 @@ export default function AuthScreen({
       return;
     }
 
-    const accounts = loadAccounts();
-    const exists = accounts.some((acc) => acc.email.toLowerCase() === email);
-    if (exists) {
-      setErrorMsg("Alamat Gmail ini sudah terdaftar. Silakan masuk akun.");
-      return;
+    setAuthLoading(true);
+    try {
+      // Check if email already exists in Firebase cloud
+      let cloudExists = false;
+      try {
+        const res = await fetch(getUserFirebaseUrl(email), {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const existing = (await res.json()) as UserAccount | null;
+          if (existing && existing.email) {
+            cloudExists = true;
+          }
+        }
+      } catch {
+        // ignore network error
+      }
+
+      const accounts = loadAccounts();
+      const localExists = accounts.some(
+        (acc) => acc.email.toLowerCase() === email
+      );
+      if (cloudExists || localExists) {
+        setErrorMsg("Alamat Gmail ini sudah terdaftar. Silakan klik 'Masuk'.");
+        return;
+      }
+
+      const newAccount: UserAccount = {
+        fullName: name,
+        email,
+        password,
+        stickUserName: stickUser,
+        deviceName: stickUser,
+        stickCode: code,
+      };
+
+      // Save to Firebase RTDB so user can log in from any device (HP / Laptop)
+      try {
+        await fetch(getUserFirebaseUrl(email), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(newAccount),
+        });
+      } catch {
+        // still allow local save if offline
+      }
+
+      saveAccounts([...accounts, newAccount]);
+      onLoginSuccess(newAccount, true);
+    } finally {
+      setAuthLoading(false);
     }
-
-    const newAccount: UserAccount = {
-      fullName: name,
-      email,
-      password,
-      stickUserName: stickUser,
-      deviceName: stickUser,
-      stickCode: code,
-    };
-
-    saveAccounts([...accounts, newAccount]);
-    onLoginSuccess(newAccount, true);
   }
 
   async function handleSendResetCode(e: React.FormEvent) {
@@ -227,7 +302,20 @@ export default function AuthScreen({
     }
 
     const accounts = loadAccounts();
-    const exists = accounts.some((acc) => acc.email.toLowerCase() === email);
+    let exists = accounts.some((acc) => acc.email.toLowerCase() === email);
+    if (!exists) {
+      try {
+        const res = await fetch(getUserFirebaseUrl(email), {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = (await res.json()) as UserAccount | null;
+          if (data && data.email) exists = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
     if (!exists) {
       setErrorMsg("Alamat Gmail ini belum terdaftar.");
       return;
@@ -314,6 +402,12 @@ export default function AuthScreen({
         : acc
     );
     saveAccounts(updated);
+    // Sync new password to Firebase cloud
+    fetch(getUserFirebaseUrl(email), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: newPassword }),
+    }).catch(() => {});
     setLoginEmail(email);
     setLoginPassword("");
     switchView("login");
@@ -702,9 +796,10 @@ export default function AuthScreen({
 
               <button
                 type="submit"
-                className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
+                disabled={authLoading}
+                className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] disabled:opacity-60 dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
               >
-                Masuk ke beranda
+                {authLoading ? "Memeriksa akun..." : "Masuk ke beranda"}
               </button>
 
               <p className="text-center text-xs text-[#5b616e] dark:text-slate-400 flex items-center justify-center gap-1.5">
@@ -854,9 +949,12 @@ export default function AuthScreen({
 
               <button
                 type="submit"
-                className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
+                disabled={authLoading}
+                className="w-full h-12 rounded-xl bg-[#1b2028] hover:bg-[#11151b] disabled:opacity-60 dark:bg-[#e7dec8] dark:hover:bg-[#dcd1b6] text-white dark:text-[#1b2028] font-bold text-sm transition-colors cursor-pointer"
               >
-                Buat akun &amp; hubungkan tongkat
+                {authLoading
+                  ? "Menyimpan akun..."
+                  : "Buat akun & hubungkan tongkat"}
               </button>
             </form>
           )}
