@@ -536,7 +536,7 @@ export default function AuthScreen({
               </h1>
               <p className="text-sm text-[#4e535e] dark:text-slate-300 leading-relaxed mb-5">
                 Buat akun keluarga dalam hitungan menit untuk menghubungkan
-                tongkat pintar TemanJalan ke dashboard pemantauan Anda.
+                tongkat pintar Pandu ke dashboard pemantauan Anda.
               </p>
 
               <div className="space-y-2.5">
@@ -849,7 +849,7 @@ export default function AuthScreen({
 
               <p className="text-[11px] text-[#5b616e] dark:text-slate-400 leading-relaxed pt-0.5">
                 Dengan mendaftar, Anda menyetujui Syarat layanan dan Kebijakan
-                privasi TemanJalan.
+                privasi Pandu.
               </p>
 
               <button
@@ -1086,7 +1086,7 @@ export default function AuthScreen({
 
       {/* Footer */}
       <footer className="w-full px-5 sm:px-8 lg:px-10 py-5 flex items-center justify-between text-xs text-[#5b616e] dark:text-slate-500">
-        <span>© 2026 TemanJalan</span>
+        <span>© 2026 Pandu</span>
         <div className="flex items-center gap-3">
           <span>Privasi</span>
           <span>·</span>

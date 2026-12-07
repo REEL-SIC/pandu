@@ -7,7 +7,7 @@ function getSigningSecret(): string {
   return (
     process.env.OTP_SECRET ||
     process.env.GMAIL_APP_PASSWORD ||
-    "temanjalan-reset-secret-key"
+    "pandu-reset-secret-key"
   );
 }
 

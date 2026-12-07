@@ -66,7 +66,7 @@ function CaneIcon({ className = "w-5 h-5" }: { className?: string }) {
   );
 }
 
-export default function TemanJalanApp() {
+export default function PanduApp() {
   // Auth & Theme state
   const [hydrated, setHydrated] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);

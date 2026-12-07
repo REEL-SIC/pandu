@@ -1,4 +1,4 @@
-# 🦯 TemanJalan — Smart Blind Stick IoT Real-Time Dashboard
+# 🦯 Pandu — Smart Blind Stick IoT Real-Time Dashboard
 
 Aplikasi Web Dashboard IoT Real-Time berbasis **Next.js 16 (App Router + TypeScript + Tailwind CSS v4)** untuk proyek **Smart Blind Stick (Tongkat Bantu Jalan Tunanetra)** yang terintegrasi dengan perangkat fisik **ESP32 (GPS NEO-6M, Sensor Ultrasonik HC-SR04, Tombol SOS, ESP32-CAM)** dan **Firebase Realtime Database**.
 

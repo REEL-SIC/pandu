@@ -1,6 +1,6 @@
 /*
  * ╔══════════════════════════════════════════════════════════════╗
- * ║  TEMAN JALAN — Smart Blind Stick (Tongkat Bantu Tunanetra)   ║
+ * ║  PANDU — Smart Blind Stick (Tongkat Bantu Tunanetra)   ║
  * ║  Firmware ESP32 Perangkat Real-Life + Firebase Realtime DB   ║
  * ║                                                              ║
  * ║  Komponen Hardware:                                          ║
@@ -38,7 +38,7 @@ const char* WIFI_SSID     = "NAMA_WIFI_ANDA";
 const char* WIFI_PASSWORD = "PASSWORD_WIFI_ANDA";
 
 // URL Firebase Realtime Database (endpoint node tongkat)
-const char* FIREBASE_URL = "https://reel-teman-jalan-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat.json";
+const char* FIREBASE_URL = "https://pandu-server-default-rtdb.asia-southeast1.firebasedatabase.app/tongkat/TJ-024.json";
 
 // Opsional: Database Secret / Auth Token jika Firebase Rules diproteksi
 const char* FIREBASE_AUTH = "";
@@ -145,7 +145,7 @@ void setup() {
     Serial.begin(115200);
     delay(500);
     Serial.println("\n==============================================");
-    Serial.println("  TEMAN JALAN - SMART BLIND STICK ESP32");
+    Serial.println("  PANDU - SMART BLIND STICK ESP32");
     Serial.println("  Firmware Perangkat Real-Life + Firebase RTDB");
     Serial.println("==============================================");
 

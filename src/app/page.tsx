@@ -1,5 +1,5 @@
-import TemanJalanApp from "@/components/TemanJalanApp";
+import PanduApp from "@/components/PanduApp";
 
 export default function HomePage() {
-  return <TemanJalanApp />;
+  return <PanduApp />;
 }

@@ -8,7 +8,7 @@ function getSigningSecret(): string {
   return (
     process.env.OTP_SECRET ||
     process.env.GMAIL_APP_PASSWORD ||
-    "temanjalan-reset-secret-key"
+    "pandu-reset-secret-key"
   );
 }
 
@@ -53,12 +53,12 @@ export async function POST(req: Request) {
     const exp = Date.now() + 10 * 60 * 1000; // berlaku 10 menit
     const token = signResetToken(email, code, exp);
 
-    const subject = "Kode Verifikasi Reset Password — TemanJalan";
+    const subject = "Kode Verifikasi Reset Password — Pandu";
     const html = `
       <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #f3efe4; border-radius: 16px; color: #1b2028;">
-        <h2 style="margin: 0 0 8px; font-size: 20px;">temanjalan</h2>
+        <h2 style="margin: 0 0 8px; font-size: 20px;">pandu</h2>
         <p style="margin: 0 0 16px; font-size: 14px; color: #4e535e;">
-          Gunakan kode verifikasi berikut untuk mereset password akun TemanJalan Anda:
+          Gunakan kode verifikasi berikut untuk mereset password akun Pandu Anda:
         </p>
         <div style="background: #1b2028; color: #e7dec8; font-size: 28px; font-weight: 800; letter-spacing: 6px; text-align: center; padding: 16px; border-radius: 12px; margin: 16px 0;">
           ${code}
@@ -81,10 +81,10 @@ export async function POST(req: Request) {
       });
 
       await transporter.sendMail({
-        from: `"TemanJalan" <${gmailUser}>`,
+        from: `"Pandu" <${gmailUser}>`,
         to: email,
         subject,
-        text: `Kode verifikasi reset password TemanJalan Anda adalah: ${code} (berlaku 10 menit).`,
+        text: `Kode verifikasi reset password Pandu Anda adalah: ${code} (berlaku 10 menit).`,
         html,
       });
     } else if (resendKey) {
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: process.env.RESEND_FROM || "TemanJalan <onboarding@resend.dev>",
+          from: process.env.RESEND_FROM || "Pandu <onboarding@resend.dev>",
           to: [email],
           subject,
           html,
