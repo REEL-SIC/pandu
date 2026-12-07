@@ -916,21 +916,34 @@ export default function PanduApp() {
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() =>
-            setScreen((s) =>
-              s === "notifications" ? "dashboard" : "notifications"
-            )
-          }
-          aria-label="Notifikasi permintaan bantuan"
-          className="hidden md:flex relative w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
-        >
-          <i className="far fa-bell text-lg" />
-          {hasUnreadSos && (
-            <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#12161d]" />
-          )}
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setDarkMode((d) => !d)}
+            aria-label={darkMode ? "Mode terang" : "Mode gelap"}
+            className="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
+          >
+            <i
+              className={`far ${darkMode ? "fa-sun" : "fa-moon"} text-lg`}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setScreen((s) =>
+                s === "notifications" ? "dashboard" : "notifications"
+              )
+            }
+            aria-label="Notifikasi permintaan bantuan"
+            className="hidden md:flex relative w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
+          >
+            <i className="far fa-bell text-lg" />
+            {hasUnreadSos && (
+              <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#12161d]" />
+            )}
+          </button>
+        </div>
       </header>
 
       {/* ================= SCREEN: NOTIFIKASI BANTUAN ================= */}
@@ -1209,25 +1222,6 @@ export default function PanduApp() {
                           </p>
                           <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
                             {stickCode}
-                          </p>
-                        </div>
-                      </button>
-
-                      {/* 4. Tampilan Pill (Terang / Gelap) */}
-                      <button
-                        type="button"
-                        onClick={() => setDarkMode((d) => !d)}
-                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
-                      >
-                        <i
-                          className={`far ${darkMode ? "fa-moon" : "fa-sun"} text-base text-[#1b2028] dark:text-slate-200 w-5 text-center`}
-                        />
-                        <div>
-                          <p className="text-xs font-bold text-[#1b2028] dark:text-white">
-                            Tampilan
-                          </p>
-                          <p className="text-[11px] text-[#5b616e] dark:text-slate-400">
-                            {darkMode ? "Gelap" : "Terang"}
                           </p>
                         </div>
                       </button>
@@ -1671,24 +1665,6 @@ export default function PanduApp() {
                       </p>
                       <p className="text-xs text-[#5b616e] dark:text-slate-400">
                         {stickCode}
-                      </p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDarkMode((d) => !d)}
-                    className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center gap-4 text-left cursor-pointer"
-                  >
-                    <i
-                      className={`far ${darkMode ? "fa-moon" : "fa-sun"} text-lg text-[#1b2028] dark:text-slate-200 w-7 text-center`}
-                    />
-                    <div>
-                      <p className="text-sm font-bold text-[#1b2028] dark:text-white">
-                        Tampilan
-                      </p>
-                      <p className="text-xs text-[#5b616e] dark:text-slate-400">
-                        {darkMode ? "Gelap" : "Terang"}
                       </p>
                     </div>
                   </button>
