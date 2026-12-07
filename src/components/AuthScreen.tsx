@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import QrScannerModal from "./QrScannerModal";
-import type { AuthView, Coords, UserAccount } from "@/types/teman-jalan";
+import type { AuthView, Coords, UserAccount } from "@/types/pandu";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
 

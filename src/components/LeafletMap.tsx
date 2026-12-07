@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { Coords, MapProvider } from "@/types/teman-jalan";
+import type { Coords, MapProvider } from "@/types/pandu";
 
 export type MapMode = "beranda" | "preview" | "rute" | "rekap" | "sos";
 

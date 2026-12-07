@@ -64,11 +64,12 @@ export interface ToastItem {
 }
 
 export const FIREBASE_BASE_URL =
-  "https://pandu-server-default-rtdb.asia-southeast1.firebasedatabase.app/";
+  "https://pandu-server-default-rtdb.asia-southeast1.firebasedatabase.app";
 
 export function getStickFirebaseUrl(stickCode: string): string {
+  const base = FIREBASE_BASE_URL.replace(/\/+$/, "");
   const cleanCode = (stickCode || "TJ-024").trim().toUpperCase();
-  return `${FIREBASE_BASE_URL}/tongkat/${encodeURIComponent(cleanCode)}.json`;
+  return `${base}/tongkat/${encodeURIComponent(cleanCode)}.json`;
 }
 
 export const DEFAULT_COORDS: Coords = {

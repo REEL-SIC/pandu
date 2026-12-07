@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { UserAccount } from "@/types/teman-jalan";
+import type { UserAccount } from "@/types/pandu";
 
 interface SettingsViewProps {
   user: UserAccount;

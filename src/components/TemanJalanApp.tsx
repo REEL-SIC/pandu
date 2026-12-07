@@ -11,7 +11,7 @@ import {
   type FirebaseStickData,
   type ToastItem,
   type UserAccount,
-} from "@/types/teman-jalan";
+} from "@/types/pandu";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
 
