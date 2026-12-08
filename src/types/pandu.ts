@@ -36,6 +36,7 @@ export interface FirebaseStickData {
   status_bahaya?: boolean;
   sos_aktif?: boolean;
   objek_sekitar?: string;
+  tujuan?: string;
   foto?: string;
   battery?: number;
 }

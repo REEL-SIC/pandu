@@ -120,6 +120,7 @@ export default function PanduApp() {
   const [battery, setBattery] = useState<number | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [addressFull, setAddressFull] = useState<string | null>(null);
+  const [destinationText, setDestinationText] = useState<string | null>(null);
   const [sosActive, setSosActive] = useState(false);
   const [sosTime, setSosTime] = useState("");
   const [sosAlerts, setSosAlerts] = useState<SosAlertItem[]>([]);
@@ -259,6 +260,11 @@ export default function PanduApp() {
       if (typeof data.foto === "string" && data.foto.length > 20) {
         setFotoUrl(data.foto);
       }
+      if (typeof data.tujuan === "string" && data.tujuan.trim().length > 0) {
+        setDestinationText(data.tujuan.trim());
+      } else {
+        setDestinationText(null);
+      }
 
       const isSos = data.sos_aktif === true;
       setSosActive(isSos);
@@ -388,6 +394,7 @@ export default function PanduApp() {
     setBattery(null);
     setFotoUrl(null);
     setAddressFull(null);
+    setDestinationText(null);
     setSosActive(false);
     setSosAlerts([]);
     try {
@@ -892,7 +899,7 @@ export default function PanduApp() {
   }
 
   return (
-    <div className="fixed inset-0 overflow-hidden overscroll-none flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] transition-colors animate-fade-in">
+    <div className="fixed inset-0 overflow-hidden overscroll-none flex flex-col bg-white dark:bg-[#09090b] text-[#1b2028] dark:text-zinc-100 transition-colors animate-fade-in">
       {/* Hidden shared file input for gallery avatar upload (Desktop & Mobile) */}
       <input
         ref={avatarInputRef}
@@ -902,8 +909,8 @@ export default function PanduApp() {
         className="hidden"
       />
 
-      {/* Top Bar: Logo Pandu + pandu (left) + Bell notification icon (desktop only; on mobile bell is in bottom nav) */}
-      <header className="shrink-0 z-30 h-14 md:h-16 bg-white dark:bg-[#12161d] border-b border-slate-100 dark:border-[#1f2630] px-5 sm:px-8 flex items-center justify-between">
+      {/* Top Bar: Logo Pandu + pandu (left) + Theme & Bell icons */}
+      <header className="shrink-0 z-30 h-14 md:h-16 bg-white dark:bg-[#111113] border-b border-slate-100 dark:border-zinc-800 px-5 sm:px-8 flex items-center justify-between">
         <button
           type="button"
           onClick={() => {
@@ -1033,9 +1040,9 @@ export default function PanduApp() {
           {/* ================= DESKTOP FLOATING LEFT PANEL + SUB-CARDS (md:flex) ================= */}
           <div className="hidden md:flex relative z-20 pointer-events-none p-6 flex-row items-start gap-5">
             {/* Main Left Card (Icon Rail + Active Panel) */}
-            <section className="pointer-events-auto w-full max-w-[360px] bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl flex min-h-[460px] overflow-hidden animate-fade-in">
+            <section className="pointer-events-auto w-full max-w-[360px] bg-white dark:bg-[#141416] border border-slate-100 dark:border-zinc-800 rounded-3xl shadow-xl flex min-h-[460px] overflow-hidden animate-fade-in">
               {/* Left Vertical Icon Rail */}
-              <aside className="w-16 border-r border-slate-200 dark:border-[#2a323e] py-7 px-1.5 flex flex-col items-center gap-4 shrink-0">
+              <aside className="w-16 border-r border-slate-200 dark:border-zinc-800 py-7 px-1.5 flex flex-col items-center gap-4 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -1117,28 +1124,28 @@ export default function PanduApp() {
                       </div>
                     </div>
 
-                    {/* Destination / Route Pill Card */}
-                    <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3.5 text-[#1b2028] dark:text-emerald-100">
+                    {/* Destination / Route Pill Card (only shows destination when Firebase has `tujuan`) */}
+                    <div className="rounded-2xl bg-[#dcfce7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-4 py-3.5 text-[#1b2028] dark:text-zinc-100">
                       <p className="text-xs font-extrabold">
                         {stickUserName} Sedang Menuju :
                       </p>
-                      <p className="text-[11px] leading-relaxed mt-1 text-[#1b2028]/85 dark:text-emerald-200/90">
-                        {gpsActive && addressFull
-                          ? addressFull
+                      <p className="text-[11px] leading-relaxed mt-1 text-[#1b2028]/80 dark:text-zinc-300">
+                        {isOnline && destinationText
+                          ? destinationText
                           : "Belum ada rute"}
                       </p>
                     </div>
 
                     {/* Bottom 2 Cards: Baterai & Akurasi Lokasi */}
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-2xl bg-[#fef5e7] dark:bg-amber-950/40 px-3 py-4 text-center">
-                        <p className="text-[11px] font-medium text-[#1b2028] dark:text-amber-100">
+                      <div className="rounded-2xl bg-[#fef5e7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-3 py-4 text-center flex flex-col items-center justify-center">
+                        <p className="text-[11px] font-medium text-[#1b2028] dark:text-zinc-300">
                           Baterai
                         </p>
                         <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
                           {isOnline && battery !== null ? `${battery}%` : "--"}
                         </p>
-                        <p className="text-[10px] text-[#5b616e] dark:text-amber-200/80 mt-1">
+                        <p className="text-[10px] leading-snug text-[#5b616e] dark:text-zinc-400 mt-1.5">
                           {isOnline && battery !== null
                             ? battery >= 25
                               ? "cukup untuk perjalanan"
@@ -1147,8 +1154,8 @@ export default function PanduApp() {
                         </p>
                       </div>
 
-                      <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-3 py-4 text-center">
-                        <p className="text-[11px] font-medium text-[#1b2028] dark:text-indigo-100">
+                      <div className="rounded-2xl bg-[#e0e7ff] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-3 py-4 text-center flex flex-col items-center justify-center">
+                        <p className="text-[11px] font-medium text-[#1b2028] dark:text-zinc-300">
                           Akurasi Lokasi
                         </p>
                         <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
@@ -1156,7 +1163,7 @@ export default function PanduApp() {
                             ? formatDistance(distanceFromStartM)
                             : "--"}
                         </p>
-                        <p className="text-[10px] text-[#5b616e] dark:text-indigo-200/80 mt-1">
+                        <p className="text-[10px] leading-snug text-[#5b616e] dark:text-zinc-400 mt-1.5">
                           {gpsActive ? "dari titik awal" : "belum ada data"}
                         </p>
                       </div>
@@ -1496,7 +1503,7 @@ export default function PanduApp() {
                         ? "translateY(0px)"
                         : "translateY(calc(100% - 72px))",
                 }}
-                className={`pointer-events-auto touch-none bg-white dark:bg-[#1d232c] border-t border-slate-100 dark:border-[#2a323e] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-4 will-change-transform ${
+                className={`pointer-events-auto touch-none bg-white dark:bg-[#141416] border-t border-slate-100 dark:border-zinc-800 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-4 will-change-transform ${
                   isDraggingSheet
                     ? "transition-none"
                     : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -1544,28 +1551,28 @@ export default function PanduApp() {
 
                 {/* Expandable content — always rendered inside sheet so sliding up reveals it smoothly with zero gap */}
                 <div className="pt-3 space-y-3">
-                  {/* Green Route Card */}
-                  <div className="rounded-2xl bg-[#c8f7c5] dark:bg-emerald-950/60 px-4 py-3 text-[#1b2028] dark:text-emerald-100">
+                  {/* Route Card (soft monochrome in dark mode; only shows destination when Firebase has `tujuan`) */}
+                  <div className="rounded-2xl bg-[#dcfce7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-4 py-3 text-[#1b2028] dark:text-zinc-100">
                     <p className="text-xs font-extrabold">
                       {stickUserName} Sedang Menuju :
                     </p>
-                    <p className="text-[11px] leading-relaxed mt-0.5 text-[#1b2028]/85 dark:text-emerald-200/90">
-                      {gpsActive && addressFull
-                        ? addressFull
+                    <p className="text-[11px] leading-relaxed mt-0.5 text-[#1b2028]/80 dark:text-zinc-300">
+                      {isOnline && destinationText
+                        ? destinationText
                         : "Belum ada rute"}
                     </p>
                   </div>
 
                   {/* 3-Column Row: Baterai | Camera Toggle | Akurasi Lokasi */}
                   <div className="grid grid-cols-3 gap-2.5">
-                    <div className="rounded-2xl bg-[#fef5e7] dark:bg-amber-950/40 px-2.5 py-3 text-center flex flex-col justify-center">
-                      <p className="text-[10px] font-medium text-[#1b2028] dark:text-amber-100">
+                    <div className="rounded-2xl bg-[#fef5e7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-2.5 py-3.5 text-center flex flex-col items-center justify-center">
+                      <p className="text-[10px] font-medium text-[#1b2028] dark:text-zinc-300">
                         Baterai
                       </p>
                       <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
                         {isOnline && battery !== null ? `${battery} %` : "--"}
                       </p>
-                      <p className="text-[9px] text-[#5b616e] dark:text-amber-200/80 mt-0.5 leading-tight">
+                      <p className="text-[9px] text-[#5b616e] dark:text-zinc-400 mt-1 leading-snug">
                         {isOnline && battery !== null
                           ? battery >= 25
                             ? "cukup untuk perjalanan"
@@ -1578,10 +1585,10 @@ export default function PanduApp() {
                       type="button"
                       onClick={() => setMobileCameraOpen((v) => !v)}
                       aria-label="Kamera"
-                      className={`rounded-2xl flex flex-col items-center justify-center gap-1 py-2 transition-colors cursor-pointer ${
+                      className={`rounded-2xl flex flex-col items-center justify-center gap-1 py-2.5 transition-colors cursor-pointer ${
                         mobileCameraOpen
-                          ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                          : "bg-slate-200 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
+                          ? "bg-black text-white dark:bg-white dark:text-black"
+                          : "bg-slate-200 dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 text-[#1b2028] dark:text-white"
                       }`}
                     >
                       <i className="fas fa-camera text-lg" />
@@ -1590,8 +1597,8 @@ export default function PanduApp() {
                       </span>
                     </button>
 
-                    <div className="rounded-2xl bg-[#c7d2fe] dark:bg-indigo-950/50 px-2.5 py-3 text-center flex flex-col justify-center">
-                      <p className="text-[10px] font-medium text-[#1b2028] dark:text-indigo-100">
+                    <div className="rounded-2xl bg-[#e0e7ff] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-2.5 py-3.5 text-center flex flex-col items-center justify-center">
+                      <p className="text-[10px] font-medium text-[#1b2028] dark:text-zinc-300">
                         Akurasi Lokasi
                       </p>
                       <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
@@ -1599,7 +1606,7 @@ export default function PanduApp() {
                           ? formatDistance(distanceFromStartM)
                           : "--"}
                       </p>
-                      <p className="text-[9px] text-[#5b616e] dark:text-indigo-200/80 mt-0.5 leading-tight">
+                      <p className="text-[9px] text-[#5b616e] dark:text-zinc-400 mt-1 leading-snug">
                         {gpsActive ? "dari titik awal" : "belum ada data"}
                       </p>
                     </div>
@@ -1868,7 +1875,7 @@ export default function PanduApp() {
       )}
 
       {/* ================= MOBILE BOTTOM NAVIGATION BAR (3 ICONS WITH LABELS — ALWAYS LOCKED AT BOTTOM) ================= */}
-      <nav className="md:hidden shrink-0 z-30 h-16 bg-white dark:bg-[#12161d] border-t border-slate-200 dark:border-[#1f2630] grid grid-cols-3 items-center pb-safe">
+      <nav className="md:hidden shrink-0 z-30 h-16 bg-white dark:bg-[#111113] border-t border-slate-200 dark:border-zinc-800 grid grid-cols-3 items-center pb-safe">
         <button
           type="button"
           onClick={() => {
