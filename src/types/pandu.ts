@@ -73,6 +73,18 @@ export function getStickFirebaseUrl(stickCode: string): string {
   return `${base}/tongkat/${encodeURIComponent(cleanCode)}.json`;
 }
 
+export interface StickOwnerRecord {
+  email: string;
+  fullName: string;
+  claimedAt: string;
+}
+
+export function getStickOwnerFirebaseUrl(stickCode: string): string {
+  const base = FIREBASE_BASE_URL.replace(/\/+$/, "");
+  const cleanCode = (stickCode || "").trim().toUpperCase();
+  return `${base}/stick_owners/${encodeURIComponent(cleanCode)}.json`;
+}
+
 export function getUserFirebaseKey(email: string): string {
   return email
     .trim()

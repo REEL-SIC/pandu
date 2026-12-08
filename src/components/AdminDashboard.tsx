@@ -2,7 +2,12 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { FIREBASE_BASE_URL, type FirebaseStickData } from "@/types/pandu";
+import {
+  FIREBASE_BASE_URL,
+  getStickOwnerFirebaseUrl,
+  type FirebaseStickData,
+  type StickOwnerRecord,
+} from "@/types/pandu";
 
 type StickEntry = {
   id: string;
@@ -22,6 +27,7 @@ export default function AdminDashboard() {
 
   // Live Firebase devices state
   const [sticks, setSticks] = useState<StickEntry[]>([]);
+  const [owners, setOwners] = useState<Record<string, StickOwnerRecord>>({});
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [lastSync, setLastSync] = useState<string>("--:--:--");
   const [dbError, setDbError] = useState("");
@@ -48,13 +54,16 @@ export default function AdminDashboard() {
     };
   }, []);
 
-  // Poll all sticks from Firebase when authenticated
+  // Poll all sticks & stick owners from Firebase when authenticated
   const fetchAllSticks = useCallback(async () => {
     try {
       const base = FIREBASE_BASE_URL.replace(/\/+$/, "");
-      const res = await fetch(`${base}/tongkat.json`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const raw = (await res.json()) as Record<
+      const [sticksRes, ownersRes] = await Promise.all([
+        fetch(`${base}/tongkat.json`, { cache: "no-store" }),
+        fetch(`${base}/stick_owners.json`, { cache: "no-store" }),
+      ]);
+      if (!sticksRes.ok) throw new Error(`HTTP ${sticksRes.status}`);
+      const raw = (await sticksRes.json()) as Record<
         string,
         FirebaseStickData
       > | null;
@@ -66,6 +75,15 @@ export default function AdminDashboard() {
           .map(([id, data]) => ({ id, data }));
         setSticks(list);
       }
+
+      if (ownersRes.ok) {
+        const rawOwners = (await ownersRes.json()) as Record<
+          string,
+          StickOwnerRecord
+        > | null;
+        setOwners(rawOwners && typeof rawOwners === "object" ? rawOwners : {});
+      }
+
       setDbError("");
       setLastSync(new Date().toTimeString().split(" ")[0]);
     } catch {
@@ -141,6 +159,15 @@ export default function AdminDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sos_aktif: false }),
       });
+      fetchAllSticks();
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleReleaseOwner(stickId: string) {
+    try {
+      await fetch(getStickOwnerFirebaseUrl(stickId), { method: "DELETE" });
       fetchAllSticks();
     } catch {
       // ignore
@@ -460,6 +487,12 @@ export default function AdminDashboard() {
                   <div className="text-xs text-[#5b616e] dark:text-slate-400 space-y-1">
                     <p>
                       <span className="font-bold text-[#1b2028] dark:text-white">
+                        Pemilik Akun:
+                      </span>{" "}
+                      {owners[id.toUpperCase()]?.email || "Belum diklaim"}
+                    </p>
+                    <p>
+                      <span className="font-bold text-[#1b2028] dark:text-white">
                         Koordinat:
                       </span>{" "}
                       {hasGps
@@ -476,16 +509,25 @@ export default function AdminDashboard() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
                     {hasGps && (
                       <a
                         href={`https://www.google.com/maps?q=${data.latitude},${data.longitude}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 h-9 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] font-bold text-xs flex items-center justify-center"
+                        className="flex-1 h-9 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] font-bold text-xs flex items-center justify-center px-3"
                       >
                         Buka di Google Maps
                       </a>
+                    )}
+                    {owners[id.toUpperCase()]?.email && (
+                      <button
+                        type="button"
+                        onClick={() => handleReleaseOwner(id)}
+                        className="px-3.5 h-9 rounded-xl border border-slate-300 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-[#1b2028] dark:text-white font-bold text-xs cursor-pointer"
+                      >
+                        Lepas Pemilik
+                      </button>
                     )}
                     {isSos && (
                       <button

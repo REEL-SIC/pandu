@@ -4,9 +4,11 @@ import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import QrScannerModal from "./QrScannerModal";
 import {
+  getStickOwnerFirebaseUrl,
   getUserFirebaseUrl,
   type AuthView,
   type Coords,
+  type StickOwnerRecord,
   type UserAccount,
 } from "@/types/pandu";
 
@@ -213,6 +215,24 @@ export default function AuthScreen({
         return;
       }
 
+      // Check 1 ID Tongkat = 1 Akun Pemilik lock
+      const ownerRes = await fetch(getStickOwnerFirebaseUrl(code), {
+        cache: "no-store",
+      });
+      if (!ownerRes.ok) {
+        setErrorMsg("Gagal memeriksa ketersediaan ID Tongkat. Coba lagi.");
+        return;
+      }
+      const existingOwner = (await ownerRes.json()) as StickOwnerRecord | null;
+      if (
+        existingOwner &&
+        existingOwner.email &&
+        existingOwner.email.toLowerCase() !== email
+      ) {
+        setErrorMsg("ID Tongkat ini sudah terhubung dengan akun lain.");
+        return;
+      }
+
       const newAccount: UserAccount = {
         fullName: name,
         email,
@@ -231,6 +251,17 @@ export default function AuthScreen({
         setErrorMsg("Gagal menyimpan akun ke server. Coba lagi.");
         return;
       }
+
+      // Claim ownership of this stick ID
+      await fetch(getStickOwnerFirebaseUrl(code), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          fullName: name,
+          claimedAt: new Date().toISOString(),
+        } satisfies StickOwnerRecord),
+      });
 
       onLoginSuccess(newAccount, true);
     } catch {

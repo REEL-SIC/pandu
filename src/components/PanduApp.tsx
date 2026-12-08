@@ -6,10 +6,12 @@ import AuthScreen from "./AuthScreen";
 import {
   DEFAULT_COORDS,
   getStickFirebaseUrl,
+  getStickOwnerFirebaseUrl,
   getUserFirebaseUrl,
   type ConnectionState,
   type Coords,
   type FirebaseStickData,
+  type StickOwnerRecord,
   type ToastItem,
   type UserAccount,
 } from "@/types/pandu";
@@ -497,15 +499,62 @@ export default function PanduApp() {
     showToast("Password berhasil diperbarui.", "success");
   }
 
-  function handleSaveCaneId(e: React.FormEvent) {
+  async function handleSaveCaneId(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser) return;
     const stickUser = editStickUserName.trim();
     const code = editStickCode.trim().toUpperCase();
+    const oldCode = (currentUser.stickCode || "").trim().toUpperCase();
     if (!stickUser || !code) {
       showToast("Nama pengguna dan ID tongkat wajib diisi.", "danger");
       return;
     }
+
+    if (code !== oldCode) {
+      try {
+        const ownerRes = await fetch(getStickOwnerFirebaseUrl(code), {
+          cache: "no-store",
+        });
+        if (ownerRes.ok) {
+          const existingOwner =
+            (await ownerRes.json()) as StickOwnerRecord | null;
+          if (
+            existingOwner &&
+            existingOwner.email &&
+            existingOwner.email.toLowerCase() !==
+              currentUser.email.toLowerCase()
+          ) {
+            showToast(
+              "ID Tongkat ini sudah terhubung dengan akun lain.",
+              "danger"
+            );
+            return;
+          }
+        }
+
+        // Release old stick ID ownership if owned by this user
+        if (oldCode) {
+          fetch(getStickOwnerFirebaseUrl(oldCode), {
+            method: "DELETE",
+          }).catch(() => {});
+        }
+
+        // Claim new stick ID ownership
+        await fetch(getStickOwnerFirebaseUrl(code), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: currentUser.email.toLowerCase(),
+            fullName: currentUser.fullName,
+            claimedAt: new Date().toISOString(),
+          } satisfies StickOwnerRecord),
+        });
+      } catch {
+        showToast("Gagal memverifikasi kepemilikan ID Tongkat.", "danger");
+        return;
+      }
+    }
+
     const updated: UserAccount = {
       ...currentUser,
       stickUserName: stickUser,
