@@ -55,15 +55,15 @@ export async function POST(req: Request) {
 
     const subject = "Kode Verifikasi Reset Password — Pandu";
     const html = `
-      <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #f3efe4; border-radius: 16px; color: #1b2028;">
-        <h2 style="margin: 0 0 8px; font-size: 20px;">pandu</h2>
-        <p style="margin: 0 0 16px; font-size: 14px; color: #4e535e;">
+      <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 16px; color: #000000;">
+        <h2 style="margin: 0 0 8px; font-size: 20px; font-weight: 800; color: #000000;">pandu</h2>
+        <p style="margin: 0 0 16px; font-size: 14px; color: #374151;">
           Gunakan kode verifikasi berikut untuk mereset password akun Pandu Anda:
         </p>
-        <div style="background: #1b2028; color: #e7dec8; font-size: 28px; font-weight: 800; letter-spacing: 6px; text-align: center; padding: 16px; border-radius: 12px; margin: 16px 0;">
+        <div style="background: #000000; color: #ffffff; font-size: 28px; font-weight: 800; letter-spacing: 6px; text-align: center; padding: 16px; border-radius: 12px; margin: 16px 0;">
           ${code}
         </div>
-        <p style="margin: 0; font-size: 12px; color: #5b616e;">
+        <p style="margin: 0; font-size: 12px; color: #6b7280;">
           Kode ini berlaku selama 10 menit. Abaikan email ini jika Anda tidak meminta reset password.
         </p>
       </div>
