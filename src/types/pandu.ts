@@ -39,6 +39,9 @@ export interface FirebaseStickData {
   tujuan?: string;
   foto?: string;
   battery?: number;
+  last_seen?: number;
+  updated_at?: number;
+  uptime_ms?: number;
 }
 
 export interface RouteInfo {

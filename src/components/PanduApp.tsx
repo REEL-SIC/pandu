@@ -135,6 +135,8 @@ export default function PanduApp() {
   });
   const prevSosRef = useRef(false);
   const toastIdRef = useRef(0);
+  const lastPayloadHashRef = useRef<string | null>(null);
+  const lastPayloadChangeAtRef = useRef<number>(0);
 
   const showToast = useCallback(
     (msg: string, type: ToastItem["type"] = "info") => {
@@ -297,10 +299,25 @@ export default function PanduApp() {
     [reverseGeocode, showToast, currentUser?.stickUserName, addressFull]
   );
 
-  // Live Firebase Polling (every 2 seconds when logged in)
+  // Live Firebase Polling (every 2 seconds when logged in) with automatic 15s offline timeout
   useEffect(() => {
     if (!currentUser) return;
     let active = true;
+    const OFFLINE_TIMEOUT_MS = 15000;
+
+    // Reset stale tracker whenever user/stickCode changes
+    lastPayloadHashRef.current = null;
+    lastPayloadChangeAtRef.current = 0;
+
+    const markOffline = () => {
+      setConnectionState("waiting");
+      setGpsActive(false);
+      setBattery(null);
+      setFotoUrl(null);
+      setDestinationText(null);
+      setStartCoords(null);
+      setTrail([]);
+    };
 
     const poll = async () => {
       try {
@@ -310,16 +327,59 @@ export default function PanduApp() {
         if (!active) return;
 
         if (!data || typeof data !== "object") {
-          setConnectionState("waiting");
-          setGpsActive(false);
+          markOffline();
           return;
         }
-        setConnectionState("online");
-        applyFirebaseData(data);
+
+        const now = Date.now();
+
+        // 1. If ESP32 sends an epoch timestamp (last_seen / updated_at), check freshness directly
+        const rawTs = data.last_seen ?? data.updated_at;
+        if (typeof rawTs === "number" && rawTs > 1_000_000_000) {
+          const tsMs = rawTs < 10_000_000_000 ? rawTs * 1000 : rawTs;
+          if (now - tsMs > OFFLINE_TIMEOUT_MS) {
+            markOffline();
+            return;
+          }
+          setConnectionState("online");
+          applyFirebaseData(data);
+          return;
+        }
+
+        // 2. Fallback change-detection: if ESP32 is unplugged, Firebase keeps the exact same frozen JSON.
+        // Detect fresh activity whenever payload changes; if frozen > 15s, mark device offline automatically.
+        const payloadHash = JSON.stringify(data);
+        if (lastPayloadHashRef.current === null) {
+          // First poll on page load: wait for an actual live change from ESP32 before confirming online,
+          // so stale data left in Firebase while ESP32 is off does NOT falsely show "Terhubung".
+          lastPayloadHashRef.current = payloadHash;
+          lastPayloadChangeAtRef.current = 0;
+          markOffline();
+          return;
+        }
+
+        if (payloadHash !== lastPayloadHashRef.current) {
+          lastPayloadHashRef.current = payloadHash;
+          lastPayloadChangeAtRef.current = now;
+          setConnectionState("online");
+          applyFirebaseData(data);
+          return;
+        }
+
+        // Payload unchanged — check if it has been frozen longer than OFFLINE_TIMEOUT_MS
+        if (
+          lastPayloadChangeAtRef.current === 0 ||
+          now - lastPayloadChangeAtRef.current > OFFLINE_TIMEOUT_MS
+        ) {
+          markOffline();
+        }
       } catch {
         if (!active) return;
         setConnectionState("error");
         setGpsActive(false);
+        setBattery(null);
+        setFotoUrl(null);
+        setDestinationText(null);
       }
     };
 
