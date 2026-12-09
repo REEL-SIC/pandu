@@ -32,21 +32,20 @@ export default function EdgeAiAnalyticsPanel({
     })
     .join(" ");
 
-  const badgeStyle =
-    !isOnline
-      ? "bg-slate-200 text-slate-700 dark:bg-zinc-700 dark:text-zinc-300"
-      : prediction.kelas === "TERJATUH" || prediction.kelas === "BAHAYA_DEKAT"
-        ? "bg-red-600 text-white"
-        : prediction.kelas === "WASPADA_JAUH"
-          ? "bg-amber-500 text-white"
-          : "bg-emerald-600 text-white";
+  const badgeStyle = !isOnline
+    ? "bg-slate-200 text-slate-700 dark:bg-zinc-700 dark:text-zinc-300"
+    : prediction.kelas === "TERJATUH" || prediction.kelas === "BAHAYA_DEKAT"
+      ? "bg-red-600 text-white"
+      : prediction.kelas === "WASPADA_JAUH"
+        ? "bg-amber-500 text-white"
+        : "bg-emerald-600 text-white";
 
   return (
-    <div className="rounded-2xl bg-[#f3efe4] dark:bg-zinc-800/80 border border-[#e8e2d2] dark:border-zinc-700/60 p-3.5 space-y-2.5">
+    <div className="rounded-2xl bg-white/95 dark:bg-[#141416]/95 backdrop-blur-md border border-slate-200 dark:border-zinc-800 shadow-xl p-4 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <i className="fas fa-microchip text-xs text-[#1b2028] dark:text-[#e7dec8]" />
-          <span className="text-xs font-extrabold text-[#1b2028] dark:text-white truncate">
+        <div className="flex items-center gap-2">
+          <i className="fas fa-microchip text-xs text-[#1b2028] dark:text-[#e7dec8] shrink-0" />
+          <span className="text-xs font-extrabold text-[#1b2028] dark:text-white whitespace-nowrap">
             Edge AI (Random Forest)
           </span>
         </div>
@@ -58,7 +57,7 @@ export default function EdgeAiAnalyticsPanel({
       </div>
 
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-bold text-[#1b2028] dark:text-zinc-100 truncate">
+        <p className="text-xs font-bold text-[#1b2028] dark:text-zinc-100">
           {isOnline ? prediction.label : "Menunggu data Edge AI"}
         </p>
         <span className="text-[11px] font-extrabold text-[#5b616e] dark:text-zinc-300 shrink-0">
@@ -67,7 +66,7 @@ export default function EdgeAiAnalyticsPanel({
       </div>
 
       {/* SVG Distance History Chart */}
-      <div className="rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-[#e0d9c8] dark:border-zinc-700/50 p-2">
+      <div className="rounded-xl bg-[#f3efe4]/70 dark:bg-zinc-900/80 border border-[#e0d9c8] dark:border-zinc-700/60 p-2.5">
         <div className="flex items-center justify-between text-[10px] text-[#5b616e] dark:text-zinc-400 mb-1">
           <span>Riwayat Jarak Sensor (cm)</span>
           <span className="font-bold text-[#1b2028] dark:text-zinc-200">
@@ -89,7 +88,11 @@ export default function EdgeAiAnalyticsPanel({
             strokeLinecap="round"
             strokeLinejoin="round"
             className="text-[#1b2028] dark:text-[#e7dec8]"
-            points={isOnline ? svgPoints : `${padX},${height / 2} ${width - padX},${height / 2}`}
+            points={
+              isOnline
+                ? svgPoints
+                : `${padX},${height / 2} ${width - padX},${height / 2}`
+            }
           />
         </svg>
       </div>

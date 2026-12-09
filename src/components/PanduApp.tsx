@@ -29,15 +29,7 @@ const SESSION_KEY = "tj_session_v1";
 
 type InnerPanel = "cane" | "account";
 type AccountModal = "none" | "profile" | "password" | "cane-id";
-type AppScreen = "dashboard" | "notifications" | "reset-password";
-
-interface SosAlertItem {
-  id: string;
-  userName: string;
-  address: string;
-  dateTime: string;
-  handled: boolean;
-}
+type AppScreen = "dashboard" | "reset-password";
 
 function haversineMeters(a: Coords, b: Coords): number {
   const R = 6371000;
@@ -85,6 +77,7 @@ export default function PanduApp() {
   const [screen, setScreen] = useState<AppScreen>("dashboard");
   const [activePanel, setActivePanel] = useState<InnerPanel>("cane");
   const [accountModal, setAccountModal] = useState<AccountModal>("none");
+  const [isMapFullscreen, setIsMapFullscreen] = useState(false);
   const [mobileCameraOpen, setMobileCameraOpen] = useState(false);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [sheetOffsetY, setSheetOffsetY] = useState<number | null>(null);
@@ -106,7 +99,7 @@ export default function PanduApp() {
   const sheetMaxOffsetRef = useRef<number>(180);
   const sheetRef = useRef<HTMLDivElement | null>(null);
 
-  // In-app Reset Password (3 steps — real Gmail OTP API, untouched)
+  // In-app Reset Password (3 steps — real Gmail OTP API)
   const [resetStep, setResetStep] = useState<1 | 2 | 3>(1);
   const [resetToken, setResetToken] = useState("");
   const [resetCodeInput, setResetCodeInput] = useState("");
@@ -141,7 +134,6 @@ export default function PanduApp() {
   const [destinationText, setDestinationText] = useState<string | null>(null);
   const [sosActive, setSosActive] = useState(false);
   const [sosTime, setSosTime] = useState("");
-  const [sosAlerts, setSosAlerts] = useState<SosAlertItem[]>([]);
   const [forceMonitorView, setForceMonitorView] = useState(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -306,9 +298,6 @@ export default function PanduApp() {
       setSosActive(isSos);
       if (isSos && !prevSosRef.current) {
         const now = new Date();
-        const dd = String(now.getDate()).padStart(2, "0");
-        const mm = String(now.getMonth() + 1).padStart(2, "0");
-        const yyyy = now.getFullYear();
         const hh = String(now.getHours()).padStart(2, "0");
         const min = String(now.getMinutes()).padStart(2, "0");
         setSosTime(`${hh}.${min} WIB`);
@@ -316,19 +305,11 @@ export default function PanduApp() {
           /^Tongkat\s+/i,
           ""
         );
-        const newAlert: SosAlertItem = {
-          id: `sos-${Date.now()}`,
-          userName,
-          address: addressFull || "Lokasi GPS perangkat",
-          dateTime: `${dd}/${mm}/${yyyy} - ${hh}.${min}`,
-          handled: false,
-        };
-        setSosAlerts((prev) => [newAlert, ...prev]);
         showToast(`DARURAT! ${userName} meminta bantuan!`, "danger");
       }
       prevSosRef.current = isSos;
     },
-    [reverseGeocode, showToast, currentUser?.stickUserName, addressFull]
+    [reverseGeocode, showToast, currentUser?.stickUserName]
   );
 
   // Live Firebase Polling (every 2 seconds when logged in) with automatic 15s offline timeout
@@ -337,7 +318,6 @@ export default function PanduApp() {
     let active = true;
     const OFFLINE_TIMEOUT_MS = 15000;
 
-    // Reset stale tracker whenever user/stickCode changes
     lastPayloadHashRef.current = null;
     lastPayloadChangeAtRef.current = 0;
 
@@ -367,7 +347,6 @@ export default function PanduApp() {
 
         const now = Date.now();
 
-        // 1. If ESP32 sends an epoch timestamp (last_seen / updated_at), check freshness directly
         const rawTs = data.last_seen ?? data.updated_at;
         if (typeof rawTs === "number" && rawTs > 1_000_000_000) {
           const tsMs = rawTs < 10_000_000_000 ? rawTs * 1000 : rawTs;
@@ -380,12 +359,8 @@ export default function PanduApp() {
           return;
         }
 
-        // 2. Fallback change-detection: if ESP32 is unplugged, Firebase keeps the exact same frozen JSON.
-        // Detect fresh activity whenever payload changes; if frozen > 15s, mark device offline automatically.
         const payloadHash = JSON.stringify(data);
         if (lastPayloadHashRef.current === null) {
-          // First poll on page load: wait for an actual live change from ESP32 before confirming online,
-          // so stale data left in Firebase while ESP32 is off does NOT falsely show "Terhubung".
           lastPayloadHashRef.current = payloadHash;
           lastPayloadChangeAtRef.current = 0;
           markOffline();
@@ -400,7 +375,6 @@ export default function PanduApp() {
           return;
         }
 
-        // Payload unchanged — check if it has been frozen longer than OFFLINE_TIMEOUT_MS
         if (
           lastPayloadChangeAtRef.current === 0 ||
           now - lastPayloadChangeAtRef.current > OFFLINE_TIMEOUT_MS
@@ -426,12 +400,11 @@ export default function PanduApp() {
   }, [currentUser, firebaseUrl, applyFirebaseData]);
 
   function persistAccount(updated: UserAccount) {
-    // Sync account edits (profile, avatar, password, stick ID) to Firebase cloud so HP & Laptop stay in sync
     fetch(getUserFirebaseUrl(updated.email), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updated),
-    }).catch(() => {});
+    }).catch(() => { });
 
     try {
       const raw = localStorage.getItem(ACCOUNTS_KEY);
@@ -465,6 +438,7 @@ export default function PanduApp() {
     setScreen("dashboard");
     setActivePanel("cane");
     setAccountModal("none");
+    setIsMapFullscreen(false);
     try {
       if (rememberMe) {
         localStorage.setItem(SESSION_KEY, JSON.stringify(account));
@@ -483,6 +457,7 @@ export default function PanduApp() {
     setCurrentUser(null);
     setScreen("dashboard");
     setActivePanel("cane");
+    setIsMapFullscreen(false);
     setGpsActive(false);
     setConnectionState("idle");
     setTrail([]);
@@ -492,7 +467,6 @@ export default function PanduApp() {
     setAddressFull(null);
     setDestinationText(null);
     setSosActive(false);
-    setSosAlerts([]);
     try {
       localStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(SESSION_KEY);
@@ -541,7 +515,6 @@ export default function PanduApp() {
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
 
-        // Center-crop square
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
@@ -616,7 +589,7 @@ export default function PanduApp() {
             existingOwner &&
             existingOwner.email &&
             existingOwner.email.toLowerCase() !==
-              currentUser.email.toLowerCase()
+            currentUser.email.toLowerCase()
           ) {
             showToast(
               "ID Tongkat ini sudah terhubung dengan akun lain.",
@@ -626,14 +599,12 @@ export default function PanduApp() {
           }
         }
 
-        // Release old stick ID ownership if owned by this user
         if (oldCode) {
           fetch(getStickOwnerFirebaseUrl(oldCode), {
             method: "DELETE",
-          }).catch(() => {});
+          }).catch(() => { });
         }
 
-        // Claim new stick ID ownership
         await fetch(getStickOwnerFirebaseUrl(code), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -687,14 +658,9 @@ export default function PanduApp() {
     showToast("Sinyal darurat SOS dikirim!", "danger");
   }
 
-  async function handleHandleSos(alertId?: string) {
+  async function handleHandleSos() {
     setSosActive(false);
     prevSosRef.current = false;
-    setSosAlerts((prev) =>
-      prev.map((a) =>
-        !alertId || a.id === alertId ? { ...a, handled: true } : a
-      )
-    );
     try {
       await fetch(firebaseUrl, {
         method: "PATCH",
@@ -707,7 +673,7 @@ export default function PanduApp() {
     showToast("Permintaan bantuan telah ditandai ditangani.", "success");
   }
 
-  // In-app Reset Password handlers (untouched Gmail OTP flow)
+  // In-app Reset Password handlers
   function openInAppResetPassword() {
     setAccountModal("none");
     setResetStep(1);
@@ -816,7 +782,6 @@ export default function PanduApp() {
     return <div className="min-h-screen bg-white dark:bg-[#050608]" />;
   }
 
-  // Startup Authentication Gate (untouched)
   if (!currentUser) {
     return (
       <AuthScreen
@@ -833,14 +798,13 @@ export default function PanduApp() {
   );
   const stickCode = currentUser.stickCode || DEFAULT_STICK_CODE;
   const accountMode: AccountMode = currentUser.accountMode || "keluarga";
-  const isUserVoiceLayout =
-    accountMode === "pengguna" && !forceMonitorView && activePanel === "cane";
+  const showTwsPrimaryInLeft =
+    accountMode === "pengguna" && !forceMonitorView;
   const isOnline = connectionState === "online";
-  const hasUnreadSos = sosActive || sosAlerts.some((a) => !a.handled);
   const distanceFromStartM =
     gpsActive && startCoords ? haversineMeters(startCoords, coords) : null;
 
-  // Dedicated 3-Step Reset Password Page (untouched)
+  // Dedicated 3-Step Reset Password Page
   if (screen === "reset-password") {
     return (
       <div className="min-h-screen flex flex-col bg-white dark:bg-[#050608] text-[#1b2028] dark:text-[#f4f4f5] animate-fade-in">
@@ -868,29 +832,26 @@ export default function PanduApp() {
           <div className="w-full max-w-[420px] space-y-5">
             <div className="flex items-center gap-2 text-[11px] font-semibold">
               <span
-                className={`px-2.5 py-1 rounded-md ${
-                  resetStep === 1
+                className={`px-2.5 py-1 rounded-md ${resetStep === 1
                     ? "bg-[#e7dec8] text-[#1b2028]"
                     : "text-[#5b616e] dark:text-slate-400"
-                }`}
+                  }`}
               >
                 01 Gmail
               </span>
               <span
-                className={`px-2.5 py-1 rounded-md ${
-                  resetStep === 2
+                className={`px-2.5 py-1 rounded-md ${resetStep === 2
                     ? "bg-[#e7dec8] text-[#1b2028]"
                     : "text-[#5b616e] dark:text-slate-400"
-                }`}
+                  }`}
               >
                 02 Verifikasi
               </span>
               <span
-                className={`px-2.5 py-1 rounded-md ${
-                  resetStep === 3
+                className={`px-2.5 py-1 rounded-md ${resetStep === 3
                     ? "bg-[#e7dec8] text-[#1b2028]"
                     : "text-[#5b616e] dark:text-slate-400"
-                }`}
+                  }`}
               >
                 03 Password baru
               </span>
@@ -1072,7 +1033,7 @@ export default function PanduApp() {
 
   return (
     <div className="fixed inset-0 overflow-hidden overscroll-none flex flex-col bg-white dark:bg-[#09090b] text-[#1b2028] dark:text-zinc-100 transition-colors animate-fade-in">
-      {/* Hidden shared file input for gallery avatar upload (Desktop & Mobile) */}
+      {/* Hidden shared file input for gallery avatar upload */}
       <input
         ref={avatarInputRef}
         type="file"
@@ -1081,7 +1042,7 @@ export default function PanduApp() {
         className="hidden"
       />
 
-      {/* Top Bar: Logo Pandu + pandu (left) + Theme & Bell icons */}
+      {/* Top Bar: Logo Pandu + Theme Toggle (Ikon Notifikasi dihapus) */}
       <header className="shrink-0 z-30 h-14 md:h-16 bg-white dark:bg-[#111113] border-b border-slate-100 dark:border-zinc-800 px-5 sm:px-8 flex items-center justify-between">
         <button
           type="button"
@@ -1114,206 +1075,32 @@ export default function PanduApp() {
               className={`far ${darkMode ? "fa-sun" : "fa-moon"} text-lg`}
             />
           </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setScreen((s) =>
-                s === "notifications" ? "dashboard" : "notifications"
-              )
-            }
-            aria-label="Notifikasi permintaan bantuan"
-            className="hidden md:flex relative w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
-          >
-            <i className="far fa-bell text-lg" />
-            {hasUnreadSos && (
-              <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#12161d]" />
-            )}
-          </button>
         </div>
       </header>
 
-      {/* ================= SCREEN: NOTIFIKASI BANTUAN ================= */}
-      {screen === "notifications" && (
-        <main className="flex-1 min-h-0 overflow-y-auto w-full max-w-[1000px] mx-auto px-5 sm:px-8 py-6 space-y-5 animate-fade-in">
-          {sosAlerts.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-[#2a323e] bg-slate-50 dark:bg-[#1d232c] p-10 text-center">
-              <i className="far fa-bell text-2xl text-slate-400 mb-3 block" />
-              <p className="text-sm font-bold text-[#1b2028] dark:text-white">
-                Belum ada notifikasi permintaan bantuan
-              </p>
-              <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-1">
-                Notifikasi darurat akan muncul di sini saat tombol bantuan pada
-                tongkat ditekan.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {sosAlerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className={`rounded-2xl p-6 text-white shadow-md transition-colors ${
-                    alert.handled ? "bg-[#d65c5c]" : "bg-[#b91c1c]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 text-lg font-extrabold">
-                    <i className="fas fa-triangle-exclamation text-base" />
-                    <span>{alert.userName} Meminta Bantuan</span>
-                  </div>
-                  <p className="text-sm font-semibold mt-2 text-white/95">
-                    {alert.address}
-                  </p>
-                  <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <span className="text-xs text-white/90">
-                      {alert.dateTime}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={alert.handled}
-                      onClick={() => handleHandleSos(alert.id)}
-                      className={`px-7 h-9 rounded-full text-xs font-bold transition-colors ${
-                        alert.handled
-                          ? "bg-slate-200/80 text-slate-700 cursor-default"
-                          : "bg-white text-[#1b2028] hover:bg-slate-100 cursor-pointer shadow-sm"
-                      }`}
-                    >
-                      Saya Akan Tangani
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </main>
-      )}
-
-      {/* ================= SCREEN: MAIN MAP DASHBOARD ================= */}
+      {/* ================= SCREEN: SPLIT-SCREEN DASHBOARD (LAYAR BELAH) ================= */}
       {screen === "dashboard" && (
-        <main className="relative flex-1 min-h-0 w-full overflow-hidden">
-          {/* ================= MODE PENGGUNA: ACCESSIBLE BLACK & WHITE POCKET/TWS VIEW ================= */}
-          {isUserVoiceLayout ? (
-            <div className="h-full overflow-y-auto bg-white dark:bg-black text-black dark:text-white px-5 py-6 pb-20 md:pb-8 animate-fade-in">
-              <div className="w-full max-w-[540px] mx-auto space-y-5">
-                <TwsVoiceCompanion
-                  variant="accessible"
-                  stickCode={stickCode}
-                  stickUserName={stickUserName}
-                  isOnline={isOnline}
-                  coords={coords}
-                  gpsActive={gpsActive}
-                  battery={battery}
-                  jarakCm={jarakCm}
-                  fotoUrl={fotoUrl}
-                  objekSekitar={objekSekitar}
-                  destinationText={destinationText}
-                  edgeAi={edgeAi}
-                  aksiTombol={aksiTombol}
-                  aksiTs={aksiTs}
-                  firebaseUrl={firebaseUrl}
-                  onTriggerSos={handleTriggerSosFromTws}
-                  onRouteAssigned={(place) => setDestinationText(place)}
-                />
-
-                {/* Screen-reader friendly compact status (Black & White only) */}
-                <section
-                  aria-label="Ringkasan Status Tongkat"
-                  className="grid grid-cols-2 gap-3"
-                >
-                  <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4">
-                    <p className="text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
-                      Baterai
-                    </p>
-                    <p className="text-2xl font-extrabold text-black dark:text-white mt-1">
-                      {isOnline && battery !== null ? `${battery}%` : "--"}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4">
-                    <p className="text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
-                      Tujuan Rute Aktif
-                    </p>
-                    <p className="text-sm font-extrabold text-black dark:text-white mt-1 line-clamp-2">
-                      {isOnline && destinationText
-                        ? destinationText
-                        : "Belum ada rute"}
-                    </p>
-                  </div>
-                </section>
-
-                {/* Optional button to open Map / Monitor view for companion */}
-                <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setForceMonitorView(true)}
-                    className="px-4 h-10 rounded-full border border-black dark:border-white text-xs font-bold text-black dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
-                  >
-                    Buka Peta / Mode Pemantau
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActivePanel("account")}
-                    className="px-4 h-10 rounded-full border border-neutral-300 dark:border-neutral-700 text-xs font-bold text-neutral-700 dark:text-neutral-300 cursor-pointer"
-                  >
-                    Pengaturan Akun
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Full-screen Interactive Leaflet Map (always mounted on desktop; mounted on mobile when on Cane tab) */}
-              <div
-                className={`absolute inset-0 ${
-                  activePanel === "account" ? "hidden md:block" : "block"
-                }`}
-              >
-                <LeafletMap
-                  mode="beranda"
-                  coords={coords}
-                  showMarker={gpsActive}
-                  trail={trail}
-                  sosActive={sosActive}
-                  darkMode={darkMode}
-                  visible={screen === "dashboard"}
-                  label={stickUserName}
-                  className="tj-map-fullscreen"
-                />
-              </div>
-
-              {accountMode === "pengguna" && forceMonitorView && (
-                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30">
-                  <button
-                    type="button"
-                    onClick={() => setForceMonitorView(false)}
-                    className="px-4 h-9 rounded-full bg-black text-white dark:bg-white dark:text-black text-xs font-bold shadow-lg cursor-pointer"
-                  >
-                    Kembali ke Mode Suara TWS
-                  </button>
-                </div>
-              )}
-
-          {/* ================= DESKTOP FLOATING LEFT PANEL + SUB-CARDS (md:flex) ================= */}
-          <div className="hidden md:flex relative z-20 pointer-events-none p-6 flex-row items-start gap-5">
-            {/* Main Left Card (Icon Rail + Active Panel) */}
-            <section className="pointer-events-auto w-full max-w-[360px] bg-white dark:bg-[#141416] border border-slate-100 dark:border-zinc-800 rounded-3xl shadow-xl flex min-h-[460px] overflow-hidden animate-fade-in">
-              {/* Left Vertical Icon Rail */}
-              <aside className="w-16 border-r border-slate-200 dark:border-zinc-800 py-7 px-1.5 flex flex-col items-center gap-4 shrink-0">
+        <main className="relative flex-1 min-h-0 w-full flex flex-col md:flex-row overflow-hidden">
+          {/* ================= DESKTOP LEFT SPLIT PANE (Sembunyi saat Map Fullscreen) ================= */}
+          {!isMapFullscreen && (
+            <section className="hidden md:flex shrink-0 w-[410px] lg:w-[440px] h-full bg-white dark:bg-[#141416] border-r border-slate-200 dark:border-zinc-800 z-20 overflow-hidden animate-fade-in">
+              {/* Left Vertical Icon Rail: Perjalanan & Akun */}
+              <aside className="w-[72px] border-r border-slate-200 dark:border-zinc-800 py-6 px-1.5 flex flex-col items-center gap-4 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setActivePanel("cane");
                     setAccountModal("none");
                   }}
-                  aria-label="Tongkat"
-                  className={`w-full py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                    activePanel === "cane"
+                  aria-label="Perjalanan"
+                  className={`w-full py-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${activePanel === "cane"
                       ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
                       : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   <CaneIcon className="w-5 h-5" />
-                  <span className="text-[10px] font-semibold leading-tight text-center line-clamp-2 w-full">
-                    Pantau {stickUserName}
+                  <span className="text-[10px] font-bold leading-none text-center">
+                    Perjalanan
                   </span>
                 </button>
 
@@ -1321,140 +1108,210 @@ export default function PanduApp() {
                   type="button"
                   onClick={() => setActivePanel("account")}
                   aria-label="Akun"
-                  className={`w-full py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                    activePanel === "account"
+                  className={`w-full py-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${activePanel === "account"
                       ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
                       : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   <i className="far fa-user text-base" />
-                  <span className="text-[10px] font-semibold leading-none">
+                  <span className="text-[10px] font-bold leading-none">
                     Akun
                   </span>
                 </button>
               </aside>
 
-              {/* Panel Body */}
-              <div className="flex-1 p-5 flex flex-col justify-between min-w-0">
-                {/* ---------- PANEL 1: CANE VIEW (PDF 2 & 3) ---------- */}
+              {/* Scrollable Left Content Body */}
+              <div className="flex-1 h-full overflow-y-auto p-5 flex flex-col justify-between min-w-0">
+                {/* ---------- PANEL 1: PERJALANAN ---------- */}
                 {activePanel === "cane" && (
                   <div className="space-y-4 animate-fade-in">
-                    {/* Name & Connection Status */}
+                    {/* Header Nama & Status Koneksi */}
                     <div className="flex items-center justify-between gap-2">
-                      <h1 className="text-xl font-extrabold text-[#1b2028] dark:text-white truncate">
-                        {stickUserName}
-                      </h1>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#5b616e] dark:text-zinc-400">
+                          Perjalanan · {stickCode}
+                        </p>
+                        <h1 className="text-xl font-extrabold text-[#1b2028] dark:text-white truncate">
+                          {stickUserName}
+                        </h1>
+                      </div>
                       <span
-                        className={`text-xs font-bold shrink-0 ${
-                          isOnline
+                        className={`text-xs font-bold shrink-0 ${isOnline
                             ? "text-emerald-600 dark:text-emerald-400"
                             : "text-red-600 dark:text-red-400"
-                        }`}
+                          }`}
                       >
                         {isOnline ? "Terhubung" : "Belum tersambung"}
                       </span>
                     </div>
 
-                    {/* Camera Box */}
-                    <div>
-                      <p className="text-[11px] font-semibold text-[#5b616e] dark:text-slate-400 mb-1.5">
-                        Kamera
-                      </p>
-                      <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden bg-slate-900 dark:bg-[#12161d] border border-slate-200 dark:border-[#2a323e] flex items-center justify-center">
-                        {fotoUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={fotoUrl}
-                            alt={`Kamera ${stickUserName}`}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="p-4 text-center">
-                            <i className="fas fa-video-slash text-slate-500 text-lg mb-1.5 block" />
-                            <p className="text-[11px] font-medium text-slate-400 leading-snug">
-                              Menunggu konfigurasi dari ESP32-CAM
+                    {/* Jika Mode Pengguna aktif: Fitur Suara TWS langsung di Panel Kiri */}
+                    {showTwsPrimaryInLeft ? (
+                      <div className="space-y-4">
+                        <TwsVoiceCompanion
+                          variant="accessible"
+                          stickCode={stickCode}
+                          stickUserName={stickUserName}
+                          isOnline={isOnline}
+                          coords={coords}
+                          gpsActive={gpsActive}
+                          battery={battery}
+                          jarakCm={jarakCm}
+                          fotoUrl={fotoUrl}
+                          objekSekitar={objekSekitar}
+                          destinationText={destinationText}
+                          edgeAi={edgeAi}
+                          aksiTombol={aksiTombol}
+                          aksiTs={aksiTs}
+                          firebaseUrl={firebaseUrl}
+                          onTriggerSos={handleTriggerSosFromTws}
+                          onRouteAssigned={(place) => setDestinationText(place)}
+                        />
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-3.5">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                              Baterai
+                            </p>
+                            <p className="text-xl font-extrabold text-black dark:text-white mt-0.5">
+                              {isOnline && battery !== null
+                                ? `${battery}%`
+                                : "--"}
                             </p>
                           </div>
+
+                          <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-3.5">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                              Tujuan Rute
+                            </p>
+                            <p className="text-xs font-extrabold text-black dark:text-white mt-1 line-clamp-2">
+                              {isOnline && destinationText
+                                ? destinationText
+                                : "Belum ada rute"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setForceMonitorView(true)}
+                          className="w-full h-10 rounded-xl border border-slate-300 dark:border-zinc-700 text-xs font-bold text-[#1b2028] dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        >
+                          Lihat Kamera &amp; Detail Sensor
+                        </button>
+                      </div>
+                    ) : (
+                      /* Tampilan Kamera, Rute, Baterai, Akurasi & Uji TWS */
+                      <div className="space-y-4">
+                        {accountMode === "pengguna" && forceMonitorView && (
+                          <button
+                            type="button"
+                            onClick={() => setForceMonitorView(false)}
+                            className="w-full h-9 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-bold cursor-pointer"
+                          >
+                            Kembali ke Kontrol Suara TWS
+                          </button>
                         )}
+
+                        {/* Camera Box */}
+                        <div>
+                          <p className="text-[11px] font-semibold text-[#5b616e] dark:text-slate-400 mb-1.5">
+                            Kamera
+                          </p>
+                          <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden bg-slate-900 dark:bg-[#12161d] border border-slate-200 dark:border-[#2a323e] flex items-center justify-center">
+                            {fotoUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={fotoUrl}
+                                alt={`Kamera ${stickUserName}`}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="p-4 text-center">
+                                <i className="fas fa-video-slash text-slate-500 text-lg mb-1.5 block" />
+                                <p className="text-[11px] font-medium text-slate-400 leading-snug">
+                                  Menunggu konfigurasi dari ESP32-CAM
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Destination / Route Pill Card */}
+                        <div className="rounded-2xl bg-[#dcfce7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-4 py-3.5 text-[#1b2028] dark:text-zinc-100">
+                          <p className="text-xs font-extrabold">
+                            {stickUserName} Sedang Menuju :
+                          </p>
+                          <p className="text-[11px] leading-relaxed mt-1 text-[#1b2028]/80 dark:text-zinc-300">
+                            {isOnline && destinationText
+                              ? destinationText
+                              : "Belum ada rute"}
+                          </p>
+                        </div>
+
+                        {/* Baterai & Akurasi Lokasi */}
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="rounded-2xl bg-[#fef5e7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-3 py-4 text-center flex flex-col items-center justify-center">
+                            <p className="text-[11px] font-medium text-[#1b2028] dark:text-zinc-300">
+                              Baterai
+                            </p>
+                            <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
+                              {isOnline && battery !== null
+                                ? `${battery}%`
+                                : "--"}
+                            </p>
+                            <p className="text-[10px] leading-snug text-[#5b616e] dark:text-zinc-400 mt-1.5">
+                              {isOnline && battery !== null
+                                ? battery >= 25
+                                  ? "cukup untuk perjalanan"
+                                  : "baterai lemah"
+                                : "belum tersambung"}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-[#e0e7ff] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-3 py-4 text-center flex flex-col items-center justify-center">
+                            <p className="text-[11px] font-medium text-[#1b2028] dark:text-zinc-300">
+                              Akurasi Lokasi
+                            </p>
+                            <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
+                              {distanceFromStartM !== null
+                                ? formatDistance(distanceFromStartM)
+                                : "--"}
+                            </p>
+                            <p className="text-[10px] leading-snug text-[#5b616e] dark:text-zinc-400 mt-1.5">
+                              {gpsActive ? "dari titik awal" : "belum ada data"}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Kontrol Suara TWS */}
+                        <TwsVoiceCompanion
+                          variant="compact"
+                          stickCode={stickCode}
+                          stickUserName={stickUserName}
+                          isOnline={isOnline}
+                          coords={coords}
+                          gpsActive={gpsActive}
+                          battery={battery}
+                          jarakCm={jarakCm}
+                          fotoUrl={fotoUrl}
+                          objekSekitar={objekSekitar}
+                          destinationText={destinationText}
+                          edgeAi={edgeAi}
+                          aksiTombol={aksiTombol}
+                          aksiTs={aksiTs}
+                          firebaseUrl={firebaseUrl}
+                          onTriggerSos={handleTriggerSosFromTws}
+                          onRouteAssigned={(place) => setDestinationText(place)}
+                        />
                       </div>
-                    </div>
-
-                    {/* Destination / Route Pill Card (only shows destination when Firebase has `tujuan`) */}
-                    <div className="rounded-2xl bg-[#dcfce7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-4 py-3.5 text-[#1b2028] dark:text-zinc-100">
-                      <p className="text-xs font-extrabold">
-                        {stickUserName} Sedang Menuju :
-                      </p>
-                      <p className="text-[11px] leading-relaxed mt-1 text-[#1b2028]/80 dark:text-zinc-300">
-                        {isOnline && destinationText
-                          ? destinationText
-                          : "Belum ada rute"}
-                      </p>
-                    </div>
-
-                    {/* Bottom 2 Cards: Baterai & Akurasi Lokasi */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-2xl bg-[#fef5e7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-3 py-4 text-center flex flex-col items-center justify-center">
-                        <p className="text-[11px] font-medium text-[#1b2028] dark:text-zinc-300">
-                          Baterai
-                        </p>
-                        <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
-                          {isOnline && battery !== null ? `${battery}%` : "--"}
-                        </p>
-                        <p className="text-[10px] leading-snug text-[#5b616e] dark:text-zinc-400 mt-1.5">
-                          {isOnline && battery !== null
-                            ? battery >= 25
-                              ? "cukup untuk perjalanan"
-                              : "baterai lemah"
-                            : "belum tersambung"}
-                        </p>
-                      </div>
-
-                      <div className="rounded-2xl bg-[#e0e7ff] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-3 py-4 text-center flex flex-col items-center justify-center">
-                        <p className="text-[11px] font-medium text-[#1b2028] dark:text-zinc-300">
-                          Akurasi Lokasi
-                        </p>
-                        <p className="text-xl font-extrabold text-[#1b2028] dark:text-white mt-1">
-                          {distanceFromStartM !== null
-                            ? formatDistance(distanceFromStartM)
-                            : "--"}
-                        </p>
-                        <p className="text-[10px] leading-snug text-[#5b616e] dark:text-zinc-400 mt-1.5">
-                          {gpsActive ? "dari titik awal" : "belum ada data"}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Edge AI Analytics Panel & TWS Testing Companion */}
-                    <EdgeAiAnalyticsPanel
-                      prediction={edgeAi}
-                      distanceHistory={distanceHistory}
-                      isOnline={isOnline}
-                    />
-                    <TwsVoiceCompanion
-                      variant="compact"
-                      stickCode={stickCode}
-                      stickUserName={stickUserName}
-                      isOnline={isOnline}
-                      coords={coords}
-                      gpsActive={gpsActive}
-                      battery={battery}
-                      jarakCm={jarakCm}
-                      fotoUrl={fotoUrl}
-                      objekSekitar={objekSekitar}
-                      destinationText={destinationText}
-                      edgeAi={edgeAi}
-                      aksiTombol={aksiTombol}
-                      aksiTs={aksiTs}
-                      firebaseUrl={firebaseUrl}
-                      onTriggerSos={handleTriggerSosFromTws}
-                      onRouteAssigned={(place) => setDestinationText(place)}
-                    />
+                    )}
                   </div>
                 )}
 
-                {/* ---------- PANEL 2: AKUN VIEW ---------- */}
+                {/* ---------- PANEL 2: AKUN ---------- */}
                 {activePanel === "account" && (
-                  <div className="flex flex-col justify-between h-full animate-fade-in">
+                  <div className="flex flex-col justify-between h-full space-y-4 animate-fade-in">
                     <div className="space-y-3.5">
                       <h1 className="text-xl font-extrabold text-[#1b2028] dark:text-white mb-2">
                         Akun
@@ -1464,7 +1321,7 @@ export default function PanduApp() {
                       <button
                         type="button"
                         onClick={() => openAccountSubModal("profile")}
-                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
+                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] shadow-sm hover:shadow-md px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
                       >
                         <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0">
                           {currentUser.avatarUrl ? (
@@ -1488,11 +1345,79 @@ export default function PanduApp() {
                         </div>
                       </button>
 
+                      {/* Inline Form Profil */}
+                      {accountModal === "profile" && (
+                        <form
+                          onSubmit={handleSaveProfile}
+                          className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in"
+                        >
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => avatarInputRef.current?.click()}
+                              aria-label="Ganti foto profil"
+                              className="relative w-11 h-11 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0 cursor-pointer"
+                            >
+                              {editAvatarUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={editAvatarUrl}
+                                  alt={currentUser.fullName}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <i className="fas fa-user text-sm" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => avatarInputRef.current?.click()}
+                              className="text-xs font-bold text-[#1d4ed8] dark:text-[#e7dec8] hover:underline cursor-pointer"
+                            >
+                              Upload foto dari galeri
+                            </button>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
+                              Nama lengkap
+                            </label>
+                            <input
+                              type="text"
+                              value={editFullName}
+                              onChange={(e) => setEditFullName(e.target.value)}
+                              className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
+                              Alamat Gmail
+                            </label>
+                            <input
+                              type="email"
+                              value={editEmail}
+                              onChange={(e) => setEditEmail(e.target.value)}
+                              className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="flex justify-end">
+                            <button
+                              type="submit"
+                              className="px-4 h-8 rounded-full bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-xs font-bold cursor-pointer"
+                            >
+                              Simpan
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
                       {/* 2. Password Pill */}
                       <button
                         type="button"
                         onClick={() => openAccountSubModal("password")}
-                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
+                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] shadow-sm hover:shadow-md px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
                       >
                         <i className="fas fa-key text-sm text-[#1b2028] dark:text-slate-200 w-5 text-center" />
                         <div className="min-w-0">
@@ -1505,11 +1430,48 @@ export default function PanduApp() {
                         </div>
                       </button>
 
+                      {/* Inline Form Password */}
+                      {accountModal === "password" && (
+                        <form
+                          onSubmit={handleSavePassword}
+                          className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in"
+                        >
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
+                              Password baru (min. 8 karakter)
+                            </label>
+                            <input
+                              type="password"
+                              value={editPassword}
+                              onChange={(e) => setEditPassword(e.target.value)}
+                              placeholder="Masukkan password baru"
+                              className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs text-[#1b2028] dark:text-white focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between">
+                            <button
+                              type="button"
+                              onClick={openInAppResetPassword}
+                              className="text-[11px] font-semibold text-[#1b2028] dark:text-slate-300 hover:underline cursor-pointer"
+                            >
+                              Lupa password?
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-4 h-8 rounded-full bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-xs font-bold cursor-pointer"
+                            >
+                              Simpan
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
                       {/* 3. ID Tongkat Pill */}
                       <button
                         type="button"
                         onClick={() => openAccountSubModal("cane-id")}
-                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md hover:shadow-lg px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
+                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] shadow-sm hover:shadow-md px-4 py-3 flex items-center gap-3 text-left transition-all cursor-pointer"
                       >
                         <CaneIcon className="w-5 h-5 text-[#1b2028] dark:text-slate-200 shrink-0" />
                         <div className="min-w-0">
@@ -1522,8 +1484,51 @@ export default function PanduApp() {
                         </div>
                       </button>
 
+                      {/* Inline Form ID Tongkat */}
+                      {accountModal === "cane-id" && (
+                        <form
+                          onSubmit={handleSaveCaneId}
+                          className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in"
+                        >
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
+                              Nama pengguna tongkat
+                            </label>
+                            <input
+                              type="text"
+                              value={editStickUserName}
+                              onChange={(e) =>
+                                setEditStickUserName(e.target.value)
+                              }
+                              className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
+                              ID Tongkat
+                            </label>
+                            <input
+                              type="text"
+                              value={editStickCode}
+                              onChange={(e) => setEditStickCode(e.target.value)}
+                              className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="flex justify-end">
+                            <button
+                              type="submit"
+                              className="px-4 h-8 rounded-full bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-xs font-bold cursor-pointer"
+                            >
+                              Simpan
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
                       {/* 4. Mode Akun Switcher (Keluarga vs Pengguna TWS) */}
-                      <div className="rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md px-3.5 py-3 space-y-2">
+                      <div className="rounded-2xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] shadow-sm px-3.5 py-3 space-y-2">
                         <p className="text-[11px] font-bold text-[#1b2028] dark:text-white">
                           Mode Akun
                         </p>
@@ -1531,22 +1536,20 @@ export default function PanduApp() {
                           <button
                             type="button"
                             onClick={() => handleSwitchAccountMode("keluarga")}
-                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
-                              accountMode === "keluarga"
+                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
                                 ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
                                 : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
-                            }`}
+                              }`}
                           >
                             Keluarga
                           </button>
                           <button
                             type="button"
                             onClick={() => handleSwitchAccountMode("pengguna")}
-                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
-                              accountMode === "pengguna"
+                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
                                 ? "bg-black text-white dark:bg-white dark:text-black"
                                 : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
-                            }`}
+                              }`}
                           >
                             Pengguna TWS
                           </button>
@@ -1555,7 +1558,7 @@ export default function PanduApp() {
                     </div>
 
                     {/* Keluar */}
-                    <div className="pt-6 flex justify-end">
+                    <div className="pt-4 flex justify-end">
                       <button
                         type="button"
                         onClick={handleSignOut}
@@ -1568,173 +1571,99 @@ export default function PanduApp() {
                 )}
               </div>
             </section>
+          )}
 
-            {/* ---------- FLOATING AKUN SUB-CARDS ---------- */}
-            {activePanel === "account" && accountModal === "profile" && (
-              <form
-                onSubmit={handleSaveProfile}
-                className="pointer-events-auto w-full max-w-[360px] md:mt-8 bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl p-6 space-y-4 animate-fade-in"
+          {/* ================= RIGHT SPLIT PANE: INTERACTIVE MAP + EDGE AI ================= */}
+          <div
+            className={`relative flex-1 h-full min-w-0 ${activePanel === "account" ? "hidden md:block" : "block"
+              }`}
+          >
+            <LeafletMap
+              mode="beranda"
+              coords={coords}
+              showMarker={gpsActive}
+              trail={trail}
+              sosActive={sosActive}
+              darkMode={darkMode}
+              visible={screen === "dashboard"}
+              label={stickUserName}
+              className="tj-map-fullscreen"
+            />
+
+            {/* Tombol Fullscreen Map (Desktop) */}
+            <div className="hidden md:flex absolute top-4 left-4 z-20 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsMapFullscreen((v) => !v)}
+                className="px-4 h-10 rounded-full bg-white/95 dark:bg-[#141416]/95 backdrop-blur-md border border-slate-200 dark:border-zinc-800 shadow-lg text-xs font-extrabold text-[#1b2028] dark:text-white inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => avatarInputRef.current?.click()}
-                    aria-label="Ganti foto profil"
-                    className="relative w-12 h-12 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0 group cursor-pointer"
-                  >
-                    {editAvatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={editAvatarUrl}
-                        alt={currentUser.fullName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <i className="fas fa-user text-base" />
-                    )}
-                    <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs transition-opacity">
-                      <i className="fas fa-camera" />
-                    </span>
-                  </button>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#1b2028] dark:text-white truncate">
-                      {currentUser.fullName}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => avatarInputRef.current?.click()}
-                      className="text-[11px] font-semibold text-[#1d4ed8] dark:text-[#e7dec8] hover:underline cursor-pointer"
-                    >
-                      Upload foto dari galeri
-                    </button>
+                <i
+                  className={`fas ${isMapFullscreen ? "fa-columns" : "fa-expand"} text-xs`}
+                />
+                <span>
+                  {isMapFullscreen ? "Buka Panel Kiri" : "Layar Penuh Peta"}
+                </span>
+              </button>
+            </div>
+
+            {/* Sisi Kanan Peta: Kartu SOS Darurat (jika aktif) + Edge AI Analytics */}
+            <div className="hidden md:flex flex-col gap-3 absolute top-4 right-4 z-20 w-[320px] pointer-events-none">
+              {sosActive && (
+                <div className="pointer-events-auto rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2.5 animate-fade-in">
+                  <div className="flex items-center gap-2 font-extrabold text-sm">
+                    <i className="fas fa-triangle-exclamation text-xs" />
+                    <span>{stickUserName} Meminta Bantuan</span>
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Nama lengkap
-                  </label>
-                  <input
-                    type="text"
-                    value={editFullName}
-                    onChange={(e) => setEditFullName(e.target.value)}
-                    className="w-full h-11 px-4 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Alamat Gmail
-                  </label>
-                  <input
-                    type="email"
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                    className="w-full h-11 px-4 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
-                  />
-                </div>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="submit"
-                    className="px-5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#2b3340] dark:hover:bg-[#343e4d] text-[#1d4ed8] dark:text-[#e7dec8] text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    Simpan
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {activePanel === "account" && accountModal === "password" && (
-              <form
-                onSubmit={handleSavePassword}
-                className="pointer-events-auto w-full max-w-[360px] md:mt-8 bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl p-6 space-y-4 animate-fade-in"
-              >
-                <h2 className="text-lg font-extrabold text-[#1b2028] dark:text-white">
-                  Kelola Password Anda
-                </h2>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Masukkan Password Anda
-                  </label>
-                  <input
-                    type="password"
-                    value={editPassword}
-                    onChange={(e) => setEditPassword(e.target.value)}
-                    placeholder="Minimal 8 karakter"
-                    className="w-full h-11 px-4 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
-                  />
-                </div>
-
-                <div className="flex flex-col items-end gap-2">
+                  <p className="text-xs text-white/95 leading-relaxed">
+                    {addressFull || "Lokasi GPS perangkat"}
+                  </p>
+                  <p className="text-[11px] text-white/85">Pukul : {sosTime}</p>
                   <button
                     type="button"
-                    onClick={openInAppResetPassword}
-                    className="text-xs font-semibold text-[#1b2028] dark:text-slate-300 hover:underline cursor-pointer"
+                    onClick={() => handleHandleSos()}
+                    className="w-full h-9 rounded-full bg-white hover:bg-slate-100 text-[#1b2028] font-bold text-xs shadow-sm transition-colors cursor-pointer"
                   >
-                    Lupa password?
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#2b3340] dark:hover:bg-[#343e4d] text-[#1d4ed8] dark:text-[#e7dec8] text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    Simpan
+                    Saya Akan Tangani
                   </button>
                 </div>
-              </form>
-            )}
+              )}
 
-            {activePanel === "account" && accountModal === "cane-id" && (
-              <form
-                onSubmit={handleSaveCaneId}
-                className="pointer-events-auto w-full max-w-[360px] md:mt-8 bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] rounded-3xl shadow-xl p-6 space-y-4 animate-fade-in"
-              >
-                <div className="flex items-center gap-2.5 text-lg font-extrabold text-[#1b2028] dark:text-white">
-                  <CaneIcon className="w-5 h-5" />
-                  <span>ID Tongkat</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    Nama pengguna tongkat
-                  </label>
-                  <input
-                    type="text"
-                    value={editStickUserName}
-                    onChange={(e) => setEditStickUserName(e.target.value)}
-                    className="w-full h-11 px-4 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#1b2028] dark:text-slate-200 mb-1.5">
-                    ID Tongkat
-                  </label>
-                  <input
-                    type="text"
-                    value={editStickCode}
-                    onChange={(e) => setEditStickCode(e.target.value)}
-                    className="w-full h-11 px-4 rounded-2xl bg-slate-100 dark:bg-[#252c37] text-sm font-medium text-[#1b2028] dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-[#343e4d]"
-                  />
-                </div>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="submit"
-                    className="px-5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#2b3340] dark:hover:bg-[#343e4d] text-[#1d4ed8] dark:text-[#e7dec8] text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    Simpan
-                  </button>
-                </div>
-              </form>
-            )}
+              <div className="pointer-events-auto">
+                <EdgeAiAnalyticsPanel
+                  prediction={edgeAi}
+                  distanceHistory={distanceHistory}
+                  isOnline={isOnline}
+                />
+              </div>
+            </div>
           </div>
 
           {/* ================= MOBILE CANE BOTTOM SHEET + CAMERA OVERLAY (< md) ================= */}
           {activePanel === "cane" && (
             <div className="md:hidden absolute left-0 right-0 bottom-0 z-20 pointer-events-none flex flex-col">
-              {/* Floating Camera Preview Card above bottom sheet (toggled by center camera button) */}
+              {/* Floating SOS Card on Mobile */}
+              {sosActive && (
+                <div className="px-4 pb-2.5 pointer-events-auto animate-fade-in">
+                  <div className="rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2">
+                    <div className="flex items-center gap-2 font-extrabold text-sm">
+                      <i className="fas fa-triangle-exclamation text-xs" />
+                      <span>{stickUserName} Meminta Bantuan</span>
+                    </div>
+                    <p className="text-xs text-white/95">
+                      {addressFull || "Lokasi GPS perangkat"} · {sosTime}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleHandleSos()}
+                      className="w-full h-9 rounded-full bg-white text-[#1b2028] font-bold text-xs cursor-pointer"
+                    >
+                      Saya Akan Tangani
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Floating Camera Preview Card above bottom sheet */}
               {mobileCameraOpen && (
                 <div className="px-4 pb-2.5 pointer-events-auto animate-fade-in">
                   <div className="w-full max-w-[320px] aspect-[16/10] rounded-3xl overflow-hidden bg-slate-900 dark:bg-[#12161d] border border-slate-200 dark:border-[#2a323e] shadow-2xl flex items-center justify-center relative">
@@ -1765,11 +1694,11 @@ export default function PanduApp() {
                 </div>
               )}
 
-              {/* Native-style Swipeable Bottom Sheet (exact 72px visible header when collapsed via CSS calc — zero cut-off on refresh!) */}
+              {/* Swipeable Bottom Sheet (Tarik ke bawah untuk fullscreen peta) */}
               <div
                 ref={sheetRef}
                 onTouchStart={(e) => {
-                  const totalH = sheetRef.current?.offsetHeight || 256;
+                  const totalH = sheetRef.current?.offsetHeight || 280;
                   const maxOff = Math.max(0, totalH - 72);
                   sheetMaxOffsetRef.current = maxOff;
                   sheetTouchStartYRef.current = e.touches[0].clientY;
@@ -1815,11 +1744,10 @@ export default function PanduApp() {
                         ? "translateY(0px)"
                         : "translateY(calc(100% - 72px))",
                 }}
-                className={`pointer-events-auto touch-none bg-white dark:bg-[#141416] border-t border-slate-100 dark:border-zinc-800 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-4 will-change-transform ${
-                  isDraggingSheet
+                className={`pointer-events-auto touch-none bg-white dark:bg-[#141416] border-t border-slate-100 dark:border-zinc-800 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-4 max-h-[75vh] overflow-y-auto will-change-transform ${isDraggingSheet
                     ? "transition-none"
                     : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                }`}
+                  }`}
               >
                 <div className="h-[58px] flex flex-col justify-between">
                   <button
@@ -1830,7 +1758,7 @@ export default function PanduApp() {
                         return !v;
                       });
                     }}
-                    aria-label="Tarik atas atau bawah panel tongkat"
+                    aria-label="Tarik atas atau bawah panel perjalanan"
                     className="w-full flex justify-center py-1 cursor-pointer"
                   >
                     <span className="w-16 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 block" />
@@ -1850,20 +1778,17 @@ export default function PanduApp() {
                       {stickUserName}
                     </h1>
                     <span
-                      className={`text-xs font-bold shrink-0 ${
-                        isOnline
+                      className={`text-xs font-bold shrink-0 ${isOnline
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-red-600 dark:text-red-400"
-                      }`}
+                        }`}
                     >
                       {isOnline ? "Terhubung" : "Belum tersambung"}
                     </span>
                   </button>
                 </div>
 
-                {/* Expandable content — always rendered inside sheet so sliding up reveals it smoothly with zero gap */}
                 <div className="pt-3 space-y-3">
-                  {/* Route Card (soft monochrome in dark mode; only shows destination when Firebase has `tujuan`) */}
                   <div className="rounded-2xl bg-[#dcfce7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-4 py-3 text-[#1b2028] dark:text-zinc-100">
                     <p className="text-xs font-extrabold">
                       {stickUserName} Sedang Menuju :
@@ -1875,7 +1800,6 @@ export default function PanduApp() {
                     </p>
                   </div>
 
-                  {/* 3-Column Row: Baterai | Camera Toggle | Akurasi Lokasi */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="rounded-2xl bg-[#fef5e7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-2.5 py-3.5 text-center flex flex-col items-center justify-center">
                       <p className="text-[10px] font-medium text-[#1b2028] dark:text-zinc-300">
@@ -1884,24 +1808,16 @@ export default function PanduApp() {
                       <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
                         {isOnline && battery !== null ? `${battery} %` : "--"}
                       </p>
-                      <p className="text-[9px] text-[#5b616e] dark:text-zinc-400 mt-1 leading-snug">
-                        {isOnline && battery !== null
-                          ? battery >= 25
-                            ? "cukup untuk perjalanan"
-                            : "baterai lemah"
-                          : "belum tersambung"}
-                      </p>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => setMobileCameraOpen((v) => !v)}
                       aria-label="Kamera"
-                      className={`rounded-2xl flex flex-col items-center justify-center gap-1 py-2.5 transition-colors cursor-pointer ${
-                        mobileCameraOpen
+                      className={`rounded-2xl flex flex-col items-center justify-center gap-1 py-2.5 transition-colors cursor-pointer ${mobileCameraOpen
                           ? "bg-black text-white dark:bg-white dark:text-black"
                           : "bg-slate-200 dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 text-[#1b2028] dark:text-white"
-                      }`}
+                        }`}
                     >
                       <i className="fas fa-camera text-lg" />
                       <span className="text-[10px] font-semibold leading-none">
@@ -1911,24 +1827,47 @@ export default function PanduApp() {
 
                     <div className="rounded-2xl bg-[#e0e7ff] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-2.5 py-3.5 text-center flex flex-col items-center justify-center">
                       <p className="text-[10px] font-medium text-[#1b2028] dark:text-zinc-300">
-                        Akurasi Lokasi
+                        Akurasi
                       </p>
                       <p className="text-lg font-extrabold text-[#1b2028] dark:text-white mt-0.5">
                         {distanceFromStartM !== null
                           ? formatDistance(distanceFromStartM)
                           : "--"}
                       </p>
-                      <p className="text-[9px] text-[#5b616e] dark:text-zinc-400 mt-1 leading-snug">
-                        {gpsActive ? "dari titik awal" : "belum ada data"}
-                      </p>
                     </div>
                   </div>
+
+                  <TwsVoiceCompanion
+                    variant={showTwsPrimaryInLeft ? "accessible" : "compact"}
+                    stickCode={stickCode}
+                    stickUserName={stickUserName}
+                    isOnline={isOnline}
+                    coords={coords}
+                    gpsActive={gpsActive}
+                    battery={battery}
+                    jarakCm={jarakCm}
+                    fotoUrl={fotoUrl}
+                    objekSekitar={objekSekitar}
+                    destinationText={destinationText}
+                    edgeAi={edgeAi}
+                    aksiTombol={aksiTombol}
+                    aksiTs={aksiTs}
+                    firebaseUrl={firebaseUrl}
+                    onTriggerSos={handleTriggerSosFromTws}
+                    onRouteAssigned={(place) => setDestinationText(place)}
+                  />
+
+                  <EdgeAiAnalyticsPanel
+                    prediction={edgeAi}
+                    distanceHistory={distanceHistory}
+                    isOnline={isOnline}
+                  />
                 </div>
               </div>
             </div>
           )}
 
-          {/* ================= MOBILE FULL-PAGE AKUN & SUB-PAGES (< md) ================= */}
+          {/* ================= MOBILE FULL-PAGE AKUN (< md) ================= */}
           {activePanel === "account" && (
             <div className="md:hidden relative z-20 h-full overflow-y-auto bg-white dark:bg-[#050608] px-5 pt-5 pb-6 animate-fade-in">
               {accountModal === "none" && (
@@ -1996,7 +1935,6 @@ export default function PanduApp() {
                     </div>
                   </button>
 
-                  {/* Mode Akun Switcher (Mobile) */}
                   <div className="rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 space-y-2.5">
                     <p className="text-sm font-bold text-[#1b2028] dark:text-white">
                       Mode Akun
@@ -2005,22 +1943,20 @@ export default function PanduApp() {
                       <button
                         type="button"
                         onClick={() => handleSwitchAccountMode("keluarga")}
-                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${
-                          accountMode === "keluarga"
+                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
                             ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
                             : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                        }`}
+                          }`}
                       >
                         Mode Keluarga
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSwitchAccountMode("pengguna")}
-                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${
-                          accountMode === "pengguna"
+                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
                             ? "bg-black text-white dark:bg-white dark:text-black"
                             : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                        }`}
+                          }`}
                       >
                         Mode Pengguna
                       </button>
@@ -2193,34 +2129,11 @@ export default function PanduApp() {
               )}
             </div>
           )}
-
-          {/* Floating Top-Right SOS Card — ONLY shown when sos_aktif === true from ESP32 */}
-          {sosActive && (
-            <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 w-[calc(100%-2rem)] max-w-[300px] rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2.5 animate-fade-in">
-              <div className="flex items-center gap-2 font-extrabold text-sm">
-                <i className="fas fa-triangle-exclamation text-xs" />
-                <span>{stickUserName} Meminta Bantuan</span>
-              </div>
-              <p className="text-xs text-white/95 leading-relaxed">
-                {addressFull || "Lokasi GPS perangkat"}
-              </p>
-              <p className="text-[11px] text-white/85">Pukul : {sosTime}</p>
-              <button
-                type="button"
-                onClick={() => handleHandleSos()}
-                className="w-full h-9 rounded-full bg-white hover:bg-slate-100 text-[#1b2028] font-bold text-xs shadow-sm transition-colors cursor-pointer"
-              >
-                Saya Akan Tangani
-              </button>
-            </div>
-          )}
-            </>
-          )}
         </main>
       )}
 
-      {/* ================= MOBILE BOTTOM NAVIGATION BAR (3 ICONS WITH LABELS — ALWAYS LOCKED AT BOTTOM) ================= */}
-      <nav className="md:hidden shrink-0 z-30 h-16 bg-white dark:bg-[#111113] border-t border-slate-200 dark:border-zinc-800 grid grid-cols-3 items-center pb-safe">
+      {/* ================= MOBILE BOTTOM NAVIGATION BAR (2 ICONS: PERJALANAN & AKUN) ================= */}
+      <nav className="md:hidden shrink-0 z-30 h-16 bg-white dark:bg-[#111113] border-t border-slate-200 dark:border-zinc-800 grid grid-cols-2 items-center pb-safe">
         <button
           type="button"
           onClick={() => {
@@ -2228,40 +2141,15 @@ export default function PanduApp() {
             setActivePanel("cane");
             setAccountModal("none");
           }}
-          aria-label="Tongkat"
-          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-            screen === "dashboard" && activePanel === "cane"
+          aria-label="Perjalanan"
+          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${screen === "dashboard" && activePanel === "cane"
               ? "text-[#1b2028] dark:text-white"
               : "text-slate-400 dark:text-slate-500"
-          }`}
+            }`}
         >
           <CaneIcon className="w-5 h-5" />
-          <span className="text-[10px] font-semibold leading-none truncate max-w-[92px]">
-            Pantau {stickUserName}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setScreen("notifications");
-            setAccountModal("none");
-          }}
-          aria-label="Notifikasi"
-          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-            screen === "notifications"
-              ? "text-[#1b2028] dark:text-white"
-              : "text-slate-400 dark:text-slate-500"
-          }`}
-        >
-          <span className="relative inline-flex">
-            <i className="far fa-bell text-lg" />
-            {hasUnreadSos && (
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#12161d]" />
-            )}
-          </span>
-          <span className="text-[10px] font-semibold leading-none">
-            Notifikasi
+          <span className="text-[10px] font-bold leading-none">
+            Perjalanan
           </span>
         </button>
 
@@ -2273,14 +2161,13 @@ export default function PanduApp() {
             setAccountModal("none");
           }}
           aria-label="Akun"
-          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-            screen === "dashboard" && activePanel === "account"
+          className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${screen === "dashboard" && activePanel === "account"
               ? "text-[#1b2028] dark:text-white"
               : "text-slate-400 dark:text-slate-500"
-          }`}
+            }`}
         >
           <i className="far fa-user text-lg" />
-          <span className="text-[10px] font-semibold leading-none">Akun</span>
+          <span className="text-[10px] font-bold leading-none">Akun</span>
         </button>
       </nav>
 
@@ -2289,11 +2176,10 @@ export default function PanduApp() {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`px-4 py-3 rounded-xl shadow-lg text-xs font-bold pointer-events-auto animate-fade-in ${
-              t.type === "danger"
+            className={`px-4 py-3 rounded-xl shadow-lg text-xs font-bold pointer-events-auto animate-fade-in ${t.type === "danger"
                 ? "bg-[#b91c1c] text-white"
                 : "bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028]"
-            }`}
+              }`}
           >
             {t.msg}
           </div>
