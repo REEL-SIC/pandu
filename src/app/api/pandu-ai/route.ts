@@ -43,7 +43,10 @@ async function callGemini(parts: Array<Record<string, unknown>>): Promise<string
         contents: [{ role: "user", parts }],
         generationConfig: {
           temperature: 0.4,
-          maxOutputTokens: 300,
+          maxOutputTokens: 500,
+          thinkingConfig: {
+            thinkingBudget: 0,
+          },
         },
       }),
     }
@@ -58,7 +61,6 @@ async function callGemini(parts: Array<Record<string, unknown>>): Promise<string
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   return text || null;
 }
-
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as PanduAiRequest;
@@ -219,15 +221,13 @@ export async function POST(req: Request) {
       `Pertanyaan pengguna: "${userQuestion}"`;
 
     const aiText = await callGemini([{ text: sysPrompt }]);
-    const fallback = `Status tongkat ${t.edgeAiLabel || "siap"}. ${
-      typeof t.battery === "number"
-        ? `Baterai ${t.battery} persen.`
-        : "Tongkat belum terhubung."
-    } ${
-      typeof t.jarakCm === "number"
+    const fallback = `Status tongkat ${t.edgeAiLabel || "siap"}. ${typeof t.battery === "number"
+      ? `Baterai ${t.battery} persen.`
+      : "Tongkat belum terhubung."
+      } ${typeof t.jarakCm === "number"
         ? `Jarak hambatan depan ${t.jarakCm} sentimeter.`
         : ""
-    }`.trim();
+      }`.trim();
 
     return NextResponse.json({
       ok: true,
