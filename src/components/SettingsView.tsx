@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { UserAccount } from "@/types/pandu";
+import type { AccountMode, UserAccount } from "@/types/pandu";
 
 interface SettingsViewProps {
   user: UserAccount;
@@ -20,6 +20,9 @@ export default function SettingsView({
   const [email, setEmail] = useState(user.email);
   const [stickUserName, setStickUserName] = useState(user.stickUserName);
   const [stickCode, setStickCode] = useState(user.stickCode);
+  const [accountMode, setAccountMode] = useState<AccountMode>(
+    user.accountMode || "keluarga"
+  );
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
@@ -27,6 +30,7 @@ export default function SettingsView({
     setEmail(user.email);
     setStickUserName(user.stickUserName);
     setStickCode(user.stickCode);
+    setAccountMode(user.accountMode || "keluarga");
     setErrorMsg("");
   }, [user]);
 
@@ -59,6 +63,7 @@ export default function SettingsView({
       stickUserName: trimmedStickUser,
       deviceName: trimmedStickUser,
       stickCode: trimmedCode,
+      accountMode,
     });
   }
 
@@ -174,6 +179,55 @@ export default function SettingsView({
             <div className="p-3.5 rounded-xl bg-[#e7dec8] dark:bg-[#252c37] text-xs text-[#4e535e] dark:text-slate-300 leading-relaxed">
               Pastikan kode sesuai label pada tongkat. Perubahan kode akan
               mengalihkan perangkat yang dipantau.
+            </div>
+          </div>
+
+          <div className="bg-[#f3efe4] dark:bg-[#1d232c] border border-[#e8e2d2] dark:border-[#2a323e] rounded-2xl p-5 sm:p-6 space-y-3">
+            <div>
+              <h2 className="text-base font-bold text-[#1b2028] dark:text-white">
+                Mode Akun
+              </h2>
+              <p className="text-xs text-[#5b616e] dark:text-slate-400 mt-0.5">
+                Ganti antara Mode Keluarga (Pemantau) dan Mode Pengguna (TWS).
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setAccountMode("keluarga")}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  accountMode === "keluarga"
+                    ? "bg-[#e7dec8] dark:bg-[#252c37] border-[#1b2028] dark:border-[#e7dec8]"
+                    : "bg-white dark:bg-[#252c37] border-[#e0d9c8] dark:border-[#343e4d]"
+                }`}
+              >
+                <p className="text-xs font-extrabold text-[#1b2028] dark:text-white">
+                  Mode Keluarga
+                </p>
+                <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-0.5">
+                  Pemantau peta &amp; SOS
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountMode("pengguna")}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  accountMode === "pengguna"
+                    ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+                    : "bg-white dark:bg-[#252c37] border-[#e0d9c8] dark:border-[#343e4d] text-[#1b2028] dark:text-white"
+                }`}
+              >
+                <p className="text-xs font-extrabold">Mode Pengguna</p>
+                <p
+                  className={`text-[11px] mt-0.5 ${
+                    accountMode === "pengguna"
+                      ? "text-neutral-300 dark:text-neutral-700"
+                      : "text-[#5b616e] dark:text-slate-400"
+                  }`}
+                >
+                  Suara TWS &amp; saku
+                </p>
+              </button>
             </div>
           </div>
 

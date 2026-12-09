@@ -1,0 +1,243 @@
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+
+interface PanduAiRequest {
+  action: "vision" | "route" | "chat";
+  foto?: string;
+  query?: string;
+  destination?: string;
+  coords?: { lat: number; lng: number };
+  telemetry?: {
+    stickCode?: string;
+    stickUserName?: string;
+    battery?: number | null;
+    jarakCm?: number | null;
+    objekSekitar?: string;
+    edgeAiLabel?: string;
+    tujuan?: string | null;
+  };
+}
+
+function stripDataUrlPrefix(dataUrl: string): {
+  mimeType: string;
+  base64: string;
+} {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (match) {
+    return { mimeType: match[1], base64: match[2] };
+  }
+  return { mimeType: "image/jpeg", base64: dataUrl };
+}
+
+async function callGemini(parts: Array<Record<string, unknown>>): Promise<string | null> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 300,
+        },
+      }),
+    }
+  );
+
+  if (!res.ok) return null;
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  return text || null;
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json()) as PanduAiRequest;
+
+    if (body.action === "vision") {
+      if (!body.foto || body.foto.length < 20) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Foto dari ESP32-CAM belum tersedia.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const { mimeType, base64 } = stripDataUrlPrefix(body.foto);
+      const jarakInfo =
+        typeof body.telemetry?.jarakCm === "number"
+          ? `Jarak sensor depan saat ini ${body.telemetry.jarakCm} sentimeter.`
+          : "";
+
+      const prompt =
+        `Kamu adalah asisten suara Pandu untuk pengguna tunanetra di Indonesia. ` +
+        `Jelaskan secara singkat, jelas, dan aman dalam 2 kalimat bahasa Indonesia apa yang terlihat di depan kamera tongkat (hambatan, tangga, kendaraan, lubang, atau jalur aman). ` +
+        jarakInfo;
+
+      const aiText = await callGemini([
+        { text: prompt },
+        { inline_data: { mime_type: mimeType, data: base64 } },
+      ]);
+
+      const fallback =
+        body.telemetry?.objekSekitar && body.telemetry.objekSekitar !== "Menunggu data sensor..."
+          ? `${body.telemetry.objekSekitar}. ${jarakInfo}`
+          : `Kamera menangkap gambar di depan Anda. ${jarakInfo || "Tetap melangkah perlahan dan perhatikan suara sekitar."}`;
+
+      return NextResponse.json({
+        ok: true,
+        text: aiText || fallback,
+        usedGemini: Boolean(aiText),
+      });
+    }
+
+    if (body.action === "route") {
+      const destQuery = (body.destination || body.query || "").trim();
+      if (!destQuery) {
+        return NextResponse.json(
+          { ok: false, error: "Tujuan rute belum disebutkan." },
+          { status: 400 }
+        );
+      }
+
+      const origin = body.coords || { lat: -7.75752, lng: 112.264705 };
+      const geoRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=${encodeURIComponent(destQuery)}`,
+        {
+          headers: { "User-Agent": "PanduSmartCane/1.0" },
+        }
+      );
+
+      if (!geoRes.ok) {
+        return NextResponse.json(
+          { ok: false, error: "Gagal mencari lokasi tujuan." },
+          { status: 502 }
+        );
+      }
+
+      const geoData = (await geoRes.json()) as Array<{
+        lat: string;
+        lon: string;
+        display_name: string;
+      }>;
+
+      if (!geoData || geoData.length === 0) {
+        return NextResponse.json({
+          ok: true,
+          text: `Maaf, tujuan ${destQuery} tidak ditemukan. Coba sebutkan nama tempat yang lebih spesifik.`,
+          found: false,
+        });
+      }
+
+      const destLat = parseFloat(geoData[0].lat);
+      const destLng = parseFloat(geoData[0].lon);
+      const placeName =
+        geoData[0].display_name.split(",").slice(0, 2).join(", ").trim() ||
+        destQuery;
+
+      let distanceM = 0;
+      let durationMin = 0;
+      let firstStepText = "Ikuti jalur jalan kaki di depan Anda.";
+
+      try {
+        const osrmRes = await fetch(
+          `https://router.project-osrm.org/route/v1/foot/${origin.lng},${origin.lat};${destLng},${destLat}?overview=false&steps=true`
+        );
+        if (osrmRes.ok) {
+          const osrmData = (await osrmRes.json()) as {
+            routes?: Array<{
+              distance: number;
+              duration: number;
+              legs?: Array<{
+                steps?: Array<{
+                  name?: string;
+                  distance?: number;
+                  maneuver?: { type?: string; modifier?: string };
+                }>;
+              }>;
+            }>;
+          };
+          const best = osrmData.routes?.[0];
+          if (best) {
+            distanceM = Math.round(best.distance);
+            durationMin = Math.max(1, Math.round(best.distance / 75));
+            const firstStep = best.legs?.[0]?.steps?.[0];
+            if (firstStep?.name) {
+              firstStepText = `Mulai berjalan di ${firstStep.name}.`;
+            }
+          }
+        }
+      } catch {
+        // fallback below
+      }
+
+      const distLabel =
+        distanceM >= 1000
+          ? `${(distanceM / 1000).toFixed(1).replace(".", ",")} kilometer`
+          : `${distanceM} meter`;
+
+      return NextResponse.json({
+        ok: true,
+        found: true,
+        placeName,
+        destCoords: { lat: destLat, lng: destLng },
+        distanceM,
+        durationMin,
+        text: `Rute pejalan kaki ke ${placeName} berjarak sekitar ${distLabel}, perkiraan ${durationMin} menit berjalan kaki. ${firstStepText}`,
+      });
+    }
+
+    // Default: "chat" (telemetry Q&A)
+    const userQuestion = (body.query || "").trim();
+    if (!userQuestion) {
+      return NextResponse.json(
+        { ok: false, error: "Pertanyaan suara kosong." },
+        { status: 400 }
+      );
+    }
+
+    const t = body.telemetry || {};
+    const sysPrompt =
+      `Kamu adalah Pandu, asisten suara pendamping tunanetra. Jawab singkat (maksimal 2 kalimat), hangat, jelas dalam bahasa Indonesia.\n` +
+      `Data tongkat saat ini (${t.stickCode || "P-067"}):\n` +
+      `- Pengguna: ${t.stickUserName || "Pengguna"}\n` +
+      `- Baterai: ${typeof t.battery === "number" ? `${t.battery}%` : "belum tersambung"}\n` +
+      `- Jarak sensor depan: ${typeof t.jarakCm === "number" ? `${t.jarakCm} cm` : "belum ada data"}\n` +
+      `- Status Edge AI: ${t.edgeAiLabel || "Jalur Aman"}\n` +
+      `- Tujuan aktif: ${t.tujuan || "belum ada rute"}\n\n` +
+      `Pertanyaan pengguna: "${userQuestion}"`;
+
+    const aiText = await callGemini([{ text: sysPrompt }]);
+    const fallback = `Status tongkat ${t.edgeAiLabel || "siap"}. ${
+      typeof t.battery === "number"
+        ? `Baterai ${t.battery} persen.`
+        : "Tongkat belum terhubung."
+    } ${
+      typeof t.jarakCm === "number"
+        ? `Jarak hambatan depan ${t.jarakCm} sentimeter.`
+        : ""
+    }`.trim();
+
+    return NextResponse.json({
+      ok: true,
+      text: aiText || fallback,
+      usedGemini: Boolean(aiText),
+    });
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Terjadi kesalahan pada layanan Pandu AI." },
+      { status: 500 }
+    );
+  }
+}

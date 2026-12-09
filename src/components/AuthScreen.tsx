@@ -6,6 +6,7 @@ import QrScannerModal from "./QrScannerModal";
 import {
   getStickOwnerFirebaseUrl,
   getUserFirebaseUrl,
+  type AccountMode,
   type AuthView,
   type Coords,
   type StickOwnerRecord,
@@ -41,6 +42,7 @@ export default function AuthScreen({
   const [stickUserName, setStickUserName] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [stickCode, setStickCode] = useState("");
+  const [accountMode, setAccountMode] = useState<AccountMode>("keluarga");
   const [showRegPw, setShowRegPw] = useState(false);
 
   // Password recovery 3-step state (real Gmail OTP API)
@@ -240,6 +242,7 @@ export default function AuthScreen({
         stickUserName: stickUser,
         deviceName: stickUser,
         stickCode: code,
+        accountMode,
       };
 
       const saveRes = await fetch(getUserFirebaseUrl(email), {
@@ -911,6 +914,62 @@ export default function AuthScreen({
                   Masukkan ID atau pindai QR/barcode pada tongkat. Dapat diubah
                   di Pengaturan.
                 </p>
+              </div>
+
+              {/* Pemilih 2 Mode Akun */}
+              <div>
+                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-2">
+                  Pilih Mode Akun
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setAccountMode("keluarga")}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      accountMode === "keluarga"
+                        ? "bg-[#f3efe4] dark:bg-[#252c37] border-[#1b2028] dark:border-[#e7dec8] ring-1 ring-[#1b2028] dark:ring-[#e7dec8]"
+                        : "bg-white dark:bg-[#1d232c] border-slate-200 dark:border-[#343e4d]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <i className="fas fa-users text-xs text-[#1b2028] dark:text-[#e7dec8]" />
+                      <span className="text-xs font-extrabold text-[#1b2028] dark:text-white">
+                        Mode Keluarga
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1 leading-snug">
+                      Pantau lokasi GPS, kamera langsung, grafik Edge AI, dan
+                      terima alarm SOS.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAccountMode("pengguna")}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      accountMode === "pengguna"
+                        ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+                        : "bg-white dark:bg-[#1d232c] border-slate-200 dark:border-[#343e4d] text-[#1b2028] dark:text-white"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <i className="fas fa-headphones text-xs" />
+                      <span className="text-xs font-extrabold">
+                        Mode Pengguna
+                      </span>
+                    </div>
+                    <p
+                      className={`text-[11px] mt-1 leading-snug ${
+                        accountMode === "pengguna"
+                          ? "text-neutral-300 dark:text-neutral-700"
+                          : "text-[#5b616e] dark:text-slate-400"
+                      }`}
+                    >
+                      Tampilan suara aksesibel untuk HP di saku bersama
+                      earphone Bluetooth TWS.
+                    </p>
+                  </button>
+                </div>
               </div>
 
               <p className="text-[11px] text-[#5b616e] dark:text-slate-400 leading-relaxed pt-0.5">

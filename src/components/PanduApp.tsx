@@ -3,13 +3,19 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import AuthScreen from "./AuthScreen";
+import EdgeAiAnalyticsPanel from "./EdgeAiAnalyticsPanel";
+import TwsVoiceCompanion from "./TwsVoiceCompanion";
 import {
   DEFAULT_COORDS,
+  DEFAULT_STICK_CODE,
+  deriveEdgeAiPrediction,
   getStickFirebaseUrl,
   getStickOwnerFirebaseUrl,
   getUserFirebaseUrl,
+  type AccountMode,
   type ConnectionState,
   type Coords,
+  type EdgeAiPrediction,
   type FirebaseStickData,
   type StickOwnerRecord,
   type ToastItem,
@@ -112,7 +118,9 @@ export default function PanduApp() {
   const [resetVerifying, setResetVerifying] = useState(false);
 
   // Live ESP32 & Firebase state (dynamic per stickCode)
-  const firebaseUrl = getStickFirebaseUrl(currentUser?.stickCode || "TJ-024");
+  const firebaseUrl = getStickFirebaseUrl(
+    currentUser?.stickCode || DEFAULT_STICK_CODE
+  );
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("idle");
   const [gpsActive, setGpsActive] = useState(false);
@@ -120,12 +128,21 @@ export default function PanduApp() {
   const [startCoords, setStartCoords] = useState<Coords | null>(null);
   const [trail, setTrail] = useState<[number, number][]>([]);
   const [battery, setBattery] = useState<number | null>(null);
+  const [jarakCm, setJarakCm] = useState<number | null>(null);
+  const [distanceHistory, setDistanceHistory] = useState<number[]>([]);
+  const [objekSekitar, setObjekSekitar] = useState("Menunggu data sensor...");
+  const [edgeAi, setEdgeAi] = useState<EdgeAiPrediction>(() =>
+    deriveEdgeAiPrediction(null)
+  );
+  const [aksiTombol, setAksiTombol] = useState<string | undefined>(undefined);
+  const [aksiTs, setAksiTs] = useState<number | undefined>(undefined);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [addressFull, setAddressFull] = useState<string | null>(null);
   const [destinationText, setDestinationText] = useState<string | null>(null);
   const [sosActive, setSosActive] = useState(false);
   const [sosTime, setSosTime] = useState("");
   const [sosAlerts, setSosAlerts] = useState<SosAlertItem[]>([]);
+  const [forceMonitorView, setForceMonitorView] = useState(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -173,7 +190,8 @@ export default function PanduApp() {
             password: parsed.password || "",
             stickUserName: cleanStickName,
             deviceName: cleanStickName,
-            stickCode: parsed.stickCode || "TJ-024",
+            stickCode: parsed.stickCode || DEFAULT_STICK_CODE,
+            accountMode: parsed.accountMode || "keluarga",
             avatarUrl: parsed.avatarUrl,
           });
         }
@@ -261,6 +279,20 @@ export default function PanduApp() {
       if (typeof data.battery === "number") {
         setBattery(data.battery);
       }
+      if (typeof data.jarak_cm === "number") {
+        setJarakCm(data.jarak_cm);
+        setDistanceHistory((prev) => [...prev, data.jarak_cm!].slice(-20));
+      }
+      if (typeof data.objek_sekitar === "string" && data.objek_sekitar) {
+        setObjekSekitar(data.objek_sekitar);
+      }
+      setEdgeAi(deriveEdgeAiPrediction(data));
+      if (typeof data.aksi_tombol === "string") {
+        setAksiTombol(data.aksi_tombol);
+      }
+      if (typeof data.aksi_ts === "number") {
+        setAksiTs(data.aksi_ts);
+      }
       if (typeof data.foto === "string" && data.foto.length > 20) {
         setFotoUrl(data.foto);
       }
@@ -313,6 +345,8 @@ export default function PanduApp() {
       setConnectionState("waiting");
       setGpsActive(false);
       setBattery(null);
+      setJarakCm(null);
+      setEdgeAi(deriveEdgeAiPrediction(null));
       setFotoUrl(null);
       setDestinationText(null);
       setStartCoords(null);
@@ -627,6 +661,32 @@ export default function PanduApp() {
     showToast("Data tongkat berhasil diperbarui.", "success");
   }
 
+  function handleSwitchAccountMode(nextMode: AccountMode) {
+    if (!currentUser) return;
+    const updated: UserAccount = { ...currentUser, accountMode: nextMode };
+    setCurrentUser(updated);
+    persistAccount(updated);
+    setForceMonitorView(false);
+    showToast(
+      `Berpindah ke ${nextMode === "pengguna" ? "Mode Pengguna (TWS)" : "Mode Keluarga"}`,
+      "success"
+    );
+  }
+
+  async function handleTriggerSosFromTws() {
+    try {
+      await fetch(firebaseUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sos_aktif: true }),
+      });
+    } catch {
+      // ignore
+    }
+    setSosActive(true);
+    showToast("Sinyal darurat SOS dikirim!", "danger");
+  }
+
   async function handleHandleSos(alertId?: string) {
     setSosActive(false);
     prevSosRef.current = false;
@@ -771,7 +831,10 @@ export default function PanduApp() {
     /^Tongkat\s+/i,
     ""
   );
-  const stickCode = currentUser.stickCode || "TJ-024";
+  const stickCode = currentUser.stickCode || DEFAULT_STICK_CODE;
+  const accountMode: AccountMode = currentUser.accountMode || "keluarga";
+  const isUserVoiceLayout =
+    accountMode === "pengguna" && !forceMonitorView && activePanel === "cane";
   const isOnline = connectionState === "online";
   const hasUnreadSos = sosActive || sosAlerts.some((a) => !a.handled);
   const distanceFromStartM =
@@ -1127,24 +1190,107 @@ export default function PanduApp() {
       {/* ================= SCREEN: MAIN MAP DASHBOARD ================= */}
       {screen === "dashboard" && (
         <main className="relative flex-1 min-h-0 w-full overflow-hidden">
-          {/* Full-screen Interactive Leaflet Map (always mounted on desktop; mounted on mobile when on Cane tab) */}
-          <div
-            className={`absolute inset-0 ${
-              activePanel === "account" ? "hidden md:block" : "block"
-            }`}
-          >
-            <LeafletMap
-              mode="beranda"
-              coords={coords}
-              showMarker={gpsActive}
-              trail={trail}
-              sosActive={sosActive}
-              darkMode={darkMode}
-              visible={screen === "dashboard"}
-              label={stickUserName}
-              className="tj-map-fullscreen"
-            />
-          </div>
+          {/* ================= MODE PENGGUNA: ACCESSIBLE BLACK & WHITE POCKET/TWS VIEW ================= */}
+          {isUserVoiceLayout ? (
+            <div className="h-full overflow-y-auto bg-white dark:bg-black text-black dark:text-white px-5 py-6 pb-20 md:pb-8 animate-fade-in">
+              <div className="w-full max-w-[540px] mx-auto space-y-5">
+                <TwsVoiceCompanion
+                  variant="accessible"
+                  stickCode={stickCode}
+                  stickUserName={stickUserName}
+                  isOnline={isOnline}
+                  coords={coords}
+                  gpsActive={gpsActive}
+                  battery={battery}
+                  jarakCm={jarakCm}
+                  fotoUrl={fotoUrl}
+                  objekSekitar={objekSekitar}
+                  destinationText={destinationText}
+                  edgeAi={edgeAi}
+                  aksiTombol={aksiTombol}
+                  aksiTs={aksiTs}
+                  firebaseUrl={firebaseUrl}
+                  onTriggerSos={handleTriggerSosFromTws}
+                  onRouteAssigned={(place) => setDestinationText(place)}
+                />
+
+                {/* Screen-reader friendly compact status (Black & White only) */}
+                <section
+                  aria-label="Ringkasan Status Tongkat"
+                  className="grid grid-cols-2 gap-3"
+                >
+                  <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                      Baterai
+                    </p>
+                    <p className="text-2xl font-extrabold text-black dark:text-white mt-1">
+                      {isOnline && battery !== null ? `${battery}%` : "--"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                      Tujuan Rute Aktif
+                    </p>
+                    <p className="text-sm font-extrabold text-black dark:text-white mt-1 line-clamp-2">
+                      {isOnline && destinationText
+                        ? destinationText
+                        : "Belum ada rute"}
+                    </p>
+                  </div>
+                </section>
+
+                {/* Optional button to open Map / Monitor view for companion */}
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setForceMonitorView(true)}
+                    className="px-4 h-10 rounded-full border border-black dark:border-white text-xs font-bold text-black dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+                  >
+                    Buka Peta / Mode Pemantau
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActivePanel("account")}
+                    className="px-4 h-10 rounded-full border border-neutral-300 dark:border-neutral-700 text-xs font-bold text-neutral-700 dark:text-neutral-300 cursor-pointer"
+                  >
+                    Pengaturan Akun
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Full-screen Interactive Leaflet Map (always mounted on desktop; mounted on mobile when on Cane tab) */}
+              <div
+                className={`absolute inset-0 ${
+                  activePanel === "account" ? "hidden md:block" : "block"
+                }`}
+              >
+                <LeafletMap
+                  mode="beranda"
+                  coords={coords}
+                  showMarker={gpsActive}
+                  trail={trail}
+                  sosActive={sosActive}
+                  darkMode={darkMode}
+                  visible={screen === "dashboard"}
+                  label={stickUserName}
+                  className="tj-map-fullscreen"
+                />
+              </div>
+
+              {accountMode === "pengguna" && forceMonitorView && (
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30">
+                  <button
+                    type="button"
+                    onClick={() => setForceMonitorView(false)}
+                    className="px-4 h-9 rounded-full bg-black text-white dark:bg-white dark:text-black text-xs font-bold shadow-lg cursor-pointer"
+                  >
+                    Kembali ke Mode Suara TWS
+                  </button>
+                </div>
+              )}
 
           {/* ================= DESKTOP FLOATING LEFT PANEL + SUB-CARDS (md:flex) ================= */}
           <div className="hidden md:flex relative z-20 pointer-events-none p-6 flex-row items-start gap-5">
@@ -1277,6 +1423,32 @@ export default function PanduApp() {
                         </p>
                       </div>
                     </div>
+
+                    {/* Edge AI Analytics Panel & TWS Testing Companion */}
+                    <EdgeAiAnalyticsPanel
+                      prediction={edgeAi}
+                      distanceHistory={distanceHistory}
+                      isOnline={isOnline}
+                    />
+                    <TwsVoiceCompanion
+                      variant="compact"
+                      stickCode={stickCode}
+                      stickUserName={stickUserName}
+                      isOnline={isOnline}
+                      coords={coords}
+                      gpsActive={gpsActive}
+                      battery={battery}
+                      jarakCm={jarakCm}
+                      fotoUrl={fotoUrl}
+                      objekSekitar={objekSekitar}
+                      destinationText={destinationText}
+                      edgeAi={edgeAi}
+                      aksiTombol={aksiTombol}
+                      aksiTs={aksiTs}
+                      firebaseUrl={firebaseUrl}
+                      onTriggerSos={handleTriggerSosFromTws}
+                      onRouteAssigned={(place) => setDestinationText(place)}
+                    />
                   </div>
                 )}
 
@@ -1349,6 +1521,37 @@ export default function PanduApp() {
                           </p>
                         </div>
                       </button>
+
+                      {/* 4. Mode Akun Switcher (Keluarga vs Pengguna TWS) */}
+                      <div className="rounded-2xl bg-white dark:bg-[#252c37] border border-slate-100 dark:border-[#343e4d] shadow-md px-3.5 py-3 space-y-2">
+                        <p className="text-[11px] font-bold text-[#1b2028] dark:text-white">
+                          Mode Akun
+                        </p>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchAccountMode("keluarga")}
+                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                              accountMode === "keluarga"
+                                ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                                : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
+                            }`}
+                          >
+                            Keluarga
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchAccountMode("pengguna")}
+                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                              accountMode === "pengguna"
+                                ? "bg-black text-white dark:bg-white dark:text-black"
+                                : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
+                            }`}
+                          >
+                            Pengguna TWS
+                          </button>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Keluar */}
@@ -1793,6 +1996,37 @@ export default function PanduApp() {
                     </div>
                   </button>
 
+                  {/* Mode Akun Switcher (Mobile) */}
+                  <div className="rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 space-y-2.5">
+                    <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                      Mode Akun
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchAccountMode("keluarga")}
+                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${
+                          accountMode === "keluarga"
+                            ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                            : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                        }`}
+                      >
+                        Mode Keluarga
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchAccountMode("pengguna")}
+                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${
+                          accountMode === "pengguna"
+                            ? "bg-black text-white dark:bg-white dark:text-black"
+                            : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                        }`}
+                      >
+                        Mode Pengguna
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="pt-4 flex justify-end">
                     <button
                       type="button"
@@ -1979,6 +2213,8 @@ export default function PanduApp() {
                 Saya Akan Tangani
               </button>
             </div>
+          )}
+            </>
           )}
         </main>
       )}
