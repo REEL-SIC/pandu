@@ -833,24 +833,24 @@ export default function PanduApp() {
             <div className="flex items-center gap-2 text-[11px] font-semibold">
               <span
                 className={`px-2.5 py-1 rounded-md ${resetStep === 1
-                    ? "bg-[#e7dec8] text-[#1b2028]"
-                    : "text-[#5b616e] dark:text-slate-400"
+                  ? "bg-[#e7dec8] text-[#1b2028]"
+                  : "text-[#5b616e] dark:text-slate-400"
                   }`}
               >
                 01 Gmail
               </span>
               <span
                 className={`px-2.5 py-1 rounded-md ${resetStep === 2
-                    ? "bg-[#e7dec8] text-[#1b2028]"
-                    : "text-[#5b616e] dark:text-slate-400"
+                  ? "bg-[#e7dec8] text-[#1b2028]"
+                  : "text-[#5b616e] dark:text-slate-400"
                   }`}
               >
                 02 Verifikasi
               </span>
               <span
                 className={`px-2.5 py-1 rounded-md ${resetStep === 3
-                    ? "bg-[#e7dec8] text-[#1b2028]"
-                    : "text-[#5b616e] dark:text-slate-400"
+                  ? "bg-[#e7dec8] text-[#1b2028]"
+                  : "text-[#5b616e] dark:text-slate-400"
                   }`}
               >
                 03 Password baru
@@ -1094,8 +1094,8 @@ export default function PanduApp() {
                   }}
                   aria-label="Perjalanan"
                   className={`w-full py-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${activePanel === "cane"
-                      ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
-                      : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
+                    ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
+                    : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
                     }`}
                 >
                   <CaneIcon className="w-5 h-5" />
@@ -1109,8 +1109,8 @@ export default function PanduApp() {
                   onClick={() => setActivePanel("account")}
                   aria-label="Akun"
                   className={`w-full py-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${activePanel === "account"
-                      ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
-                      : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
+                    ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
+                    : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
                     }`}
                 >
                   <i className="far fa-user text-base" />
@@ -1137,8 +1137,8 @@ export default function PanduApp() {
                       </div>
                       <span
                         className={`text-xs font-bold shrink-0 ${isOnline
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-red-600 dark:text-red-400"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
                           }`}
                       >
                         {isOnline ? "Terhubung" : "Belum tersambung"}
@@ -1537,8 +1537,8 @@ export default function PanduApp() {
                             type="button"
                             onClick={() => handleSwitchAccountMode("keluarga")}
                             className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
-                                ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                                : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
+                              ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                              : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
                               }`}
                           >
                             Keluarga
@@ -1547,8 +1547,8 @@ export default function PanduApp() {
                             type="button"
                             onClick={() => handleSwitchAccountMode("pengguna")}
                             className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
-                                ? "bg-black text-white dark:bg-white dark:text-black"
-                                : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
+                              ? "bg-black text-white dark:bg-white dark:text-black"
+                              : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
                               }`}
                           >
                             Pengguna TWS
@@ -1745,8 +1745,8 @@ export default function PanduApp() {
                         : "translateY(calc(100% - 72px))",
                 }}
                 className={`pointer-events-auto touch-none bg-white dark:bg-[#141416] border-t border-slate-100 dark:border-zinc-800 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 pt-2.5 pb-4 max-h-[75vh] overflow-y-auto will-change-transform ${isDraggingSheet
-                    ? "transition-none"
-                    : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  ? "transition-none"
+                  : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   }`}
               >
                 <div className="h-[58px] flex flex-col justify-between">
@@ -1779,8 +1779,8 @@ export default function PanduApp() {
                     </h1>
                     <span
                       className={`text-xs font-bold shrink-0 ${isOnline
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-red-600 dark:text-red-400"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
                         }`}
                     >
                       {isOnline ? "Terhubung" : "Belum tersambung"}
@@ -1815,8 +1815,8 @@ export default function PanduApp() {
                       onClick={() => setMobileCameraOpen((v) => !v)}
                       aria-label="Kamera"
                       className={`rounded-2xl flex flex-col items-center justify-center gap-1 py-2.5 transition-colors cursor-pointer ${mobileCameraOpen
-                          ? "bg-black text-white dark:bg-white dark:text-black"
-                          : "bg-slate-200 dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 text-[#1b2028] dark:text-white"
+                        ? "bg-black text-white dark:bg-white dark:text-black"
+                        : "bg-slate-200 dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 text-[#1b2028] dark:text-white"
                         }`}
                     >
                       <i className="fas fa-camera text-lg" />
@@ -1944,8 +1944,8 @@ export default function PanduApp() {
                         type="button"
                         onClick={() => handleSwitchAccountMode("keluarga")}
                         className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
-                            ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                            : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                          ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
                           }`}
                       >
                         Mode Keluarga
@@ -1954,8 +1954,8 @@ export default function PanduApp() {
                         type="button"
                         onClick={() => handleSwitchAccountMode("pengguna")}
                         className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
-                            ? "bg-black text-white dark:bg-white dark:text-black"
-                            : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                          ? "bg-black text-white dark:bg-white dark:text-black"
+                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
                           }`}
                       >
                         Mode Pengguna
@@ -2143,8 +2143,8 @@ export default function PanduApp() {
           }}
           aria-label="Perjalanan"
           className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${screen === "dashboard" && activePanel === "cane"
-              ? "text-[#1b2028] dark:text-white"
-              : "text-slate-400 dark:text-slate-500"
+            ? "text-[#1b2028] dark:text-white"
+            : "text-slate-400 dark:text-slate-500"
             }`}
         >
           <CaneIcon className="w-5 h-5" />
@@ -2162,8 +2162,8 @@ export default function PanduApp() {
           }}
           aria-label="Akun"
           className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${screen === "dashboard" && activePanel === "account"
-              ? "text-[#1b2028] dark:text-white"
-              : "text-slate-400 dark:text-slate-500"
+            ? "text-[#1b2028] dark:text-white"
+            : "text-slate-400 dark:text-slate-500"
             }`}
         >
           <i className="far fa-user text-lg" />
@@ -2177,8 +2177,8 @@ export default function PanduApp() {
           <div
             key={t.id}
             className={`px-4 py-3 rounded-xl shadow-lg text-xs font-bold pointer-events-auto animate-fade-in ${t.type === "danger"
-                ? "bg-[#b91c1c] text-white"
-                : "bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028]"
+              ? "bg-[#b91c1c] text-white"
+              : "bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028]"
               }`}
           >
             {t.msg}
