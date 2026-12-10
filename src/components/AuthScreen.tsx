@@ -179,7 +179,8 @@ export default function AuthScreen({
 
     const name = fullName.trim();
     const email = regEmail.trim().toLowerCase();
-    const stickUser = stickUserName.trim();
+    const stickUser =
+      accountMode === "pengguna" ? name : stickUserName.trim();
     const password = regPassword;
     const code = stickCode.trim().toUpperCase();
     const homeAddr = homeAddress.trim();
@@ -192,7 +193,7 @@ export default function AuthScreen({
       setErrorMsg("Masukkan alamat Gmail yang valid.");
       return;
     }
-    if (!stickUser) {
+    if (accountMode === "keluarga" && !stickUser) {
       setErrorMsg("Masukkan nama pengguna tongkat.");
       return;
     }
@@ -208,7 +209,7 @@ export default function AuthScreen({
       setErrorMsg("Format ID Tongkat wajib P- diikuti 3 angka (contoh: P-001).");
       return;
     }
-    if (!homeAddr) {
+    if (accountMode === "pengguna" && !homeAddr) {
       setErrorMsg(
         "Masukkan alamat rumah Anda untuk membantu navigasi pulang."
       );
@@ -255,7 +256,9 @@ export default function AuthScreen({
         stickUserName: stickUser,
         deviceName: stickUser,
         stickCode: code,
-        homeAddress: homeAddr,
+        ...(accountMode === "pengguna" && homeAddr
+          ? { homeAddress: homeAddr }
+          : {}),
         accountMode,
       };
 
@@ -857,21 +860,23 @@ export default function AuthScreen({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
-                  Nama pengguna tongkat
-                </label>
-                <div className="relative">
-                  <i className="far fa-id-badge absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
-                  <input
-                    type="text"
-                    value={stickUserName}
-                    onChange={(e) => setStickUserName(e.target.value)}
-                    placeholder="Contoh: Budi"
-                    className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
-                  />
+              {accountMode === "keluarga" && (
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Nama pengguna tongkat
+                  </label>
+                  <div className="relative">
+                    <i className="far fa-id-badge absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                    <input
+                      type="text"
+                      value={stickUserName}
+                      onChange={(e) => setStickUserName(e.target.value)}
+                      placeholder="Contoh: Budi"
+                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
@@ -932,26 +937,28 @@ export default function AuthScreen({
                 </p>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
-                  Alamat Rumah <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <i className="fas fa-house absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
-                  <input
-                    type="text"
-                    required
-                    value={homeAddress}
-                    onChange={(e) => setHomeAddress(e.target.value)}
-                    placeholder="Contoh: Jl. Merdeka No. 10, Bandung"
-                    className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
-                  />
+              {accountMode === "pengguna" && (
+                <div>
+                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Alamat Rumah <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <i className="fas fa-house absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                    <input
+                      type="text"
+                      required
+                      value={homeAddress}
+                      onChange={(e) => setHomeAddress(e.target.value)}
+                      placeholder="Contoh: Jl. Merdeka No. 10, Bandung"
+                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
+                    Wajib diisi agar Pandu AI dapat mengarahkan pengguna kembali
+                    ke rumah lewat suara.
+                  </p>
                 </div>
-                <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
-                  Wajib diisi agar Pandu AI dapat mengarahkan pengguna kembali ke
-                  rumah lewat suara.
-                </p>
-              </div>
+              )}
 
               {/* Pemilih 2 Mode Akun */}
               <div>
