@@ -94,6 +94,12 @@ export interface ToastItem {
 
 export const DEFAULT_STICK_CODE = "P-067";
 
+export const STICK_CODE_REGEX = /^P-\d{3}$/;
+
+export function isValidStickCode(code: string): boolean {
+  return STICK_CODE_REGEX.test(code.trim().toUpperCase());
+}
+
 export const FIREBASE_BASE_URL =
   "https://pandu-server-default-rtdb.asia-southeast1.firebasedatabase.app";
 

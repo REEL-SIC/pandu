@@ -11,6 +11,7 @@ import {
   getStickFirebaseUrl,
   getStickOwnerFirebaseUrl,
   getUserFirebaseUrl,
+  isValidStickCode,
   type AccountMode,
   type ConnectionState,
   type Coords,
@@ -580,6 +581,13 @@ export default function PanduApp() {
     const oldCode = (currentUser.stickCode || "").trim().toUpperCase();
     if (!stickUser || !code) {
       showToast("Nama pengguna dan ID tongkat wajib diisi.", "danger");
+      return;
+    }
+    if (!isValidStickCode(code)) {
+      showToast(
+        "Format ID Tongkat wajib P- diikuti 3 angka (contoh: P-001).",
+        "danger"
+      );
       return;
     }
 

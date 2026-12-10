@@ -6,6 +6,7 @@ import QrScannerModal from "./QrScannerModal";
 import {
   getStickOwnerFirebaseUrl,
   getUserFirebaseUrl,
+  isValidStickCode,
   type AccountMode,
   type AuthView,
   type Coords,
@@ -201,6 +202,10 @@ export default function AuthScreen({
     }
     if (!code) {
       setErrorMsg("Masukkan ID tongkat atau pindai QR/barcode pada tongkat.");
+      return;
+    }
+    if (!isValidStickCode(code)) {
+      setErrorMsg("Format ID Tongkat wajib P- diikuti 3 angka (contoh: P-001).");
       return;
     }
     if (!homeAddr) {
@@ -905,9 +910,11 @@ export default function AuthScreen({
                     <input
                       type="text"
                       value={stickCode}
-                      onChange={(e) => setStickCode(e.target.value)}
-                      placeholder="Contoh: TJ-024"
-                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                      onChange={(e) => setStickCode(e.target.value.toUpperCase())}
+                      placeholder="Contoh: P-001"
+                      maxLength={5}
+                      pattern="P-[0-9]{3}"
+                      className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm uppercase text-[#1b2028] dark:text-white placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
                     />
                   </div>
                   <button
@@ -920,8 +927,8 @@ export default function AuthScreen({
                   </button>
                 </div>
                 <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
-                  Masukkan ID atau pindai QR/barcode pada tongkat. Dapat diubah
-                  di Pengaturan.
+                  Wajib format P- diikuti 3 angka (contoh: P-001). Dapat diubah di
+                  Pengaturan.
                 </p>
               </div>
 
