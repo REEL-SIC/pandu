@@ -305,11 +305,18 @@ export default function PanduApp() {
           /^Tongkat\s+/i,
           ""
         );
-        showToast(`DARURAT! ${userName} meminta bantuan!`, "danger");
+        if ((currentUser?.accountMode || "keluarga") === "keluarga") {
+          showToast(`DARURAT! ${userName} meminta bantuan!`, "danger");
+        }
       }
       prevSosRef.current = isSos;
     },
-    [reverseGeocode, showToast, currentUser?.stickUserName]
+    [
+      reverseGeocode,
+      showToast,
+      currentUser?.stickUserName,
+      currentUser?.accountMode,
+    ]
   );
 
   // Live Firebase Polling (every 2 seconds when logged in) with automatic 15s offline timeout
@@ -655,7 +662,7 @@ export default function PanduApp() {
       // ignore
     }
     setSosActive(true);
-    showToast("Sinyal darurat SOS dikirim!", "danger");
+    showToast("Sinyal darurat SOS dikirim ke keluarga!", "danger");
   }
 
   async function handleHandleSos() {
@@ -1042,7 +1049,7 @@ export default function PanduApp() {
         className="hidden"
       />
 
-      {/* Top Bar: Logo Pandu + Theme Toggle (Ikon Notifikasi dihapus) */}
+      {/* Top Bar: Logo Pandu + Theme Toggle */}
       <header className="shrink-0 z-30 h-14 md:h-16 bg-white dark:bg-[#111113] border-b border-slate-100 dark:border-zinc-800 px-5 sm:px-8 flex items-center justify-between">
         <button
           type="button"
@@ -1143,6 +1150,22 @@ export default function PanduApp() {
                       >
                         {isOnline ? "Terhubung" : "Belum tersambung"}
                       </span>
+                    </div>
+
+                    {/* Lokasi Pengguna Saat Ini (Di atas MODE PENGGUNA · TWS) */}
+                    <div className="rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex items-start gap-2.5">
+                      <i className="fas fa-location-dot text-xs text-[#1b2028] dark:text-[#e7dec8] mt-1 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#5b616e] dark:text-zinc-400">
+                          Lokasi {stickUserName} Saat Ini
+                        </p>
+                        <p className="text-xs font-bold text-[#1b2028] dark:text-zinc-100 leading-snug mt-0.5">
+                          {gpsActive
+                            ? addressFull ||
+                            `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
+                            : "Menunggu sinyal GPS perangkat..."}
+                        </p>
+                      </div>
                     </div>
 
                     {/* Jika Mode Pengguna aktif: Fitur Suara TWS langsung di Panel Kiri */}
@@ -1606,9 +1629,9 @@ export default function PanduApp() {
               </button>
             </div>
 
-            {/* Sisi Kanan Peta: Kartu SOS Darurat (jika aktif) + Edge AI Analytics */}
+            {/* Sisi Kanan Peta: Kartu SOS (Khusus Mode Keluarga) + Edge AI Analytics */}
             <div className="hidden md:flex flex-col gap-3 absolute top-4 right-4 z-20 w-[320px] pointer-events-none">
-              {sosActive && (
+              {sosActive && accountMode === "keluarga" && (
                 <div className="pointer-events-auto rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2.5 animate-fade-in">
                   <div className="flex items-center gap-2 font-extrabold text-sm">
                     <i className="fas fa-triangle-exclamation text-xs" />
@@ -1641,8 +1664,8 @@ export default function PanduApp() {
           {/* ================= MOBILE CANE BOTTOM SHEET + CAMERA OVERLAY (< md) ================= */}
           {activePanel === "cane" && (
             <div className="md:hidden absolute left-0 right-0 bottom-0 z-20 pointer-events-none flex flex-col">
-              {/* Floating SOS Card on Mobile */}
-              {sosActive && (
+              {/* Floating SOS Card on Mobile (Khusus Mode Keluarga) */}
+              {sosActive && accountMode === "keluarga" && (
                 <div className="px-4 pb-2.5 pointer-events-auto animate-fade-in">
                   <div className="rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2">
                     <div className="flex items-center gap-2 font-extrabold text-sm">
@@ -1789,6 +1812,22 @@ export default function PanduApp() {
                 </div>
 
                 <div className="pt-3 space-y-3">
+                  {/* Lokasi Pengguna Saat Ini (Mobile) */}
+                  <div className="rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex items-start gap-2.5">
+                    <i className="fas fa-location-dot text-xs text-[#1b2028] dark:text-[#e7dec8] mt-1 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#5b616e] dark:text-zinc-400">
+                        Lokasi {stickUserName} Saat Ini
+                      </p>
+                      <p className="text-xs font-bold text-[#1b2028] dark:text-zinc-100 leading-snug mt-0.5">
+                        {gpsActive
+                          ? addressFull ||
+                          `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
+                          : "Menunggu sinyal GPS perangkat..."}
+                      </p>
+                    </div>
+                  </div>
+
                   <div className="rounded-2xl bg-[#dcfce7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-4 py-3 text-[#1b2028] dark:text-zinc-100">
                     <p className="text-xs font-extrabold">
                       {stickUserName} Sedang Menuju :
