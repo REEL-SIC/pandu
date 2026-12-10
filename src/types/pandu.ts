@@ -37,6 +37,7 @@ export interface UserAccount {
   stickUserName: string;
   deviceName: string;
   stickCode: string;
+  homeAddress?: string;
   accountMode?: AccountMode;
   avatarUrl?: string;
 }

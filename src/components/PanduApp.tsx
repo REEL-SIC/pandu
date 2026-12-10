@@ -1184,6 +1184,7 @@ export default function PanduApp() {
                       fotoUrl={fotoUrl}
                       objekSekitar={objekSekitar}
                       addressFull={addressFull}
+                      homeAddress={currentUser.homeAddress}
                       destinationText={destinationText}
                       edgeAi={edgeAi}
                       aksiTombol={aksiTombol}
@@ -1694,6 +1695,7 @@ export default function PanduApp() {
                   fotoUrl={fotoUrl}
                   objekSekitar={objekSekitar}
                   addressFull={addressFull}
+                  homeAddress={currentUser.homeAddress}
                   destinationText={destinationText}
                   edgeAi={edgeAi}
                   aksiTombol={aksiTombol}

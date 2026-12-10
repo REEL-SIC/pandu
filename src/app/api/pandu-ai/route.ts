@@ -46,7 +46,95 @@ interface PanduAiRequest {
     objekSekitar?: string;
     edgeAiLabel?: string;
     tujuan?: string | null;
+    walkedDistanceM?: number;
+    walkedSteps?: number;
+    homeAddress?: string | null;
+    activeNavPlace?: string | null;
+    activeNavRemainingM?: number | null;
+    activeNavNextStep?: string | null;
   };
+}
+
+function cleanPlaceSearchQuery(raw: string): string {
+  return raw
+    .replace(
+      /\b(yang\s+)?(paling\s+)?(terdekat|dekat|di\s+sekitar(\s+sini)?|sekitar\s+sini|dari\s+sini|di\s+dekat\s+sini|di\s+sini)\b/gi,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function searchOverpassNearby(
+  query: string,
+  origin: Coords
+): Promise<Array<{ lat: string; lon: string; display_name: string }>> {
+  const lower = query.toLowerCase();
+  let tagFilter = "";
+  if (/\b(masjid|mushola|musala|musholla|surau)\b/.test(lower)) {
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="place_of_worship"]["religion"="muslim"];`;
+  } else if (/\b(gereja)\b/.test(lower)) {
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="place_of_worship"]["religion"="christian"];`;
+  } else if (/\b(taman|park)\b/.test(lower)) {
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["leisure"="park"];`;
+  } else if (/\b(apotek|farmasi)\b/.test(lower)) {
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="pharmacy"];`;
+  } else if (/\b(rumah sakit|rs)\b/.test(lower)) {
+    tagFilter = `nwr(around:7000,${origin.lat},${origin.lng})["amenity"="hospital"];`;
+  } else if (/\b(puskesmas|klinik)\b/.test(lower)) {
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="clinic"];`;
+  } else if (/\b(minimarket|alfamart|indomaret|toko|warung)\b/.test(lower)) {
+    tagFilter = `nwr(around:3500,${origin.lat},${origin.lng})["shop"~"convenience|supermarket"];`;
+  } else if (/\b(spbu|pom bensin|pertamina)\b/.test(lower)) {
+    tagFilter = `nwr(around:6000,${origin.lat},${origin.lng})["amenity"="fuel"];`;
+  } else if (/\b(halte|bus)\b/.test(lower)) {
+    tagFilter = `nwr(around:4000,${origin.lat},${origin.lng})["highway"="bus_stop"];`;
+  } else if (/\b(stasiun)\b/.test(lower)) {
+    tagFilter = `nwr(around:7000,${origin.lat},${origin.lng})["railway"="station"];`;
+  } else {
+    return [];
+  }
+
+  try {
+    const overpassQuery = `[out:json][timeout:10];(${tagFilter});out center 12;`;
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "PanduSmartCane/1.0",
+      },
+      body: `data=${encodeURIComponent(overpassQuery)}`,
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      elements?: Array<{
+        lat?: number;
+        lon?: number;
+        center?: { lat: number; lon: number };
+        tags?: { name?: string; "addr:street"?: string; amenity?: string };
+      }>;
+    };
+
+    const results: Array<{ lat: string; lon: string; display_name: string }> =
+      [];
+    for (const el of data.elements || []) {
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      if (typeof lat !== "number" || typeof lon !== "number") continue;
+      const fallbackLabel =
+        query.charAt(0).toUpperCase() + query.slice(1);
+      const name = el.tags?.name?.trim() || fallbackLabel;
+      const street = el.tags?.["addr:street"]?.trim();
+      results.push({
+        lat: String(lat),
+        lon: String(lon),
+        display_name: street ? `${name}, ${street}` : name,
+      });
+    }
+    return results;
+  } catch {
+    return [];
+  }
 }
 
 function stripDataUrlPrefix(dataUrl: string): {
@@ -404,7 +492,7 @@ export async function POST(req: Request) {
       }
 
       // Kasus 2: Pencarian lokasi (umum seperti "masjid" maupun spesifik)
-      // Cari dulu dalam radius sekitar pengguna (~10 km) agar kategori umum akurat
+      const cleanedQuery = cleanPlaceSearchQuery(destQuery) || destQuery;
       const delta = 0.09;
       const viewbox = `${origin.lng - delta},${origin.lat + delta},${origin.lng + delta},${origin.lat - delta}`;
 
@@ -412,7 +500,7 @@ export async function POST(req: Request) {
         [];
 
       const boundedRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=id&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(destQuery)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=id&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
         { headers: { "User-Agent": "PanduSmartCane/1.0" } }
       );
       if (boundedRes.ok) {
@@ -423,10 +511,15 @@ export async function POST(req: Request) {
         }>;
       }
 
-      // Jika di sekitar tidak ada (misal nama tempat spesifik lebih jauh), perluas pencarian
+      // Jika di Nominatim bounded kosong, coba Overpass API untuk kategori umum (masjid, taman, apotek, dll)
+      if (!geoData || geoData.length === 0) {
+        geoData = await searchOverpassNearby(cleanedQuery, origin);
+      }
+
+      // Jika masih kosong, perluas pencarian Nominatim tanpa bounded=1
       if (!geoData || geoData.length === 0) {
         const wideRes = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(destQuery)}`,
+          `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
           { headers: { "User-Agent": "PanduSmartCane/1.0" } }
         );
         if (wideRes.ok) {
@@ -519,7 +612,7 @@ export async function POST(req: Request) {
               `Nomor ${r.rank}, ${r.placeName}, jarak ${r.distLabel}, waktu tempuh ${r.durationLabel}, sekitar ${r.steps} langkah.`
           )
           .join(" ");
-        spokenText = `Ditemukan ${recommendations.length} rekomendasi ${destQuery} dari terdekat hingga terjauh. ${spokenList} Sebutkan pilih nomor satu sampai ${recommendations.length} untuk memilih tujuan.`;
+        spokenText = `Ditemukan ${recommendations.length} rekomendasi ${cleanedQuery} dari terdekat. ${spokenList} Anda bisa katakan, saya mau pergi ke nama tempatnya, atau pilih nomor 1 sampai ${recommendations.length}.`;
       }
 
       return NextResponse.json({
@@ -561,6 +654,25 @@ export async function POST(req: Request) {
       lowerQ.includes("alamat") ||
       lowerQ.includes("jalan apa") ||
       lowerQ.includes("daerah mana");
+    const isBatteryQuestion =
+      lowerQ.includes("baterai") ||
+      lowerQ.includes("batre") ||
+      lowerQ.includes("batere") ||
+      lowerQ.includes("daya tongkat");
+    const isWalkedQuestion =
+      lowerQ.includes("sudah jalan") ||
+      lowerQ.includes("sudah berjalan") ||
+      lowerQ.includes("berapa langkah") ||
+      lowerQ.includes("berapa meter") ||
+      lowerQ.includes("berapa km") ||
+      lowerQ.includes("berapa kilometer");
+
+    const walkedDistLabel =
+      typeof t.walkedDistanceM === "number"
+        ? formatDistanceLabel(t.walkedDistanceM)
+        : "0 meter";
+    const walkedStepsCount =
+      typeof t.walkedSteps === "number" ? t.walkedSteps : 0;
 
     const stickConnected = t.isOnline === true;
     const hasValidCoords = Boolean(
@@ -600,7 +712,9 @@ export async function POST(req: Request) {
       `- Baterai: ${stickConnected && typeof t.battery === "number" ? `${t.battery}%` : "belum tersambung"}\n` +
       `- Jarak sensor depan: ${stickConnected && typeof t.jarakCm === "number" ? `${t.jarakCm} cm` : "belum ada data"}\n` +
       `- Status Edge AI: ${stickConnected ? t.edgeAiLabel || "Jalur Aman" : "belum tersambung"}\n` +
-      `- Tujuan aktif: ${stickConnected && t.tujuan ? t.tujuan : "belum ada rute"}\n\n` +
+      `- Sudah berjalan sesi ini: ${walkedDistLabel} (${walkedStepsCount} langkah)\n` +
+      `- Alamat rumah terdaftar: ${t.homeAddress || "belum diisi"}\n` +
+      `- Navigasi aktif: ${t.activeNavPlace ? `${t.activeNavPlace} (sisa ${typeof t.activeNavRemainingM === "number" ? formatDistanceLabel(t.activeNavRemainingM) : "-"}, arah: ${t.activeNavNextStep || "-"})` : stickConnected && t.tujuan ? t.tujuan : "belum ada rute"}\n\n` +
       `ATURAN WAJIB:\n` +
       `1. Jika pengguna menyapa (misalnya "halo", "hai", "selamat pagi"), menanyakan kabar, berterima kasih, atau mengobrol santai, balas dengan ramah dan interaktif lalu tawarkan bantuan (cek lokasi, cari rute, atau kenali objek di depan).\n` +
       `2. Jika pengguna menanyakan lokasi/posisi mereka saat ini:\n` +
@@ -623,6 +737,17 @@ export async function POST(req: Request) {
       } else {
         fallback = `Lokasi Anda saat ini berada di ${resolvedLocation}.`;
       }
+    } else if (isBatteryQuestion) {
+      fallback =
+        stickConnected && typeof t.battery === "number"
+          ? `Baterai tongkat Pandu Anda saat ini ${t.battery} persen.`
+          : "Tongkat belum terhubung, jadi persentase baterai belum terbaca.";
+    } else if (isWalkedQuestion) {
+      fallback = `Anda sudah berjalan sekitar ${walkedDistLabel}, atau sekitar ${walkedStepsCount} langkah.${
+        t.activeNavPlace && typeof t.activeNavRemainingM === "number"
+          ? ` Sisa jarak menuju ${t.activeNavPlace} sekitar ${formatDistanceLabel(t.activeNavRemainingM)}.`
+          : ""
+      }`;
     } else if (isThanks) {
       fallback =
         "Sama-sama! Saya Pandu selalu siap menemani perjalanan Anda. Beri tahu saja jika butuh bantuan.";

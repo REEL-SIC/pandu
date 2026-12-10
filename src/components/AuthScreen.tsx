@@ -42,6 +42,7 @@ export default function AuthScreen({
   const [stickUserName, setStickUserName] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [stickCode, setStickCode] = useState("");
+  const [homeAddress, setHomeAddress] = useState("");
   const [accountMode, setAccountMode] = useState<AccountMode>("keluarga");
   const [showRegPw, setShowRegPw] = useState(false);
 
@@ -180,6 +181,7 @@ export default function AuthScreen({
     const stickUser = stickUserName.trim();
     const password = regPassword;
     const code = stickCode.trim().toUpperCase();
+    const homeAddr = homeAddress.trim();
 
     if (!name) {
       setErrorMsg("Masukkan nama lengkap Anda.");
@@ -199,6 +201,12 @@ export default function AuthScreen({
     }
     if (!code) {
       setErrorMsg("Masukkan ID tongkat atau pindai QR/barcode pada tongkat.");
+      return;
+    }
+    if (!homeAddr) {
+      setErrorMsg(
+        "Masukkan alamat rumah Anda untuk membantu navigasi pulang."
+      );
       return;
     }
 
@@ -242,6 +250,7 @@ export default function AuthScreen({
         stickUserName: stickUser,
         deviceName: stickUser,
         stickCode: code,
+        homeAddress: homeAddr,
         accountMode,
       };
 
@@ -913,6 +922,27 @@ export default function AuthScreen({
                 <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
                   Masukkan ID atau pindai QR/barcode pada tongkat. Dapat diubah
                   di Pengaturan.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                  Alamat Rumah <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <i className="fas fa-house absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                  <input
+                    type="text"
+                    required
+                    value={homeAddress}
+                    onChange={(e) => setHomeAddress(e.target.value)}
+                    placeholder="Contoh: Jl. Merdeka No. 10, Bandung"
+                    className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 dark:border-[#343e4d] bg-white dark:bg-[#252c37] text-sm text-[#1b2028] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1b2028] dark:focus:border-[#e7dec8]"
+                  />
+                </div>
+                <p className="text-[11px] text-[#5b616e] dark:text-slate-400 mt-1">
+                  Wajib diisi agar Pandu AI dapat mengarahkan pengguna kembali ke
+                  rumah lewat suara.
                 </p>
               </div>
 

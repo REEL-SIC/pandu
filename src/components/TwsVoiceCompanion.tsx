@@ -15,6 +15,7 @@ interface TwsVoiceCompanionProps {
   fotoUrl: string | null;
   objekSekitar: string;
   addressFull?: string | null;
+  homeAddress?: string | null;
   destinationText: string | null;
   edgeAi: EdgeAiPrediction;
   aksiTombol?: string;
@@ -191,6 +192,102 @@ function parseChoiceIndex(lower: string): number | null {
   return null;
 }
 
+function findMatchingRecommendation(
+  lower: string,
+  recs: RouteRecommendation[]
+): RouteRecommendation | null {
+  if (recs.length === 0) return null;
+
+  // 1. Cocokkan berdasarkan nomor/urutan
+  const choiceIdx = parseChoiceIndex(lower);
+  if (
+    choiceIdx !== null &&
+    (lower.includes("pilih") ||
+      lower.includes("nomor") ||
+      lower.includes("pertama") ||
+      lower.includes("kedua") ||
+      lower.includes("ketiga") ||
+      lower.includes("keempat") ||
+      lower.includes("kelima") ||
+      lower.includes("mulai"))
+  ) {
+    return recs[choiceIdx] || null;
+  }
+
+  // 2. Cocokkan berdasarkan nama tempat yang diucapkan pengguna
+  const wantsGo =
+    /\b(pergi ke|mau ke|ingin ke|pilih|mulai|ke|menuju|antar ke|berangkat)\b/i.test(
+      lower
+    );
+  if (!wantsGo) return null;
+
+  const stopWords = new Set([
+    "saya",
+    "aku",
+    "mau",
+    "ingin",
+    "pergi",
+    "ke",
+    "mulai",
+    "perjalanan",
+    "perjalanannya",
+    "navigasi",
+    "pilih",
+    "yang",
+    "itu",
+    "aja",
+    "saja",
+    "tolong",
+    "antar",
+    "menuju",
+    "arah",
+  ]);
+  const spokenTokens = lower
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !stopWords.has(w));
+
+  if (spokenTokens.length > 0) {
+    let bestRec: RouteRecommendation | null = null;
+    let bestScore = 0;
+
+    for (const rec of recs) {
+      const placeLower = rec.placeName.toLowerCase();
+      if (lower.includes(placeLower)) {
+        return rec;
+      }
+      const placeTokens = placeLower
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 2);
+      let hits = 0;
+      for (const tok of spokenTokens) {
+        if (placeTokens.some((pt) => pt.includes(tok) || tok.includes(pt))) {
+          hits += 1;
+        }
+      }
+      if (hits > bestScore) {
+        bestScore = hits;
+        bestRec = rec;
+      }
+    }
+    if (bestRec && bestScore > 0) {
+      return bestRec;
+    }
+  }
+
+  // 3. Jika hanya bilang "mulai perjalanannya" tanpa menyebut nama/nomor, pilih rekomendasi terdekat (#1)
+  if (
+    lower.includes("mulai perjalanan") ||
+    lower.includes("mulai perjalanannya") ||
+    lower.includes("mulai navigasi")
+  ) {
+    return recs[0] || null;
+  }
+
+  return null;
+}
+
 function haversineMeters(a: Coords, b: Coords): number {
   const R = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -298,6 +395,7 @@ export default function TwsVoiceCompanion({
   fotoUrl,
   objekSekitar,
   addressFull = null,
+  homeAddress = null,
   destinationText,
   edgeAi,
   aksiTombol,
@@ -323,6 +421,7 @@ export default function TwsVoiceCompanion({
   const [navSearchQuery, setNavSearchQuery] = useState("");
   const [showAllSteps, setShowAllSteps] = useState(false);
   const [speechBannerVisible, setSpeechBannerVisible] = useState(false);
+  const [walkedDistanceM, setWalkedDistanceM] = useState(0);
 
   const [lastSpeechText, setLastSpeechText] = useState("");
 
@@ -360,6 +459,7 @@ export default function TwsVoiceCompanion({
   const processVoiceCommandRef = useRef<(transcript: string) => void>(() => { });
   const recommendationsRef = useRef<RouteRecommendation[]>([]);
   const favoritesRef = useRef<FavoritePlace[]>([]);
+  const lastWalkedCoordRef = useRef<Coords | null>(null);
 
   useEffect(() => {
     recommendationsRef.current = recommendations;
@@ -591,7 +691,8 @@ export default function TwsVoiceCompanion({
         }
       };
 
-      const shouldSkipSpeech = isAccessible && !isOnline && !options?.forceVoice;
+      const shouldSkipSpeech =
+        isAccessible && !isOnline && !options?.forceVoice && !twsActiveRef.current;
       if (
         shouldSkipSpeech ||
         typeof window === "undefined" ||
@@ -617,9 +718,19 @@ export default function TwsVoiceCompanion({
         utter.volume = 0.9;
 
         let finished = false;
+        const resumeHeartbeat = setInterval(() => {
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch {
+            // ignore
+          }
+        }, 4000);
         const safeFinish = () => {
           if (finished) return;
           finished = true;
+          clearInterval(resumeHeartbeat);
           finishSpeech();
         };
 
@@ -752,10 +863,36 @@ export default function TwsVoiceCompanion({
       }
 
       speak(
-        `Navigasi dimulai ke ${rec.placeName}. Jarak ${rec.distLabel}, perkiraan ${rec.durationLabel} atau sekitar ${rec.steps} langkah. ${dirs[0].instruction}`
+        `Navigasi dimulai ke ${rec.placeName}. Jarak ${rec.distLabel}, perkiraan ${rec.durationLabel} atau sekitar ${rec.steps} langkah. ${dirs[0].instruction}`,
+        { forceVoice: true }
       );
     },
     [firebaseUrl, isAccessible, onRouteAssigned, speak]
+  );
+
+  // Lacak total jarak & langkah berjalan pengguna saat GPS aktif
+  useEffect(() => {
+    if (!isOnline || !gpsActive) return;
+    if (coords.lat === 0 && coords.lng === 0) return;
+
+    const prev = lastWalkedCoordRef.current;
+    if (!prev) {
+      lastWalkedCoordRef.current = coords;
+      return;
+    }
+
+    const deltaM = haversineMeters(prev, coords);
+    if (deltaM >= 4 && deltaM <= 120) {
+      lastWalkedCoordRef.current = coords;
+      setWalkedDistanceM((total) => total + Math.round(deltaM));
+    } else if (deltaM > 120) {
+      lastWalkedCoordRef.current = coords;
+    }
+  }, [coords, isOnline, gpsActive]);
+
+  const walkedSteps = useMemo(
+    () => Math.round(walkedDistanceM / 0.72),
+    [walkedDistanceM]
   );
 
   // Hitung progres navigasi aktif (otomatis selesai jika jarak <= 20 m)
@@ -797,10 +934,29 @@ export default function TwsVoiceCompanion({
     if (isOnline && gpsActive && activeNavMetrics?.arrived) {
       setActiveNav((prev) => (prev ? { ...prev, completed: true } : null));
       speak(
-        `Anda telah tiba di tujuan ${activeNav.placeName}. Navigasi selesai.`
+        `Anda telah tiba di tujuan ${activeNav.placeName}. Navigasi selesai.`,
+        { forceVoice: true }
       );
+      return;
     }
-  }, [activeNav, activeNavMetrics, isOnline, gpsActive, speak]);
+
+    // Otomatis maju ke instruksi langkah berikutnya saat pengguna mendekati titik belokan
+    if (isOnline && gpsActive && activeNav.directions.length > 1) {
+      const nextIdx = activeNav.currentStepIdx + 1;
+      const nextStep = activeNav.directions[nextIdx];
+      if (nextStep?.location) {
+        const distToNext = haversineMeters(coords, nextStep.location);
+        if (distToNext <= 22) {
+          setActiveNav((prev) =>
+            prev ? { ...prev, currentStepIdx: nextIdx } : null
+          );
+          speak(`Langkah berikutnya: ${nextStep.instruction}`, {
+            forceVoice: true,
+          });
+        }
+      }
+    }
+  }, [activeNav, activeNavMetrics, isOnline, gpsActive, coords, speak]);
 
   // Simpan tempat favorit
   const saveFavoritePlace = useCallback(
@@ -854,10 +1010,15 @@ export default function TwsVoiceCompanion({
 
   // Minta rute ke Favorite Place atau pencarian lokasi baru
   const requestRoute = useCallback(
-    async (destQuery: string, directFav?: FavoritePlace) => {
+    async (
+      destQuery: string,
+      directFav?: FavoritePlace,
+      autoStartFirst = false
+    ) => {
       if (!isOnline || !gpsActive) {
         speak(
-          "Tongkat atau sinyal GPS belum terhubung. Rute perjalanan tidak dapat dibuat sebelum lokasi GPS terdeteksi."
+          "Tongkat atau sinyal GPS belum terhubung. Rute perjalanan tidak dapat dibuat sebelum lokasi GPS terdeteksi.",
+          { forceVoice: true }
         );
         return;
       }
@@ -891,7 +1052,7 @@ export default function TwsVoiceCompanion({
           : [];
         setRecommendations(recs);
 
-        if (data.found && recs.length === 1 && directFav) {
+        if (data.found && recs.length > 0 && (directFav || autoStartFirst)) {
           startTurnByTurnNavigation(recs[0]);
           return;
         }
@@ -900,9 +1061,11 @@ export default function TwsVoiceCompanion({
           setScreen("navigation");
         }
 
-        speak(data.text || "Rute belum tersedia.");
+        speak(data.text || "Rute belum tersedia.", { forceVoice: true });
       } catch {
-        speak("Gagal mencari rute pejalan kaki. Periksa koneksi internet.");
+        speak("Gagal mencari rute pejalan kaki. Periksa koneksi internet.", {
+          forceVoice: true,
+        });
       } finally {
         aiBusyRef.current = false;
         setAiBusy(false);
@@ -982,25 +1145,76 @@ export default function TwsVoiceCompanion({
         return;
       }
 
-      // 2. Pilih nomor rekomendasi rute jika daftar rekomendasi sedang tampil
+      // 2. Pilih rekomendasi rute lewat suara (berdasarkan nomor ATAU nama tempat)
       if (recommendationsRef.current.length > 0) {
-        const choiceIdx = parseChoiceIndex(lower);
-        if (
-          choiceIdx !== null &&
-          (lower.includes("pilih") ||
-            lower.includes("nomor") ||
-            lower.includes("pertama") ||
-            lower.includes("kedua") ||
-            lower.includes("ketiga") ||
-            lower.includes("keempat") ||
-            lower.includes("kelima"))
-        ) {
-          const chosen = recommendationsRef.current[choiceIdx];
-          if (chosen) {
-            startTurnByTurnNavigation(chosen);
-            return;
-          }
+        const matchedRec = findMatchingRecommendation(
+          lower,
+          recommendationsRef.current
+        );
+        if (matchedRec) {
+          startTurnByTurnNavigation(matchedRec);
+          return;
         }
+      }
+
+      // 2b. Perintah pulang / kembali ke rumah (dari Favorit "Rumah" atau Alamat Rumah saat pendaftaran)
+      if (
+        /\b(kembali ke rumah|pulang ke rumah|antar ke rumah|pulang|ke rumah|mau pulang|ingin pulang)\b/i.test(
+          lower
+        )
+      ) {
+        const homeFav = favoritesRef.current.find(
+          (f) =>
+            f.category === "Rumah" || f.name.toLowerCase().includes("rumah")
+        );
+        if (homeFav) {
+          await requestRoute(homeFav.name, homeFav, true);
+          return;
+        }
+        if (homeAddress && homeAddress.trim()) {
+          await requestRoute(homeAddress.trim(), undefined, true);
+          return;
+        }
+        speak(
+          "Alamat rumah belum tersimpan. Anda dapat menyimpannya di Tempat Favorit dengan mengatakan simpan lokasi ini sebagai rumah.",
+          { forceVoice: true }
+        );
+        return;
+      }
+
+      // 2c. Cek jarak & langkah berjalan
+      if (
+        /\b(sudah jalan|sudah berjalan|berapa langkah|berapa meter|berapa km|berapa kilometer|total langkah|jarak jalan)\b/i.test(
+          lower
+        )
+      ) {
+        const walkedText = `Anda sudah berjalan sejauh ${formatDistanceLabel(walkedDistanceM)}, atau sekitar ${walkedSteps} langkah.`;
+        if (activeNav && activeNavMetrics) {
+          speak(
+            `${walkedText} Sisa perjalanan ke ${activeNav.placeName} tinggal ${activeNavMetrics.distLabel} lagi.`,
+            { forceVoice: true }
+          );
+        } else {
+          speak(walkedText, { forceVoice: true });
+        }
+        return;
+      }
+
+      // 2d. Cek arah navigasi saat ini
+      if (
+        activeNav &&
+        /\b(arah|langkah selanjutnya|belok mana|ke mana|kemana|instruksi)\b/i.test(
+          lower
+        )
+      ) {
+        const step =
+          activeNav.directions[activeNav.currentStepIdx] ||
+          activeNav.directions[0];
+        speak(
+          `Arah menuju ${activeNav.placeName}: ${step?.instruction || "Lanjutkan berjalan lurus."} Sisa jarak ${activeNavMetrics?.distLabel || ""}.`,
+          { forceVoice: true }
+        );
+        return;
       }
 
       // 3. Simpan lokasi saat ini ke Favorite Places via suara
@@ -1057,20 +1271,72 @@ export default function TwsVoiceCompanion({
         lower.includes("lokasi sekarang") ||
         lower.includes("posisi saya") ||
         lower.includes("posisi sekarang") ||
-        lower.includes("alamat sekarang");
+        lower.includes("alamat sekarang") ||
+        lower.includes("berada di mana") ||
+        lower.includes("berada dimana");
 
-      // 7. Perintah rute / rekomendasi tempat
+      // 6b. Tanya baterai IoT / tongkat secara langsung & interaktif
+      if (
+        /\b(baterai|batre|batere|daya tongkat|persen baterai)\b/i.test(lower)
+      ) {
+        if (isOnline && typeof battery === "number") {
+          speak(
+            `Baterai tongkat Pandu Anda saat ini ${battery} persen dan terhubung dengan baik.`,
+            { forceVoice: true }
+          );
+        } else if (isOnline) {
+          speak("Tongkat terhubung, namun data baterai belum terbaca.", {
+            forceVoice: true,
+          });
+        } else {
+          speak(
+            "Tongkat belum terhubung, jadi persentase baterai belum dapat dibaca.",
+            { forceVoice: true }
+          );
+        }
+        return;
+      }
+
+      // 6c. Tanya lokasi saat ini secara langsung & interaktif
+      if (isAskingCurrentLocation && !/\bterdekat\b/i.test(lower)) {
+        if (!isOnline) {
+          speak(
+            "Tongkat belum terhubung, jadi lokasi Anda saat ini belum dapat diketahui.",
+            { forceVoice: true }
+          );
+        } else if (!gpsActive) {
+          speak(
+            "Tongkat sudah terhubung, tetapi sinyal GPS belum terdeteksi. Tunggu sebentar di area terbuka.",
+            { forceVoice: true }
+          );
+        } else {
+          const addr =
+            addressFull ||
+            `koordinat ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`;
+          speak(`Lokasi Anda saat ini berada di ${addr}.`, {
+            forceVoice: true,
+          });
+        }
+        return;
+      }
+
+      // 7. Perintah rute / rekomendasi tempat (termasuk "masjid terdekat", "apotek terdekat", dll.)
       const routeMatch = lower.match(
         /(?:rute ke|arah ke|pergi ke|tujuan ke|antar ke|mau ke|ingin ke|carikan|cari|ke)\s+(.+)/i
       );
-      if (!isAskingCurrentLocation && routeMatch && routeMatch[1]) {
-        const destName = routeMatch[1].trim();
+      const nearbyStandaloneMatch = lower.match(
+        /^(.+?\s+(?:terdekat|paling dekat|yang dekat|di sekitar(?:\s+sini)?))$/i
+      );
+      const rawRouteTarget =
+        routeMatch?.[1]?.trim() || nearbyStandaloneMatch?.[1]?.trim() || "";
+
+      if (rawRouteTarget && !isAskingCurrentLocation) {
         const matchedFav = favoritesRef.current.find(
           (f) =>
-            destName.includes(f.name.toLowerCase()) ||
-            f.name.toLowerCase().includes(destName)
+            rawRouteTarget.includes(f.name.toLowerCase()) ||
+            f.name.toLowerCase().includes(rawRouteTarget)
         );
-        await requestRoute(destName, matchedFav);
+        await requestRoute(rawRouteTarget, matchedFav);
         return;
       }
 
@@ -1097,6 +1363,14 @@ export default function TwsVoiceCompanion({
               objekSekitar,
               edgeAiLabel: edgeAi.label,
               tujuan: destinationText,
+              walkedDistanceM,
+              walkedSteps,
+              homeAddress: homeAddress || null,
+              activeNavPlace: activeNav?.placeName || null,
+              activeNavRemainingM: activeNavMetrics?.remainingM ?? null,
+              activeNavNextStep:
+                activeNav?.directions[activeNav.currentStepIdx]?.instruction ||
+                null,
             },
           }),
         });
@@ -1128,6 +1402,11 @@ export default function TwsVoiceCompanion({
       objekSekitar,
       edgeAi.label,
       destinationText,
+      homeAddress,
+      walkedDistanceM,
+      walkedSteps,
+      activeNav,
+      activeNavMetrics,
       speak,
     ]
   );
