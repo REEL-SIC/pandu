@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import AuthScreen from "./AuthScreen";
-import EdgeAiAnalyticsPanel from "./EdgeAiAnalyticsPanel";
 import TwsVoiceCompanion from "./TwsVoiceCompanion";
 import {
   DEFAULT_COORDS,
@@ -27,8 +26,8 @@ const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
 const ACCOUNTS_KEY = "tj_accounts_v1";
 const SESSION_KEY = "tj_session_v1";
 
-type InnerPanel = "cane" | "account";
-type AccountModal = "none" | "profile" | "password" | "cane-id";
+type InnerPanel = "cane" | "smart-cane" | "account";
+type AccountModal = "none" | "profile" | "password" | "cane-id" | "settings";
 type AppScreen = "dashboard" | "reset-password";
 
 function haversineMeters(a: Coords, b: Coords): number {
@@ -1074,6 +1073,18 @@ export default function PanduApp() {
         <div className="flex items-center gap-1">
           <button
             type="button"
+            onClick={() => {
+              setScreen("dashboard");
+              setActivePanel("account");
+              setAccountModal("settings");
+            }}
+            aria-label="Pengaturan"
+            className="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
+          >
+            <i className="fas fa-gear text-lg" />
+          </button>
+          <button
+            type="button"
             onClick={() => setDarkMode((d) => !d)}
             aria-label={darkMode ? "Mode terang" : "Mode gelap"}
             className="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
@@ -1110,6 +1121,26 @@ export default function PanduApp() {
                     Perjalanan
                   </span>
                 </button>
+
+                {showTwsPrimaryInLeft && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePanel("smart-cane");
+                      setAccountModal("none");
+                    }}
+                    aria-label="Tongkat"
+                    className={`w-full py-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${activePanel === "smart-cane"
+                      ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
+                      : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
+                      }`}
+                  >
+                    <CaneIcon className="w-5 h-5" />
+                    <span className="text-[10px] font-bold leading-none text-center">
+                      Tongkat
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1371,7 +1402,53 @@ export default function PanduApp() {
                       </button>
 
                       {/* Inline Form Profil */}
-                      {accountModal === "profile" && (
+                      {accountModal === "settings" && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3 mb-2">
+                    <button
+                      type="button"
+                      onClick={() => setAccountModal("none")}
+                      aria-label="Kembali"
+                      className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white cursor-pointer"
+                    >
+                      <i className="fas fa-chevron-left text-sm" />
+                    </button>
+                    <h2 className="text-xl font-extrabold text-[#1b2028] dark:text-white">
+                      Pengaturan
+                    </h2>
+                  </div>
+
+                  <div className="rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 space-y-3">
+                    <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                      Mode Akun
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchAccountMode("keluarga")}
+                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
+                          ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                          }`}
+                      >
+                        Mode Keluarga
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchAccountMode("pengguna")}
+                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
+                          ? "bg-black text-white dark:bg-white dark:text-black"
+                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                          }`}
+                      >
+                        Mode Pengguna
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {accountModal === "profile" && (
                         <form
                           onSubmit={handleSaveProfile}
                           className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in"
@@ -1552,34 +1629,57 @@ export default function PanduApp() {
                         </form>
                       )}
 
-                      {/* 4. Mode Akun Switcher (Keluarga vs Pengguna TWS) */}
-                      <div className="rounded-2xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] shadow-sm px-3.5 py-3 space-y-2">
-                        <p className="text-[11px] font-bold text-[#1b2028] dark:text-white">
-                          Mode Akun
-                        </p>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleSwitchAccountMode("keluarga")}
-                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
-                              ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                              : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
-                              }`}
-                          >
-                            Keluarga
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSwitchAccountMode("pengguna")}
-                            className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
-                              ? "bg-black text-white dark:bg-white dark:text-black"
-                              : "bg-slate-100 dark:bg-[#1d232c] text-[#5b616e] dark:text-slate-300"
-                              }`}
-                          >
-                            Pengguna TWS
-                          </button>
+                      {/* 4. Pengaturan (Mode Akun & Preferensi) */}
+                      <button
+                        type="button"
+                        onClick={() => openAccountSubModal("settings")}
+                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] shadow-sm hover:shadow-md px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <i className="fas fa-gear text-sm text-[#1b2028] dark:text-slate-200 w-5 text-center shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#1b2028] dark:text-white">
+                              Pengaturan
+                            </p>
+                            <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
+                              {accountMode === "pengguna"
+                                ? "Mode Pengguna (TWS)"
+                                : "Mode Keluarga"}
+                            </p>
+                          </div>
                         </div>
-                      </div>
+                        <i className="fas fa-chevron-right text-xs text-slate-400" />
+                      </button>
+
+                      {accountModal === "settings" && (
+                        <div className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in">
+                          <p className="text-[11px] font-bold text-[#1b2028] dark:text-white">
+                            Mode Akun
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSwitchAccountMode("keluarga")}
+                              className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
+                                ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
+                                : "bg-white dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                                }`}
+                            >
+                              Keluarga
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSwitchAccountMode("pengguna")}
+                              className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
+                                ? "bg-black text-white dark:bg-white dark:text-black"
+                                : "bg-white dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
+                                }`}
+                            >
+                              Pengguna TWS
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Keluar */}
@@ -1598,73 +1698,162 @@ export default function PanduApp() {
             </section>
           )}
 
-          {/* ================= RIGHT SPLIT PANE: INTERACTIVE MAP + EDGE AI ================= */}
-          <div
-            className={`relative flex-1 h-full min-w-0 ${activePanel === "account" ? "hidden md:block" : "block"
-              }`}
-          >
-            <LeafletMap
-              mode="beranda"
-              coords={coords}
-              showMarker={gpsActive}
-              trail={trail}
-              sosActive={sosActive}
-              darkMode={darkMode}
-              visible={screen === "dashboard"}
-              label={stickUserName}
-              className="tj-map-fullscreen"
-            />
+          {/* ================= RIGHT SPLIT PANE: INTERACTIVE MAP (KHUSUS MODE KELUARGA) ================= */}
+          {!showTwsPrimaryInLeft && (
+            <div
+              className={`relative flex-1 h-full min-w-0 ${activePanel === "account" ? "hidden md:block" : "block"
+                }`}
+            >
+              <LeafletMap
+                mode="beranda"
+                coords={coords}
+                showMarker={gpsActive}
+                trail={trail}
+                sosActive={sosActive}
+                darkMode={darkMode}
+                visible={screen === "dashboard"}
+                label={stickUserName}
+                className="tj-map-fullscreen"
+              />
 
-            {/* Tombol Fullscreen Map (Desktop) */}
-            <div className="hidden md:flex absolute top-4 left-4 z-20 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsMapFullscreen((v) => !v)}
-                className="px-4 h-10 rounded-full bg-white/95 dark:bg-[#141416]/95 backdrop-blur-md border border-slate-200 dark:border-zinc-800 shadow-lg text-xs font-extrabold text-[#1b2028] dark:text-white inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
-              >
-                <i
-                  className={`fas ${isMapFullscreen ? "fa-columns" : "fa-expand"} text-xs`}
-                />
-                <span>
-                  {isMapFullscreen ? "Buka Panel Kiri" : "Layar Penuh Peta"}
-                </span>
-              </button>
-            </div>
+              {/* Tombol Fullscreen Map (Desktop) */}
+              <div className="hidden md:flex absolute top-4 left-4 z-20 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsMapFullscreen((v) => !v)}
+                  className="px-4 h-10 rounded-full bg-white/95 dark:bg-[#141416]/95 backdrop-blur-md border border-slate-200 dark:border-zinc-800 shadow-lg text-xs font-extrabold text-[#1b2028] dark:text-white inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                >
+                  <i
+                    className={`fas ${isMapFullscreen ? "fa-columns" : "fa-expand"} text-xs`}
+                  />
+                  <span>
+                    {isMapFullscreen ? "Buka Panel Kiri" : "Layar Penuh Peta"}
+                  </span>
+                </button>
+              </div>
 
-            {/* Sisi Kanan Peta: Kartu SOS (Khusus Mode Keluarga) + Edge AI Analytics */}
-            <div className="hidden md:flex flex-col gap-3 absolute top-4 right-4 z-20 w-[320px] pointer-events-none">
+              {/* Sisi Kanan Peta: Kartu SOS (Khusus Mode Keluarga) */}
               {sosActive && accountMode === "keluarga" && (
-                <div className="pointer-events-auto rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2.5 animate-fade-in">
-                  <div className="flex items-center gap-2 font-extrabold text-sm">
-                    <i className="fas fa-triangle-exclamation text-xs" />
-                    <span>{stickUserName} Meminta Bantuan</span>
+                <div className="hidden md:flex flex-col gap-3 absolute top-4 right-4 z-20 w-[320px]">
+                  <div className="rounded-2xl bg-[#b91c1c] text-white p-4 shadow-xl space-y-2.5 animate-fade-in">
+                    <div className="flex items-center gap-2 font-extrabold text-sm">
+                      <i className="fas fa-triangle-exclamation text-xs" />
+                      <span>{stickUserName} Meminta Bantuan</span>
+                    </div>
+                    <p className="text-xs text-white/95 leading-relaxed">
+                      {addressFull || "Lokasi GPS perangkat"}
+                    </p>
+                    <p className="text-[11px] text-white/85">Pukul : {sosTime}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleHandleSos()}
+                      className="w-full h-9 rounded-full bg-white hover:bg-slate-100 text-[#1b2028] font-bold text-xs shadow-sm transition-colors cursor-pointer"
+                    >
+                      Saya Akan Tangani
+                    </button>
                   </div>
-                  <p className="text-xs text-white/95 leading-relaxed">
-                    {addressFull || "Lokasi GPS perangkat"}
-                  </p>
-                  <p className="text-[11px] text-white/85">Pukul : {sosTime}</p>
-                  <button
-                    type="button"
-                    onClick={() => handleHandleSos()}
-                    className="w-full h-9 rounded-full bg-white hover:bg-slate-100 text-[#1b2028] font-bold text-xs shadow-sm transition-colors cursor-pointer"
-                  >
-                    Saya Akan Tangani
-                  </button>
                 </div>
               )}
+            </div>
+          )}
 
-              <div className="pointer-events-auto">
-                <EdgeAiAnalyticsPanel
-                  prediction={edgeAi}
-                  distanceHistory={distanceHistory}
+          {/* ================= MODE PENGGUNA: FULL-SCREEN WEWALK-INSPIRED VIEW (MOBILE) ================= */}
+          {showTwsPrimaryInLeft && activePanel === "cane" && (
+            <div className="md:hidden flex-1 h-full overflow-y-auto bg-white dark:bg-black px-4 py-4">
+              <div className="mx-auto w-full max-w-[460px]">
+                <TwsVoiceCompanion
+                  variant="accessible"
+                  stickCode={stickCode}
+                  stickUserName={stickUserName}
                   isOnline={isOnline}
+                  coords={coords}
+                  gpsActive={gpsActive}
+                  battery={battery}
+                  jarakCm={jarakCm}
+                  fotoUrl={fotoUrl}
+                  objekSekitar={objekSekitar}
+                  addressFull={addressFull}
+                  destinationText={destinationText}
+                  edgeAi={edgeAi}
+                  aksiTombol={aksiTombol}
+                  aksiTs={aksiTs}
+                  firebaseUrl={firebaseUrl}
+                  onTriggerSos={handleTriggerSosFromTws}
+                  onRouteAssigned={(place) => setDestinationText(place)}
                 />
               </div>
             </div>
-          </div>
+          )}
 
-          {/* ================= MOBILE CANE BOTTOM SHEET + CAMERA OVERLAY (< md) ================= */}
-          {activePanel === "cane" && (
+          {showTwsPrimaryInLeft && activePanel === "smart-cane" && (
+            <div className="flex-1 h-full overflow-y-auto bg-white dark:bg-black px-4 py-5 md:px-8 md:py-6">
+              <div className="mx-auto w-full max-w-[460px] space-y-4">
+                <h1 className="text-center text-base font-extrabold text-black dark:text-white">
+                  Tongkat Pandu
+                </h1>
+
+                <div className="rounded-2xl border border-black dark:border-white bg-white dark:bg-black p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                      Status Perangkat
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full border border-black dark:border-white text-xs font-extrabold text-black dark:text-white">
+                      {isOnline ? "Terhubung" : "Belum Tersambung"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center pt-1">
+                    <div className="rounded-xl border border-neutral-300 dark:border-neutral-700 p-2.5">
+                      <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+                        Kode
+                      </p>
+                      <p className="text-xs font-extrabold text-black dark:text-white mt-0.5">
+                        {stickCode}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-neutral-300 dark:border-neutral-700 p-2.5">
+                      <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+                        Baterai
+                      </p>
+                      <p className="text-xs font-extrabold text-black dark:text-white mt-0.5">
+                        {isOnline && battery !== null ? `${battery}%` : "--"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-neutral-300 dark:border-neutral-700 p-2.5">
+                      <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+                        Sensor
+                      </p>
+                      <p className="text-xs font-extrabold text-black dark:text-white mt-0.5">
+                        {isOnline && jarakCm !== null ? `${jarakCm} cm` : "--"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setForceMonitorView(true)}
+                  className="w-full min-h-[56px] rounded-2xl border border-black dark:border-white bg-white dark:bg-black px-5 text-sm font-extrabold text-black dark:text-white cursor-pointer"
+                >
+                  Kenali Tongkat &amp; Lihat Kamera
+                </button>
+
+                <div className="rounded-2xl border border-black dark:border-white bg-white dark:bg-black p-4 space-y-2">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                    Daftar Perangkat
+                  </p>
+                  <div className="flex items-center justify-between text-sm font-bold text-black dark:text-white">
+                    <span>{stickUserName} ({stickCode})</span>
+                    <span className="text-xs">
+                      {gpsActive ? "GPS Aktif" : "GPS Menunggu"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= MOBILE CANE BOTTOM SHEET + CAMERA OVERLAY (MODE KELUARGA < md) ================= */}
+          {!showTwsPrimaryInLeft && activePanel === "cane" && (
             <div className="md:hidden absolute left-0 right-0 bottom-0 z-20 pointer-events-none flex flex-col">
               {/* Floating SOS Card on Mobile (Khusus Mode Keluarga) */}
               {sosActive && accountMode === "keluarga" && (
@@ -1898,12 +2087,6 @@ export default function PanduApp() {
                     onTriggerSos={handleTriggerSosFromTws}
                     onRouteAssigned={(place) => setDestinationText(place)}
                   />
-
-                  <EdgeAiAnalyticsPanel
-                    prediction={edgeAi}
-                    distanceHistory={distanceHistory}
-                    isOnline={isOnline}
-                  />
                 </div>
               </div>
             </div>
@@ -1977,7 +2160,56 @@ export default function PanduApp() {
                     </div>
                   </button>
 
-                  <div className="rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openAccountSubModal("settings")}
+                    className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <i className="fas fa-gear text-lg text-[#1b2028] dark:text-slate-200 w-7 text-center" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#1b2028] dark:text-white">
+                          Pengaturan
+                        </p>
+                        <p className="text-xs text-[#5b616e] dark:text-slate-400">
+                          {accountMode === "pengguna"
+                            ? "Mode Pengguna (TWS)"
+                            : "Mode Keluarga"}
+                        </p>
+                      </div>
+                    </div>
+                    <i className="fas fa-chevron-right text-xs text-slate-400" />
+                  </button>
+
+                  <div className="pt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="text-sm font-bold text-[#991b1b] dark:text-red-400 cursor-pointer"
+                    >
+                      Keluar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {accountModal === "settings" && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3 mb-2">
+                    <button
+                      type="button"
+                      onClick={() => setAccountModal("none")}
+                      aria-label="Kembali"
+                      className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white cursor-pointer"
+                    >
+                      <i className="fas fa-chevron-left text-sm" />
+                    </button>
+                    <h2 className="text-xl font-extrabold text-[#1b2028] dark:text-white">
+                      Pengaturan
+                    </h2>
+                  </div>
+
+                  <div className="rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 space-y-3">
                     <p className="text-sm font-bold text-[#1b2028] dark:text-white">
                       Mode Akun
                     </p>
@@ -2003,16 +2235,6 @@ export default function PanduApp() {
                         Mode Pengguna
                       </button>
                     </div>
-                  </div>
-
-                  <div className="pt-4 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleSignOut}
-                      className="text-sm font-bold text-[#991b1b] dark:text-red-400 cursor-pointer"
-                    >
-                      Keluar
-                    </button>
                   </div>
                 </div>
               )}
@@ -2174,8 +2396,10 @@ export default function PanduApp() {
         </main>
       )}
 
-      {/* ================= MOBILE BOTTOM NAVIGATION BAR (2 ICONS: PERJALANAN & AKUN) ================= */}
-      <nav className="md:hidden shrink-0 z-30 h-16 bg-white dark:bg-[#111113] border-t border-slate-200 dark:border-zinc-800 grid grid-cols-2 items-center pb-safe">
+      {/* ================= MOBILE BOTTOM NAVIGATION BAR ================= */}
+      <nav
+        className={`md:hidden shrink-0 z-30 h-16 bg-white dark:bg-black border-t border-slate-200 dark:border-zinc-800 grid ${showTwsPrimaryInLeft ? "grid-cols-3" : "grid-cols-2"} items-center pb-safe`}
+      >
         <button
           type="button"
           onClick={() => {
@@ -2183,17 +2407,36 @@ export default function PanduApp() {
             setActivePanel("cane");
             setAccountModal("none");
           }}
-          aria-label="Perjalanan"
+          aria-label="Beranda"
           className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${screen === "dashboard" && activePanel === "cane"
-            ? "text-[#1b2028] dark:text-white"
+            ? "text-black dark:text-white"
             : "text-slate-400 dark:text-slate-500"
             }`}
         >
-          <CaneIcon className="w-5 h-5" />
+          <i className="far fa-compass text-lg" />
           <span className="text-[10px] font-bold leading-none">
-            Perjalanan
+            {showTwsPrimaryInLeft ? "Beranda" : "Perjalanan"}
           </span>
         </button>
+
+        {showTwsPrimaryInLeft && (
+          <button
+            type="button"
+            onClick={() => {
+              setScreen("dashboard");
+              setActivePanel("smart-cane");
+              setAccountModal("none");
+            }}
+            aria-label="Tongkat"
+            className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${screen === "dashboard" && activePanel === "smart-cane"
+              ? "text-black dark:text-white"
+              : "text-slate-400 dark:text-slate-500"
+              }`}
+          >
+            <CaneIcon className="w-5 h-5" />
+            <span className="text-[10px] font-bold leading-none">Tongkat</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -2204,7 +2447,7 @@ export default function PanduApp() {
           }}
           aria-label="Akun"
           className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${screen === "dashboard" && activePanel === "account"
-            ? "text-[#1b2028] dark:text-white"
+            ? "text-black dark:text-white"
             : "text-slate-400 dark:text-slate-500"
             }`}
         >

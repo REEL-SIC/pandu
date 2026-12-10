@@ -172,6 +172,39 @@ function formatDurationLabel(durationMin: number): string {
   return `${Math.max(1, durationMin)} menit`;
 }
 
+function pickSoftMaleVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return null;
+  }
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices || voices.length === 0) return null;
+
+  const isFemaleName = (name: string) =>
+    /\b(damayanti|gadis|siti|ayu|putri|rina|dewi|female|woman|girl|zira|hazel|susan|samantha|karen|victoria|tessa)\b/i.test(
+      name
+    );
+  const isMaleName = (name: string) =>
+    /\b(ardi|ardhi|andika|rizal|bagus|budi|male|pria|cowok|laki|david|mark|george|daniel|alex|thomas|rishi)\b/i.test(
+      name
+    );
+
+  const idVoices = voices.filter((v) =>
+    v.lang.toLowerCase().startsWith("id")
+  );
+  const idMale = idVoices.find(
+    (v) => isMaleName(v.name) && !isFemaleName(v.name)
+  );
+  if (idMale) return idMale;
+
+  const idNeutral = idVoices.find((v) => !isFemaleName(v.name));
+  if (idNeutral) return idNeutral;
+
+  const anyMale = voices.find(
+    (v) => isMaleName(v.name) && !isFemaleName(v.name)
+  );
+  return anyMale || idVoices[0] || null;
+}
+
 function playTwsChime(): void {
   if (typeof window === "undefined") return;
   try {
@@ -272,6 +305,7 @@ export default function TwsVoiceCompanion({
   const quickFailCountRef = useRef(0);
 
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const preferredVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHandledAksiTsRef = useRef<number>(0);
@@ -287,6 +321,22 @@ export default function TwsVoiceCompanion({
   useEffect(() => {
     favoritesRef.current = favorites;
   }, [favorites]);
+
+  // Muat suara cowok soft-spoken untuk SpeechSynthesis
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const refreshVoice = () => {
+      preferredVoiceRef.current = pickSoftMaleVoice();
+    };
+    refreshVoice();
+    window.speechSynthesis.addEventListener?.("voiceschanged", refreshVoice);
+    return () => {
+      window.speechSynthesis.removeEventListener?.(
+        "voiceschanged",
+        refreshVoice
+      );
+    };
+  }, []);
 
   // Deteksi perangkat audio/TWS nyata di browser (real-life device state)
   useEffect(() => {
@@ -495,9 +545,15 @@ export default function TwsVoiceCompanion({
         isSpeakingRef.current = true;
         setSpeaking(true);
         const utter = new SpeechSynthesisUtterance(text);
+        const maleVoice = preferredVoiceRef.current || pickSoftMaleVoice();
+        if (maleVoice) {
+          utter.voice = maleVoice;
+        }
         utter.lang = "id-ID";
-        utter.rate = 1.02;
-        utter.pitch = 1.0;
+        // Suara cowok soft-spoken: tenang, hangat, lembut
+        utter.rate = 0.92;
+        utter.pitch = 0.86;
+        utter.volume = 0.9;
 
         let finished = false;
         const safeFinish = () => {
