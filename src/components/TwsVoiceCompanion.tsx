@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import type { Coords, EdgeAiPrediction } from "@/types/pandu";
 
 interface TwsVoiceCompanionProps {
@@ -24,6 +24,13 @@ interface TwsVoiceCompanionProps {
   onRouteAssigned?: (placeName: string) => void;
 }
 
+interface DirectionStep {
+  instruction: string;
+  distanceM: number;
+  distLabel: string;
+  location?: Coords;
+}
+
 interface RouteRecommendation {
   rank: number;
   placeName: string;
@@ -35,9 +42,16 @@ interface RouteRecommendation {
   durationLabel: string;
   steps: number;
   firstStepText: string;
+  directions?: DirectionStep[];
 }
 
 type FavoriteCategory = "Rumah" | "Taman" | "Mall" | "Masjid" | "Lainnya";
+type AccessibleScreen =
+  | "home"
+  | "favorites"
+  | "navigation"
+  | "explore"
+  | "active-nav";
 
 interface FavoritePlace {
   id: string;
@@ -47,16 +61,29 @@ interface FavoritePlace {
   coords: Coords;
 }
 
+interface ActiveNavigationState {
+  placeName: string;
+  address: string;
+  destCoords: Coords;
+  initialDistanceM: number;
+  directions: DirectionStep[];
+  currentStepIdx: number;
+  completed: boolean;
+}
+
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
 }
 
 interface SpeechRecognitionResultLike {
+  isFinal?: boolean;
   0: SpeechRecognitionAlternativeLike;
 }
 
 interface SpeechRecognitionEventLike {
+  resultIndex?: number;
   results: {
+    length: number;
     [index: number]: SpeechRecognitionResultLike;
   };
 }
@@ -67,8 +94,10 @@ interface SpeechRecognitionErrorEventLike {
 
 interface SpeechRecognitionLike {
   lang: string;
+  continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
+  onstart: (() => void) | null;
   onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
   onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
@@ -91,17 +120,89 @@ function getCategoryIcon(cat: FavoriteCategory): string {
   }
 }
 
+function inferCategory(name: string): FavoriteCategory {
+  const lower = name.toLowerCase();
+  if (lower.includes("rumah")) return "Rumah";
+  if (lower.includes("taman")) return "Taman";
+  if (lower.includes("mall") || lower.includes("mal")) return "Mall";
+  if (lower.includes("masjid") || lower.includes("mushola")) return "Masjid";
+  return "Lainnya";
+}
+
 function parseChoiceIndex(lower: string): number | null {
   const map: Array<[RegExp, number]> = [
     [/\b(pilih(?:an)?\s+)?(nomor\s+)?(1|satu|pertama)\b/i, 0],
     [/\b(pilih(?:an)?\s+)?(nomor\s+)?(2|dua|kedua)\b/i, 1],
     [/\b(pilih(?:an)?\s+)?(nomor\s+)?(3|tiga|ketiga)\b/i, 2],
     [/\b(pilih(?:an)?\s+)?(nomor\s+)?(4|empat|keempat)\b/i, 3],
+    [/\b(pilih(?:an)?\s+)?(nomor\s+)?(5|lima|kelima)\b/i, 4],
   ];
   for (const [regex, idx] of map) {
     if (regex.test(lower)) return idx;
   }
   return null;
+}
+
+function haversineMeters(a: Coords, b: Coords): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function formatDistanceLabel(distanceM: number): string {
+  if (distanceM >= 1000) {
+    return `${(distanceM / 1000).toFixed(1).replace(".", ",")} kilometer`;
+  }
+  return `${Math.max(1, Math.round(distanceM))} meter`;
+}
+
+function formatDurationLabel(durationMin: number): string {
+  if (durationMin > 60) {
+    const hours = Math.floor(durationMin / 60);
+    const remMin = durationMin % 60;
+    return remMin > 0 ? `${hours} jam ${remMin} menit` : `${hours} jam`;
+  }
+  return `${Math.max(1, durationMin)} menit`;
+}
+
+function playTwsChime(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const notes = [523.25, 659.25];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.11 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.11);
+      osc.stop(now + idx * 0.11 + 0.22);
+    });
+    setTimeout(() => {
+      ctx.close().catch(() => { });
+    }, 600);
+  } catch {
+    // ignore audio context errors
+  }
 }
 
 export default function TwsVoiceCompanion({
@@ -124,17 +225,31 @@ export default function TwsVoiceCompanion({
   onTriggerSos,
   onRouteAssigned,
 }: TwsVoiceCompanionProps) {
-  const [twsActive, setTwsActive] = useState(false);
+  const isAccessible = variant === "accessible";
+
+  // Di Mode Pengguna (WeWALK/TalkBack), TWS dianggap sudah terhubung
+  const [twsActive, setTwsActive] = useState(isAccessible);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [listening, setListening] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [focusedToolId, setFocusedToolId] = useState<string | null>(null);
+  const [screen, setScreen] = useState<AccessibleScreen>("home");
+  const [aroundMeEnabled, setAroundMeEnabled] = useState(false);
+  const [navSearchQuery, setNavSearchQuery] = useState("");
+  const [showAllSteps, setShowAllSteps] = useState(false);
+
   const [lastSpeechText, setLastSpeechText] = useState(
-    "Mode Suara TWS siap. Tekan tombol di bawah untuk mengaktifkan Talkback selalu menyala."
+    isAccessible
+      ? "Pandu TalkBack aktif. Ketuk 1 kali untuk mendengar nama tombol, ketuk 2 kali untuk menjalankan."
+      : "Asisten suara Pandu siap."
   );
 
   // Rekomendasi rute (terdekat -> terjauh)
   const [recommendations, setRecommendations] = useState<RouteRecommendation[]>(
     []
+  );
+  const [activeNav, setActiveNav] = useState<ActiveNavigationState | null>(
+    null
   );
 
   // Favorite Places
@@ -144,15 +259,21 @@ export default function TwsVoiceCompanion({
   const [favCategoryInput, setFavCategoryInput] =
     useState<FavoriteCategory>("Rumah");
 
-  // Refs untuk menjaga loop always-on talkback tetap stabil
-  const twsActiveRef = useRef(false);
+  // Refs untuk menjaga mikrofon continuous tetap stabil & bebas kedip
+  const twsActiveRef = useRef(isAccessible);
   const isSpeakingRef = useRef(false);
   const aiBusyRef = useRef(false);
+  const isMicRunningRef = useRef(false);
+  const intentionalStopRef = useRef(false);
+  const micStartedAtRef = useRef(0);
+  const quickFailCountRef = useRef(0);
+
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHandledAksiTsRef = useRef<number>(0);
   const startMicRef = useRef<() => void>(() => { });
+  const processVoiceCommandRef = useRef<(transcript: string) => void>(() => { });
   const recommendationsRef = useRef<RouteRecommendation[]>([]);
   const favoritesRef = useRef<FavoritePlace[]>([]);
 
@@ -235,8 +356,22 @@ export default function TwsVoiceCompanion({
     }
   }, []);
 
+  const stopMicSafely = useCallback(() => {
+    clearRestartTimer();
+    if (!recognitionRef.current && !isMicRunningRef.current) return;
+    intentionalStopRef.current = true;
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    isMicRunningRef.current = false;
+    setListening(false);
+  }, [clearRestartTimer]);
+
   const requestWakeLock = useCallback(async () => {
     if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
+    if (wakeLockRef.current) return;
     try {
       const nav = navigator as unknown as {
         wakeLock: {
@@ -250,6 +385,7 @@ export default function TwsVoiceCompanion({
       wakeLockRef.current = sentinel;
       setWakeLockActive(true);
       sentinel.addEventListener?.("release", () => {
+        wakeLockRef.current = null;
         setWakeLockActive(false);
       });
     } catch {
@@ -270,22 +406,14 @@ export default function TwsVoiceCompanion({
     }
   }, []);
 
-  // Speak dengan manajemen auto-resume mic untuk Talkback Always-On
+  // Speak dengan jeda mic yang rapi & resume sekali setelah selesai bicara
   const speak = useCallback(
     (
       text: string,
       options?: { onDone?: () => void; stopAfter?: boolean }
     ) => {
       setLastSpeechText(text);
-      clearRestartTimer();
-
-      // Hentikan mic sementara saat Pandu bicara agar tidak mendengar suaranya sendiri
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
-      }
-      setListening(false);
+      stopMicSafely();
 
       const finishSpeech = () => {
         isSpeakingRef.current = false;
@@ -296,18 +424,20 @@ export default function TwsVoiceCompanion({
         if (
           !options?.stopAfter &&
           twsActiveRef.current &&
-          !aiBusyRef.current
+          !aiBusyRef.current &&
+          quickFailCountRef.current < 3
         ) {
           clearRestartTimer();
           restartTimerRef.current = setTimeout(() => {
             if (
               twsActiveRef.current &&
               !isSpeakingRef.current &&
-              !aiBusyRef.current
+              !aiBusyRef.current &&
+              quickFailCountRef.current < 3
             ) {
               startMicRef.current();
             }
-          }, 350);
+          }, 450);
         }
       };
 
@@ -321,7 +451,7 @@ export default function TwsVoiceCompanion({
         isSpeakingRef.current = true;
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "id-ID";
-        utter.rate = 1.0;
+        utter.rate = 1.02;
         utter.pitch = 1.0;
 
         let finished = false;
@@ -338,46 +468,98 @@ export default function TwsVoiceCompanion({
         finishSpeech();
       }
     },
-    [clearRestartTimer]
+    [stopMicSafely, clearRestartTimer]
   );
 
   const stopAllVoiceAndWakeLock = useCallback(
     async (announce = true) => {
       twsActiveRef.current = false;
       setTwsActive(false);
-      clearRestartTimer();
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
-      }
-      setListening(false);
+      stopMicSafely();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
       await releaseWakeLock();
       if (announce) {
-        speak("Suara Pandu dimatikan. Layar boleh dikunci.", {
-          stopAfter: true,
-        });
+        speak(
+          "Mikrofon Pandu dijeda. Ketuk dua kali Asisten Suara Pandu jika ingin mengaktifkan kembali.",
+          { stopAfter: true }
+        );
       }
     },
-    [clearRestartTimer, releaseWakeLock, speak]
+    [stopMicSafely, releaseWakeLock, speak]
   );
 
-  // Aktifkan Mode TWS & Talkback Always-On (terus menyala sampai user bilang "Pandu berhenti")
-  const activateTwsMode = useCallback(async () => {
-    twsActiveRef.current = true;
-    setTwsActive(true);
-    await requestWakeLock();
-    speak(
-      `Mode suara TWS aktif untuk ${stickUserName}. Sistem talkback selalu menyala. Silakan sebutkan tujuan, tempat favorit, atau pertanyaan Anda. Ucapkan Pandu berhenti untuk mematikan.`
-    );
-  }, [requestWakeLock, speak, stickUserName]);
+  // Interaksi TalkBack ala WeWALK:
+  // Ketuk 1x -> Fokus & bacakan nama + fungsi tools
+  // Ketuk 2x (pada tools yang sama) -> Jalankan aksinya
+  const handleTalkbackAction = useCallback(
+    (toolId: string, announcement: string, onActivate: () => void) => {
+      if (isAccessible && twsActiveRef.current) {
+        requestWakeLock();
+      }
 
-  // Pilih salah satu rekomendasi rute dan kirim ke Firebase
-  const selectRecommendation = useCallback(
+      if (!isAccessible) {
+        onActivate();
+        return;
+      }
+
+      if (focusedToolId !== toolId) {
+        setFocusedToolId(toolId);
+        speak(announcement);
+        return;
+      }
+
+      onActivate();
+    },
+    [isAccessible, focusedToolId, requestWakeLock, speak]
+  );
+
+  const ringClass = useCallback(
+    (toolId: string) =>
+      isAccessible && focusedToolId === toolId
+        ? "ring-4 ring-black dark:ring-white ring-offset-2 ring-offset-white dark:ring-offset-black"
+        : "",
+    [isAccessible, focusedToolId]
+  );
+
+  // Fitur "Lokasi Saya Sekarang" ala WeWALK
+  const handleCheckCurrentLocation = useCallback(() => {
+    if (!isOnline) {
+      speak(
+        "Tongkat belum terhubung, jadi lokasi Anda saat ini belum dapat diketahui."
+      );
+      return;
+    }
+    if (!gpsActive) {
+      speak(
+        "Tongkat sudah terhubung, tetapi sinyal GPS belum terdeteksi. Tunggu sebentar di area terbuka."
+      );
+      return;
+    }
+    const loc =
+      addressFull ||
+      `koordinat ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`;
+    speak(`Lokasi Anda saat ini berada di ${loc}.`);
+  }, [isOnline, gpsActive, addressFull, coords, speak]);
+
+  // Mulai navigasi turn-by-turn dari rekomendasi atau favorit
+  const startTurnByTurnNavigation = useCallback(
     (rec: RouteRecommendation) => {
+      const dirs: DirectionStep[] =
+        rec.directions && rec.directions.length > 0
+          ? rec.directions
+          : [
+              {
+                instruction:
+                  rec.firstStepText ||
+                  `Ikuti jalur pejalan kaki menuju ${rec.placeName}.`,
+                distanceM: rec.distanceM,
+                distLabel: rec.distLabel,
+                location: rec.destCoords,
+              },
+            ];
+
       onRouteAssigned?.(rec.placeName);
       fetch(firebaseUrl, {
         method: "PATCH",
@@ -390,14 +572,72 @@ export default function TwsVoiceCompanion({
         }),
       }).catch(() => { });
 
+      setActiveNav({
+        placeName: rec.placeName,
+        address: rec.address,
+        destCoords: rec.destCoords,
+        initialDistanceM: Math.max(1, rec.distanceM),
+        directions: dirs,
+        currentStepIdx: 0,
+        completed: false,
+      });
+      setShowAllSteps(false);
+      if (isAccessible) {
+        setScreen("active-nav");
+      }
+
       speak(
-        `Tujuan dipilih: ${rec.placeName}. Jarak ${rec.distLabel}, perkiraan ${rec.durationLabel} atau sekitar ${rec.steps} langkah. ${rec.firstStepText}`
+        `Navigasi dimulai ke ${rec.placeName}. Jarak ${rec.distLabel}, perkiraan ${rec.durationLabel} atau sekitar ${rec.steps} langkah. ${dirs[0].instruction}`
       );
     },
-    [firebaseUrl, onRouteAssigned, speak]
+    [firebaseUrl, isAccessible, onRouteAssigned, speak]
   );
 
-  // Simpan tempat favorit (dari GPS saat ini atau dari rekomendasi rute)
+  // Hitung progres navigasi aktif (otomatis selesai jika jarak <= 20 m)
+  const activeNavMetrics = useMemo(() => {
+    if (!activeNav) return null;
+    const liveDistM =
+      isOnline && gpsActive
+        ? Math.round(haversineMeters(coords, activeNav.destCoords))
+        : activeNav.initialDistanceM;
+    const remainingM = Math.max(0, liveDistM);
+    const remainingMin = Math.max(1, Math.round(remainingM / 75));
+    const remainingSteps = Math.max(0, Math.round(remainingM / 0.72));
+    const arrived = activeNav.completed || (isOnline && gpsActive && remainingM <= 20);
+    const progressPct = arrived
+      ? 100
+      : Math.min(
+          99,
+          Math.max(
+            0,
+            Math.round(
+              ((activeNav.initialDistanceM - remainingM) /
+                Math.max(1, activeNav.initialDistanceM)) *
+                100
+            )
+          )
+        );
+    return {
+      remainingM,
+      distLabel: formatDistanceLabel(remainingM),
+      durationLabel: formatDurationLabel(remainingMin),
+      steps: remainingSteps,
+      progressPct,
+      arrived,
+    };
+  }, [activeNav, isOnline, gpsActive, coords]);
+
+  useEffect(() => {
+    if (!activeNav || activeNav.completed) return;
+    if (isOnline && gpsActive && activeNavMetrics?.arrived) {
+      setActiveNav((prev) => (prev ? { ...prev, completed: true } : null));
+      speak(
+        `Anda telah tiba di tujuan ${activeNav.placeName}. Navigasi selesai.`
+      );
+    }
+  }, [activeNav, activeNavMetrics, isOnline, gpsActive, speak]);
+
+  // Simpan tempat favorit
   const saveFavoritePlace = useCallback(
     (
       name: string,
@@ -457,6 +697,7 @@ export default function TwsVoiceCompanion({
         return;
       }
 
+      stopMicSafely();
       aiBusyRef.current = true;
       setAiBusy(true);
       try {
@@ -468,14 +709,15 @@ export default function TwsVoiceCompanion({
             destination: directFav ? directFav.name : destQuery,
             destCoords: directFav ? directFav.coords : undefined,
             coords,
+            telemetry: {
+              isOnline,
+              gpsActive,
+            },
           }),
         });
         const data = (await res.json()) as {
           found?: boolean;
           recommendations?: RouteRecommendation[];
-          placeName?: string;
-          destCoords?: Coords;
-          distanceM?: number;
           text?: string;
         };
 
@@ -484,20 +726,13 @@ export default function TwsVoiceCompanion({
           : [];
         setRecommendations(recs);
 
-        // Jika langsung 1 tujuan (atau dari tempat favorit), langsung aktifkan rutenya
-        if (data.found && recs.length === 1) {
-          const only = recs[0];
-          onRouteAssigned?.(only.placeName);
-          fetch(firebaseUrl, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              tujuan: only.placeName,
-              tujuan_lat: only.destCoords.lat,
-              tujuan_lng: only.destCoords.lng,
-              jarak_tujuan_m: only.distanceM,
-            }),
-          }).catch(() => { });
+        if (data.found && recs.length === 1 && directFav) {
+          startTurnByTurnNavigation(recs[0]);
+          return;
+        }
+
+        if (isAccessible && recs.length > 0 && screen === "home") {
+          setScreen("navigation");
         }
 
         speak(data.text || "Rute belum tersedia.");
@@ -508,7 +743,16 @@ export default function TwsVoiceCompanion({
         setAiBusy(false);
       }
     },
-    [isOnline, gpsActive, coords, firebaseUrl, onRouteAssigned, speak]
+    [
+      isOnline,
+      gpsActive,
+      stopMicSafely,
+      coords,
+      isAccessible,
+      screen,
+      startTurnByTurnNavigation,
+      speak,
+    ]
   );
 
   const handleVisionCheck = useCallback(async () => {
@@ -519,6 +763,7 @@ export default function TwsVoiceCompanion({
       return;
     }
 
+    stopMicSafely();
     aiBusyRef.current = true;
     setAiBusy(true);
     try {
@@ -547,6 +792,7 @@ export default function TwsVoiceCompanion({
     }
   }, [
     fotoUrl,
+    stopMicSafely,
     stickCode,
     stickUserName,
     jarakCm,
@@ -555,12 +801,34 @@ export default function TwsVoiceCompanion({
     speak,
   ]);
 
+  const handleToggleAroundMe = useCallback(() => {
+    setAroundMeEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        const sensorPart =
+          isOnline && typeof jarakCm === "number"
+            ? `Jarak depan ${jarakCm} sentimeter.`
+            : "Sensor tongkat belum tersambung.";
+        const objPart =
+          objekSekitar && objekSekitar !== "Menunggu data sensor..."
+            ? `Terdeteksi ${objekSekitar}.`
+            : "";
+        speak(
+          `Mode Ada Apa di Sekitar Saya aktif. Status ${edgeAi.label}. ${sensorPart} ${objPart}`.trim()
+        );
+      } else {
+        speak("Mode Ada Apa di Sekitar Saya dimatikan.");
+      }
+      return next;
+    });
+  }, [isOnline, jarakCm, objekSekitar, edgeAi.label, speak]);
+
   const processVoiceCommand = useCallback(
     async (transcript: string) => {
       const lower = transcript.trim().toLowerCase();
       if (!lower) return;
 
-      // 1. Perintah berhenti (satu-satunya perintah untuk mematikan Talkback Always-On)
+      // 1. Perintah berhenti (mematikan mikrofon continuous)
       if (
         lower.includes("pandu berhenti") ||
         lower.includes("matikan suara") ||
@@ -572,7 +840,7 @@ export default function TwsVoiceCompanion({
       }
 
       // 2. Pilih nomor rekomendasi rute jika daftar rekomendasi sedang tampil
-      if (recommendationsRef.current.length > 1) {
+      if (recommendationsRef.current.length > 0) {
         const choiceIdx = parseChoiceIndex(lower);
         if (
           choiceIdx !== null &&
@@ -581,11 +849,12 @@ export default function TwsVoiceCompanion({
             lower.includes("pertama") ||
             lower.includes("kedua") ||
             lower.includes("ketiga") ||
-            lower.includes("keempat"))
+            lower.includes("keempat") ||
+            lower.includes("kelima"))
         ) {
           const chosen = recommendationsRef.current[choiceIdx];
           if (chosen) {
-            selectRecommendation(chosen);
+            startTurnByTurnNavigation(chosen);
             return;
           }
         }
@@ -603,15 +872,7 @@ export default function TwsVoiceCompanion({
           return;
         }
         const rawName = saveFavMatch[1].trim();
-        const cat: FavoriteCategory = rawName.includes("rumah")
-          ? "Rumah"
-          : rawName.includes("taman")
-            ? "Taman"
-            : rawName.includes("mall") || rawName.includes("mal")
-              ? "Mall"
-              : rawName.includes("masjid")
-                ? "Masjid"
-                : "Lainnya";
+        const cat = inferCategory(rawName);
         const formattedName =
           rawName.charAt(0).toUpperCase() + rawName.slice(1);
         saveFavoritePlace(
@@ -623,39 +884,18 @@ export default function TwsVoiceCompanion({
         return;
       }
 
-      // 4. Sebutkan daftar Favorite Places
+      // 4. Kenali objek di depan kamera
       if (
-        lower.includes("tempat favorit") ||
-        lower.includes("lokasi favorit") ||
-        lower.includes("daftar favorit") ||
-        lower.includes("buka favorit")
-      ) {
-        setFavOpen(true);
-        if (favoritesRef.current.length === 0) {
-          speak(
-            "Belum ada tempat favorit yang tersimpan. Anda bisa menyimpan lokasi dengan mengucapkan simpan lokasi ini sebagai rumah."
-          );
-        } else {
-          const names = favoritesRef.current.map((f) => f.name).join(", ");
-          speak(
-            `Tempat favorit tersimpan: ${names}. Sebutkan pergi ke nama tempat tersebut untuk memulai rute.`
-          );
-        }
-        return;
-      }
-
-      // 5. Pengenalan objek kamera
-      if (
+        lower.includes("kenali objek") ||
         lower.includes("lihat depan") ||
-        lower.includes("ada apa") ||
-        lower.includes("kamera") ||
-        lower.includes("objek")
+        lower.includes("apa di depan") ||
+        lower.includes("baca objek")
       ) {
         await handleVisionCheck();
         return;
       }
 
-      // 6. Darurat SOS
+      // 5. SOS Darurat
       if (
         lower.includes("tolong") ||
         lower.includes("darurat") ||
@@ -666,7 +906,7 @@ export default function TwsVoiceCompanion({
         return;
       }
 
-      // 7. Pastikan pertanyaan lokasi saat ini tidak dianggap perintah rute
+      // 6. Pastikan pertanyaan lokasi saat ini tidak dianggap perintah rute
       const isAskingCurrentLocation =
         lower.includes("di mana") ||
         lower.includes("dimana") ||
@@ -676,13 +916,12 @@ export default function TwsVoiceCompanion({
         lower.includes("posisi sekarang") ||
         lower.includes("alamat sekarang");
 
-      // 8. Perintah rute / rekomendasi tempat (umum seperti "masjid" maupun spesifik / favorit)
+      // 7. Perintah rute / rekomendasi tempat
       const routeMatch = lower.match(
         /(?:rute ke|arah ke|pergi ke|tujuan ke|antar ke|mau ke|ingin ke|carikan|cari|ke)\s+(.+)/i
       );
       if (!isAskingCurrentLocation && routeMatch && routeMatch[1]) {
         const destName = routeMatch[1].trim();
-        // Cek apakah cocok dengan salah satu Favorite Place tersimpan
         const matchedFav = favoritesRef.current.find(
           (f) =>
             destName.includes(f.name.toLowerCase()) ||
@@ -692,7 +931,8 @@ export default function TwsVoiceCompanion({
         return;
       }
 
-      // 9. Tanya jawab umum & cek lokasi saat ini lewat Pandu AI
+      // 8. Tanya jawab umum & cek lokasi saat ini lewat Pandu AI
+      stopMicSafely();
       aiBusyRef.current = true;
       setAiBusy(true);
       try {
@@ -728,7 +968,7 @@ export default function TwsVoiceCompanion({
     },
     [
       stopAllVoiceAndWakeLock,
-      selectRecommendation,
+      startTurnByTurnNavigation,
       isOnline,
       gpsActive,
       coords,
@@ -737,7 +977,7 @@ export default function TwsVoiceCompanion({
       handleVisionCheck,
       onTriggerSos,
       requestRoute,
-      speak,
+      stopMicSafely,
       stickCode,
       stickUserName,
       battery,
@@ -745,12 +985,24 @@ export default function TwsVoiceCompanion({
       objekSekitar,
       edgeAi.label,
       destinationText,
+      speak,
     ]
   );
 
+  useEffect(() => {
+    processVoiceCommandRef.current = processVoiceCommand;
+  }, [processVoiceCommand]);
+
   const startMicListening = useCallback(() => {
     if (typeof window === "undefined") return;
-    if (isSpeakingRef.current || aiBusyRef.current) return;
+    if (
+      !twsActiveRef.current ||
+      isSpeakingRef.current ||
+      aiBusyRef.current ||
+      isMicRunningRef.current
+    ) {
+      return;
+    }
 
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionLike;
@@ -758,48 +1010,92 @@ export default function TwsVoiceCompanion({
     };
     const Rec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!Rec) {
-      speak("Browser ini belum mendukung mikrofon suara.", { stopAfter: true });
+      twsActiveRef.current = false;
+      setTwsActive(false);
+      setLastSpeechText("Browser ini belum mendukung mikrofon suara.");
       return;
-    }
-
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // ignore
     }
 
     const rec = new Rec();
     rec.lang = "id-ID";
+    rec.continuous = true;
     rec.interimResults = false;
     rec.maxAlternatives = 1;
 
-    let permissionDenied = false;
+    let fatalError = false;
+
+    rec.onstart = () => {
+      micStartedAtRef.current = Date.now();
+      isMicRunningRef.current = true;
+      setListening(true);
+    };
 
     rec.onresult = (ev) => {
-      const spoken = ev.results?.[0]?.[0]?.transcript || "";
-      setListening(false);
-      if (spoken) {
-        processVoiceCommand(spoken);
+      quickFailCountRef.current = 0;
+      const startIdx = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
+      for (let i = startIdx; i < ev.results.length; i++) {
+        const result = ev.results[i];
+        if (result?.isFinal === false) continue;
+        const spoken = result?.[0]?.transcript?.trim();
+        if (spoken) {
+          processVoiceCommandRef.current(spoken);
+          break;
+        }
       }
     };
 
     rec.onerror = (ev) => {
+      isMicRunningRef.current = false;
       setListening(false);
-      if (ev?.error === "not-allowed" || ev?.error === "service-not-allowed") {
-        permissionDenied = true;
+      const errCode = ev?.error || "";
+      if (
+        errCode === "not-allowed" ||
+        errCode === "service-not-allowed" ||
+        errCode === "audio-capture" ||
+        errCode === "network"
+      ) {
+        fatalError = true;
         twsActiveRef.current = false;
         setTwsActive(false);
+        clearRestartTimer();
         setLastSpeechText(
-          "Izin mikrofon ditolak browser. Izinkan mikrofon untuk memakai Mode Suara TWS."
+          errCode === "network"
+            ? "Koneksi layanan suara terputus. Periksa internet lalu ketuk Asisten Suara Pandu."
+            : "Izin mikrofon ditolak atau perangkat audio tidak tersedia. Izinkan mikrofon untuk memakai TWS."
         );
       }
     };
 
     rec.onend = () => {
+      isMicRunningRef.current = false;
       setListening(false);
-      // Always-on loop: selama belum bilang "Pandu berhenti", otomatis dengarkan lagi
+
+      if (intentionalStopRef.current) {
+        intentionalStopRef.current = false;
+        return;
+      }
+
+      if (fatalError) return;
+
+      const elapsed = Date.now() - micStartedAtRef.current;
+      if (elapsed < 1500) {
+        quickFailCountRef.current += 1;
+      } else {
+        quickFailCountRef.current = 0;
+      }
+
+      // Circuit breaker anti-kedip: hentikan loop jika gagal/putus < 1,5 detik sebanyak 3x
+      if (quickFailCountRef.current >= 3) {
+        twsActiveRef.current = false;
+        setTwsActive(false);
+        clearRestartTimer();
+        setLastSpeechText(
+          "Mikrofon TWS dihentikan otomatis karena koneksi suara tidak stabil. Ketuk dua kali Asisten Suara Pandu untuk mencoba lagi."
+        );
+        return;
+      }
+
       if (
-        !permissionDenied &&
         twsActiveRef.current &&
         !isSpeakingRef.current &&
         !aiBusyRef.current
@@ -809,22 +1105,23 @@ export default function TwsVoiceCompanion({
           if (
             twsActiveRef.current &&
             !isSpeakingRef.current &&
-            !aiBusyRef.current
+            !aiBusyRef.current &&
+            !isMicRunningRef.current
           ) {
             startMicRef.current();
           }
-        }, 500);
+        }, 450);
       }
     };
 
     recognitionRef.current = rec;
-    setListening(true);
     try {
       rec.start();
     } catch {
+      isMicRunningRef.current = false;
       setListening(false);
     }
-  }, [processVoiceCommand, speak, clearRestartTimer]);
+  }, [clearRestartTimer]);
 
   useEffect(() => {
     startMicRef.current = startMicListening;
@@ -849,9 +1146,11 @@ export default function TwsVoiceCompanion({
     lastHandledAksiTsRef.current = aksiTs;
 
     if (aksiTombol === "HOLD_VOICE_AI") {
+      quickFailCountRef.current = 0;
       twsActiveRef.current = true;
       setTwsActive(true);
       requestWakeLock();
+      playTwsChime();
       speak("Silakan bicara");
     } else if (aksiTombol === "SCAN_2X_FOTO") {
       handleVisionCheck();
@@ -872,6 +1171,7 @@ export default function TwsVoiceCompanion({
   useEffect(() => {
     return () => {
       twsActiveRef.current = false;
+      intentionalStopRef.current = true;
       clearRestartTimer();
       try {
         recognitionRef.current?.stop();
@@ -903,16 +1203,17 @@ export default function TwsVoiceCompanion({
     setFavNameInput("");
   }
 
-  // Tombol mulai bicara selalu mengaktifkan mode continuous talkback
-  function handleTalkButtonClick() {
+  function handleActivateTwsAssistant() {
+    quickFailCountRef.current = 0;
     twsActiveRef.current = true;
     setTwsActive(true);
     requestWakeLock();
-    speak("Silakan bicara");
+    playTwsChime();
+    speak("Asisten suara Pandu aktif. Silakan bicara.");
   }
 
   // ================= PANEL REKOMENDASI RUTE (SHARED) =================
-  const recommendationBlock =
+  const renderRecommendationsList = (useTalkback: boolean) =>
     recommendations.length > 0 ? (
       <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -921,116 +1222,408 @@ export default function TwsVoiceCompanion({
           </p>
           <button
             type="button"
-            onClick={() => setRecommendations([])}
-            className="text-[11px] font-bold underline text-neutral-600 dark:text-neutral-300 cursor-pointer"
+            onClick={() =>
+              useTalkback
+                ? handleTalkbackAction(
+                    "close-recs",
+                    "Tutup daftar rekomendasi rute.",
+                    () => setRecommendations([])
+                  )
+                : setRecommendations([])
+            }
+            className={`text-[11px] font-bold underline text-neutral-600 dark:text-neutral-300 cursor-pointer ${useTalkback ? ringClass("close-recs") : ""}`}
           >
             Tutup
           </button>
         </div>
 
-        <div className="space-y-2">
-          {recommendations.map((rec) => (
-            <div
-              key={`${rec.rank}-${rec.placeName}`}
-              className="rounded-xl border border-neutral-300 dark:border-neutral-700 p-3 space-y-2 bg-neutral-50 dark:bg-neutral-900"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-black dark:text-white">
-                    {rec.rank}. {rec.placeName}
-                  </p>
-                  <p className="text-[11px] text-neutral-600 dark:text-neutral-400 truncate">
-                    {rec.address}
-                  </p>
+        <div className="space-y-2.5">
+          {recommendations.map((rec) => {
+            const startId = `start-rec-${rec.rank}`;
+            const saveId = `save-rec-${rec.rank}`;
+            return (
+              <div
+                key={`${rec.rank}-${rec.placeName}`}
+                className="rounded-xl border-2 border-black dark:border-white p-3 space-y-2 bg-neutral-50 dark:bg-neutral-900"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold text-black dark:text-white">
+                      {rec.rank}. {rec.placeName}
+                    </p>
+                    <p className="text-xs text-neutral-700 dark:text-neutral-300 truncate">
+                      {rec.address}
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-black text-white dark:bg-white dark:text-black text-[11px] font-extrabold shrink-0">
+                    {rec.distLabel}
+                  </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-black text-white dark:bg-white dark:text-black text-[10px] font-extrabold shrink-0">
-                  {rec.distLabel}
-                </span>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-black dark:text-neutral-200">
-                <span>
-                  <i className="far fa-clock mr-1" />
-                  {rec.durationLabel}
-                </span>
-                <span>·</span>
-                <span>
-                  <i className="fas fa-shoe-prints mr-1" />±{rec.steps} langkah
-                </span>
-              </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-black dark:text-neutral-200">
+                  <span>
+                    <i className="far fa-clock mr-1" />
+                    {rec.durationLabel}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    <i className="fas fa-shoe-prints mr-1" />±{rec.steps} langkah
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => selectRecommendation(rec)}
-                  className="flex-1 h-8 rounded-lg bg-black text-white dark:bg-white dark:text-black text-[11px] font-bold cursor-pointer"
-                >
-                  Pilih Rute Ini
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    saveFavoritePlace(
-                      rec.placeName,
-                      rec.placeName.toLowerCase().includes("masjid")
-                        ? "Masjid"
-                        : rec.placeName.toLowerCase().includes("taman")
-                          ? "Taman"
-                          : rec.placeName.toLowerCase().includes("mall")
-                            ? "Mall"
-                            : "Lainnya",
-                      rec.destCoords,
-                      rec.address
-                    )
-                  }
-                  className="px-3 h-8 rounded-lg border border-black dark:border-white text-[11px] font-bold text-black dark:text-white cursor-pointer"
-                  title="Simpan ke Favorite Place"
-                >
-                  <i className="far fa-star mr-1" />
-                  Favorit
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      useTalkback
+                        ? handleTalkbackAction(
+                            startId,
+                            `Mulai navigasi ke ${rec.placeName}, jarak ${rec.distLabel}, perkiraan ${rec.durationLabel}. Ketuk dua kali untuk memulai.`,
+                            () => startTurnByTurnNavigation(rec)
+                          )
+                        : startTurnByTurnNavigation(rec)
+                    }
+                    className={`flex-1 min-h-[42px] px-3 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-extrabold cursor-pointer ${useTalkback ? ringClass(startId) : ""}`}
+                  >
+                    Mulai Navigasi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const doSave = () =>
+                        saveFavoritePlace(
+                          rec.placeName,
+                          inferCategory(rec.placeName),
+                          rec.destCoords,
+                          rec.address
+                        );
+                      if (useTalkback) {
+                        handleTalkbackAction(
+                          saveId,
+                          `Simpan ${rec.placeName} ke tempat favorit. Ketuk dua kali untuk menyimpan.`,
+                          doSave
+                        );
+                      } else {
+                        doSave();
+                      }
+                    }}
+                    className={`min-h-[42px] px-3 rounded-xl border-2 border-black dark:border-white text-xs font-extrabold text-black dark:text-white cursor-pointer ${useTalkback ? ringClass(saveId) : ""}`}
+                  >
+                    <i className="far fa-star mr-1" />
+                    Favorit
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     ) : null;
 
-  // ================= TOOLS FAVORITE PLACE (SHARED) =================
-  const favoritePlacesBlock = (
-    <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4 space-y-3">
-      <button
-        type="button"
-        onClick={() => setFavOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-      >
-        <span className="flex items-center gap-2 text-sm font-extrabold text-black dark:text-white">
-          <i className="fas fa-star text-xs" />
-          <span>Favorite Place ({favorites.length})</span>
-        </span>
-        <i
-          className={`fas ${favOpen ? "fa-chevron-up" : "fa-chevron-down"} text-xs text-black dark:text-white`}
-        />
-      </button>
+  // ================= MODE PENGGUNA: WEWALK + TALKBACK =================
+  if (isAccessible) {
+    const locationSummary = !isOnline
+      ? "Tongkat belum terhubung"
+      : !gpsActive
+        ? "Tongkat terhubung · Menunggu sinyal GPS"
+        : addressFull || `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`;
 
-      {favOpen && (
-        <div className="space-y-3 pt-1">
-          {/* Form Simpan Lokasi GPS Saat Ini */}
-          <form onSubmit={handleSaveCurrentGpsAsFavorite} className="space-y-2">
-            <div className="flex gap-2">
+    return (
+      <section
+        aria-label="Kontrol Suara Pandu TWS TalkBack"
+        className="w-full space-y-3.5"
+      >
+        {/* Bar Status Suara */}
+        <div className="rounded-2xl border-2 border-black dark:border-white bg-black text-white dark:bg-white dark:text-black p-4 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider">
+              Pandu TalkBack · TWS
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border border-white dark:border-black">
+              {aiBusy
+                ? "Memproses AI..."
+                : listening
+                  ? "Mic Aktif"
+                  : twsActive
+                    ? wakeLockActive
+                      ? "TWS Siaga"
+                      : "TWS Aktif"
+                    : "Mic Dijeda"}
+            </span>
+          </div>
+          <p
+            aria-live="polite"
+            className="text-sm font-bold leading-snug"
+          >
+            {aiBusy ? "Pandu AI sedang memproses permintaan Anda..." : lastSpeechText}
+          </p>
+        </div>
+
+        {/* LAYAR HOME */}
+        {screen === "home" && (
+          <div className="space-y-3">
+            {/* Kartu Lokasi Saya Saat Ini */}
+            <button
+              type="button"
+              onClick={() =>
+                handleTalkbackAction(
+                  "home-current-location",
+                  "Lokasi Saya Saat Ini. Ketuk dua kali untuk mendengar alamat posisi Anda sekarang.",
+                  handleCheckCurrentLocation
+                )
+              }
+              className={`w-full text-left rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4 flex items-center justify-between gap-3 cursor-pointer ${ringClass("home-current-location")}`}
+            >
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                  Lokasi Saya Saat Ini
+                </p>
+                <p className="text-sm font-extrabold text-black dark:text-white truncate">
+                  {locationSummary}
+                </p>
+              </div>
+              <i className="fas fa-location-dot text-xl text-black dark:text-white shrink-0" />
+            </button>
+
+            {/* Saklar Ada Apa di Sekitar Saya */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={aroundMeEnabled}
+              onClick={() =>
+                handleTalkbackAction(
+                  "home-around-me",
+                  `Saklar Ada Apa di Sekitar Saya, saat ini ${aroundMeEnabled ? "aktif" : "nonaktif"}. Ketuk dua kali untuk mengubah.`,
+                  handleToggleAroundMe
+                )
+              }
+              className={`w-full rounded-2xl border-2 border-black dark:border-white p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                aroundMeEnabled
+                  ? "bg-black text-white dark:bg-white dark:text-black"
+                  : "bg-white text-black dark:bg-black dark:text-white"
+              } ${ringClass("home-around-me")}`}
+            >
+              <div className="text-left">
+                <p className="text-sm font-extrabold">
+                  Ada Apa di Sekitar Saya?
+                </p>
+                <p className="text-xs opacity-80">
+                  {aroundMeEnabled
+                    ? `${edgeAi.label}${typeof jarakCm === "number" && isOnline ? ` · ${jarakCm} cm` : ""}`
+                    : "Ketuk 2x untuk aktifkan info sensor sekitar"}
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full border-2 border-current text-xs font-extrabold uppercase">
+                {aroundMeEnabled ? "ON" : "OFF"}
+              </span>
+            </button>
+
+            {/* Grid 2x2: Tempat Favorit, Navigasi, Kenali Objek, Jelajah */}
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  handleTalkbackAction(
+                    "grid-favorites",
+                    `Tempat Favorit, tersimpan ${favorites.length} lokasi. Ketuk dua kali untuk membuka.`,
+                    () => {
+                      setScreen("favorites");
+                      speak(
+                        `Layar Tempat Favorit. Terdapat ${favorites.length} lokasi tersimpan.`
+                      );
+                    }
+                  )
+                }
+                className={`min-h-[104px] rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white p-4 flex flex-col items-start justify-between text-left cursor-pointer ${ringClass("grid-favorites")}`}
+              >
+                <i className="fas fa-star text-2xl" />
+                <div>
+                  <p className="text-sm font-extrabold leading-tight">
+                    Tempat Favorit
+                  </p>
+                  <p className="text-[11px] font-bold opacity-75">
+                    {favorites.length} lokasi
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleTalkbackAction(
+                    "grid-navigation",
+                    "Navigasi. Ketuk dua kali untuk mencari rute tujuan pejalan kaki.",
+                    () => {
+                      setScreen("navigation");
+                      speak("Layar Navigasi. Ketik atau sebutkan tujuan Anda.");
+                    }
+                  )
+                }
+                className={`min-h-[104px] rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white p-4 flex flex-col items-start justify-between text-left cursor-pointer ${ringClass("grid-navigation")}`}
+              >
+                <i className="fas fa-route text-2xl" />
+                <div>
+                  <p className="text-sm font-extrabold leading-tight">
+                    Navigasi
+                  </p>
+                  <p className="text-[11px] font-bold opacity-75">
+                    {activeNav ? "Rute aktif" : "Cari tujuan"}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={aiBusy}
+                onClick={() =>
+                  handleTalkbackAction(
+                    "grid-vision",
+                    "Kenali Objek. Ketuk dua kali untuk memindai kamera depan tongkat.",
+                    handleVisionCheck
+                  )
+                }
+                className={`min-h-[104px] rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white p-4 flex flex-col items-start justify-between text-left cursor-pointer ${ringClass("grid-vision")}`}
+              >
+                <i className="fas fa-camera text-2xl" />
+                <div>
+                  <p className="text-sm font-extrabold leading-tight">
+                    Kenali Objek
+                  </p>
+                  <p className="text-[11px] font-bold opacity-75">
+                    Kamera AI
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleTalkbackAction(
+                    "grid-explore",
+                    "Jelajah. Ketuk dua kali untuk mencari tempat umum terdekat seperti masjid, taman, atau mall.",
+                    () => {
+                      setScreen("explore");
+                      speak("Layar Jelajah. Pilih kategori tempat terdekat.");
+                    }
+                  )
+                }
+                className={`min-h-[104px] rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white p-4 flex flex-col items-start justify-between text-left cursor-pointer ${ringClass("grid-explore")}`}
+              >
+                <i className="fas fa-compass text-2xl" />
+                <div>
+                  <p className="text-sm font-extrabold leading-tight">
+                    Jelajah
+                  </p>
+                  <p className="text-[11px] font-bold opacity-75">
+                    Tempat sekitar
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            {activeNav && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleTalkbackAction(
+                    "resume-active-nav",
+                    `Lanjutkan navigasi aktif ke ${activeNav.placeName}. Ketuk dua kali untuk membuka.`,
+                    () => setScreen("active-nav")
+                  )
+                }
+                className={`w-full min-h-[56px] px-4 rounded-2xl border-2 border-black dark:border-white bg-neutral-100 dark:bg-neutral-900 text-black dark:text-white font-extrabold text-sm flex items-center justify-between cursor-pointer ${ringClass("resume-active-nav")}`}
+              >
+                <span>Navigasi Aktif: {activeNav.placeName}</span>
+                <i className="fas fa-arrow-right" />
+              </button>
+            )}
+
+            {/* Tombol Asisten Suara Pandu (TWS) */}
+            <button
+              type="button"
+              disabled={aiBusy}
+              onClick={() =>
+                handleTalkbackAction(
+                  "home-tws-assistant",
+                  "Asisten Suara Pandu TWS. Ketuk dua kali untuk berbicara atau mengaktifkan mikrofon terus-menerus.",
+                  handleActivateTwsAssistant
+                )
+              }
+              className={`w-full min-h-[68px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white bg-black text-white dark:bg-white dark:text-black font-extrabold text-base flex items-center justify-between gap-3 cursor-pointer ${ringClass("home-tws-assistant")}`}
+            >
+              <span className="flex items-center gap-3 text-left">
+                <i
+                  className={`fas ${listening ? "fa-microphone-lines fa-pulse" : "fa-headphones"} text-xl shrink-0`}
+                />
+                <span>Asisten Suara Pandu (TWS)</span>
+              </span>
+              <span className="text-xs font-extrabold uppercase">
+                {listening ? "ON" : "id-ID"}
+              </span>
+            </button>
+
+            {/* Tombol Kirim SOS Darurat */}
+            <button
+              type="button"
+              onClick={() =>
+                handleTalkbackAction(
+                  "home-sos",
+                  "Kirim SOS Darurat. Ketuk dua kali untuk mengirim sinyal darurat ke keluarga.",
+                  () => {
+                    onTriggerSos?.();
+                    speak("Sinyal darurat SOS telah dikirim ke keluarga.");
+                  }
+                )
+              }
+              className={`w-full min-h-[68px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white bg-white text-black dark:bg-black dark:text-white font-extrabold text-base flex items-center justify-between gap-3 cursor-pointer ${ringClass("home-sos")}`}
+            >
+              <span className="flex items-center gap-3 text-left">
+                <i className="fas fa-triangle-exclamation text-xl shrink-0" />
+                <span>Kirim SOS Darurat</span>
+              </span>
+              <span className="text-xs font-extrabold uppercase">SOS</span>
+            </button>
+          </div>
+        )}
+
+        {/* LAYAR TEMPAT FAVORIT */}
+        {screen === "favorites" && (
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() =>
+                handleTalkbackAction(
+                  "fav-back-home",
+                  "Kembali ke Beranda. Ketuk dua kali untuk kembali.",
+                  () => setScreen("home")
+                )
+              }
+              className={`w-full min-h-[48px] px-4 rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer ${ringClass("fav-back-home")}`}
+            >
+              <i className="fas fa-arrow-left" />
+              <span>Kembali ke Beranda</span>
+            </button>
+
+            <form
+              onSubmit={handleSaveCurrentGpsAsFavorite}
+              className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4 space-y-2.5"
+            >
+              <p className="text-xs font-extrabold uppercase tracking-wider text-black dark:text-white">
+                Simpan Lokasi GPS Saat Ini
+              </p>
               <input
                 type="text"
                 value={favNameInput}
                 onChange={(e) => setFavNameInput(e.target.value)}
-                placeholder="Nama tempat (mis: Rumah, Taman, Mall)"
-                className="flex-1 h-9 px-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs text-black dark:text-white focus:outline-none"
+                placeholder="Nama tempat (mis: Rumah, Masjid)"
+                className="w-full h-11 px-3 rounded-xl border-2 border-black dark:border-white bg-white dark:bg-black text-sm font-bold text-black dark:text-white"
               />
               <select
                 value={favCategoryInput}
                 onChange={(e) =>
                   setFavCategoryInput(e.target.value as FavoriteCategory)
                 }
-                className="h-9 px-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-bold text-black dark:text-white"
+                className="w-full h-11 px-3 rounded-xl border-2 border-black dark:border-white bg-white dark:bg-black text-sm font-bold text-black dark:text-white"
               >
                 <option value="Rumah">Rumah</option>
                 <option value="Taman">Taman</option>
@@ -1038,241 +1631,494 @@ export default function TwsVoiceCompanion({
                 <option value="Masjid">Masjid</option>
                 <option value="Lainnya">Lainnya</option>
               </select>
-            </div>
-            <button
-              type="submit"
-              className="w-full h-9 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-bold cursor-pointer"
-            >
-              <i className="fas fa-location-dot mr-1.5" />
-              Simpan Lokasi GPS Saat Ini
-            </button>
-          </form>
+              <button
+                type="submit"
+                className="w-full min-h-[48px] rounded-xl bg-black text-white dark:bg-white dark:text-black text-sm font-extrabold cursor-pointer"
+              >
+                <i className="fas fa-location-dot mr-2" />
+                Simpan Lokasi Ini
+              </button>
+            </form>
 
-          {/* Daftar Tempat Favorit */}
-          {favorites.length === 0 ? (
-            <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-snug">
-              Belum ada tempat favorit. Simpan lokasi GPS saat ini, simpan dari
-              rekomendasi rute, atau ucapkan &quot;simpan lokasi ini sebagai
-              rumah&quot;.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {favorites.map((fav) => (
-                <div
-                  key={fav.id}
-                  className="rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2.5 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <i
-                      className={`fas ${getCategoryIcon(fav.category)} text-xs text-black dark:text-white mt-1 shrink-0`}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-black dark:text-white truncate">
-                        {fav.name}
-                      </p>
-                      <p className="text-[10px] text-neutral-600 dark:text-neutral-400 truncate">
-                        {fav.address}
-                      </p>
+            {favorites.length === 0 ? (
+              <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4 text-sm font-bold text-black dark:text-white">
+                Belum ada tempat favorit tersimpan.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {favorites.map((fav) => {
+                  const goId = `fav-go-${fav.id}`;
+                  const delId = `fav-del-${fav.id}`;
+                  return (
+                    <div
+                      key={fav.id}
+                      className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4 space-y-2.5"
+                    >
+                      <div className="flex items-start gap-3">
+                        <i
+                          className={`fas ${getCategoryIcon(fav.category)} text-lg text-black dark:text-white mt-0.5`}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-extrabold text-black dark:text-white">
+                            {fav.name} ({fav.category})
+                          </p>
+                          <p className="text-xs text-neutral-700 dark:text-neutral-300 truncate">
+                            {fav.address}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={aiBusy}
+                          onClick={() =>
+                            handleTalkbackAction(
+                              goId,
+                              `Pergi ke ${fav.name}. Ketuk dua kali untuk memulai rute.`,
+                              () => requestRoute(fav.name, fav)
+                            )
+                          }
+                          className={`flex-1 min-h-[44px] rounded-xl bg-black text-white dark:bg-white dark:text-black text-sm font-extrabold cursor-pointer ${ringClass(goId)}`}
+                        >
+                          Pergi
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleTalkbackAction(
+                              delId,
+                              `Hapus tempat favorit ${fav.name}. Ketuk dua kali untuk menghapus.`,
+                              () => deleteFavoritePlace(fav.id)
+                            )
+                          }
+                          className={`min-h-[44px] px-4 rounded-xl border-2 border-black dark:border-white text-black dark:text-white text-sm font-extrabold cursor-pointer ${ringClass(delId)}`}
+                        >
+                          Hapus
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => requestRoute(fav.name, fav)}
-                      disabled={aiBusy}
-                      className="px-2.5 h-7 rounded-lg bg-black text-white dark:bg-white dark:text-black text-[10px] font-bold cursor-pointer"
-                    >
-                      Rute
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteFavoritePlace(fav.id)}
-                      aria-label={`Hapus ${fav.name}`}
-                      className="w-7 h-7 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs flex items-center justify-center cursor-pointer"
-                    >
-                      <i className="fas fa-xmark" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-
-  if (variant === "accessible") {
-    return (
-      <section
-        aria-label="Kontrol Suara Pandu TWS"
-        className="w-full space-y-4"
-      >
-        {/* Status Banner */}
-        <div className="rounded-3xl border-2 border-black dark:border-white bg-white dark:bg-black p-5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-black dark:text-white">
-              Mode Pengguna · TWS
-            </span>
-            <span className="px-3 py-1 rounded-full text-xs font-bold border border-black dark:border-white text-black dark:text-white">
-              {twsActive
-                ? listening
-                  ? "Talkback Mendengarkan"
-                  : wakeLockActive
-                    ? "Talkback Selalu Aktif"
-                    : "TWS Aktif"
-                : isOnline
-                  ? "Tongkat Terhubung"
-                  : "Menunggu Tongkat"}
-            </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          <p
-            aria-live="polite"
-            className="text-base font-bold leading-snug text-black dark:text-white"
-          >
-            {aiBusy ? "Pandu AI sedang memproses..." : lastSpeechText}
-          </p>
-        </div>
+        )}
 
-        {/* Daftar Rekomendasi Rute jika tersedia */}
-        {recommendationBlock}
+        {/* LAYAR NAVIGASI & JELAJAH */}
+        {(screen === "navigation" || screen === "explore") && (
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() =>
+                handleTalkbackAction(
+                  "nav-back-home",
+                  "Kembali ke Beranda. Ketuk dua kali untuk kembali.",
+                  () => setScreen("home")
+                )
+              }
+              className={`w-full min-h-[48px] px-4 rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer ${ringClass("nav-back-home")}`}
+            >
+              <i className="fas fa-arrow-left" />
+              <span>Kembali ke Beranda</span>
+            </button>
 
-        {/* Extra-Large High-Contrast Action Buttons */}
-        <div className="grid grid-cols-1 gap-3">
-          <button
-            type="button"
-            onClick={() =>
-              twsActive ? stopAllVoiceAndWakeLock(true) : activateTwsMode()
-            }
-            className={`w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white font-extrabold text-base flex items-center justify-between gap-3 transition-colors cursor-pointer ${twsActive
-                ? "bg-black text-white dark:bg-white dark:text-black"
-                : "bg-white text-black dark:bg-black dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900"
-              }`}
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i className="fas fa-headphones text-xl shrink-0" />
-              <span>
-                {twsActive
-                  ? "Mode TWS & Talkback Aktif (Bilang 'Pandu Berhenti')"
-                  : "Aktifkan Mode Suara TWS (Always-On Talkback)"}
-              </span>
-            </span>
-            <i
-              className={`fas ${twsActive ? "fa-stop-circle" : "fa-play-circle"} text-xl shrink-0`}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleTalkButtonClick}
-            disabled={aiBusy}
-            className="w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white bg-black text-white dark:bg-white dark:text-black hover:opacity-90 font-extrabold text-base flex items-center justify-between gap-3 transition-colors cursor-pointer"
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i
-                className={`fas ${listening ? "fa-waveform-lines fa-pulse" : "fa-microphone"} text-xl shrink-0`}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (navSearchQuery.trim()) {
+                  requestRoute(navSearchQuery.trim());
+                }
+              }}
+              className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4 space-y-2.5"
+            >
+              <p className="text-xs font-extrabold uppercase tracking-wider text-black dark:text-white">
+                {screen === "explore"
+                  ? "Jelajah Tempat Sekitar"
+                  : "Cari Tujuan Pejalan Kaki"}
+              </p>
+              <input
+                type="text"
+                value={navSearchQuery}
+                onChange={(e) => setNavSearchQuery(e.target.value)}
+                placeholder="Cari masjid, taman, mall, atau alamat..."
+                className="w-full h-11 px-3 rounded-xl border-2 border-black dark:border-white bg-white dark:bg-black text-sm font-bold text-black dark:text-white"
               />
-              <span>
-                {listening
-                  ? "Talkback Aktif — Mendengarkan..."
-                  : "Bicara ke Pandu AI (Mic TWS)"}
-              </span>
-            </span>
-            <span className="text-xs font-bold uppercase tracking-wider shrink-0">
-              {twsActive ? "ON" : "id-ID"}
-            </span>
-          </button>
+              <button
+                type="submit"
+                disabled={aiBusy || !navSearchQuery.trim()}
+                className="w-full min-h-[48px] rounded-xl bg-black text-white dark:bg-white dark:text-black text-sm font-extrabold cursor-pointer"
+              >
+                {aiBusy ? "Mencari Rute..." : "Cari Rute Terdekat"}
+              </button>
+            </form>
 
-          <button
-            type="button"
-            onClick={handleVisionCheck}
-            disabled={aiBusy}
-            className="w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white bg-white text-black dark:bg-black dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 font-extrabold text-base flex items-center justify-between gap-3 transition-colors cursor-pointer"
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i className="fas fa-camera text-xl shrink-0" />
-              <span>Kenali Objek Depan (Kamera)</span>
-            </span>
-            <i className="fas fa-eye text-lg shrink-0" />
-          </button>
+            {screen === "explore" && (
+              <div className="grid grid-cols-2 gap-2.5">
+                {["Masjid", "Taman", "Mall", "Rumah Sakit"].map((cat) => {
+                  const catId = `explore-cat-${cat}`;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      disabled={aiBusy}
+                      onClick={() =>
+                        handleTalkbackAction(
+                          catId,
+                          `Cari ${cat} terdekat. Ketuk dua kali untuk mencari.`,
+                          () => {
+                            setNavSearchQuery(cat);
+                            requestRoute(cat);
+                          }
+                        )
+                      }
+                      className={`min-h-[52px] rounded-xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white text-sm font-extrabold cursor-pointer ${ringClass(catId)}`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-          <button
-            type="button"
-            onClick={() => {
-              onTriggerSos?.();
-              speak("Sinyal darurat SOS telah dikirim ke keluarga.");
-            }}
-            className="w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white bg-black text-white dark:bg-white dark:text-black font-extrabold text-base flex items-center justify-between gap-3 cursor-pointer"
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i className="fas fa-triangle-exclamation text-xl shrink-0" />
-              <span>Kirim SOS</span>
-            </span>
-            <span className="text-xs font-extrabold uppercase tracking-wider shrink-0">
-              DARURAT
-            </span>
-          </button>
-        </div>
+            {renderRecommendationsList(true)}
+          </div>
+        )}
 
-        {/* Tools Favorite Place */}
-        {favoritePlacesBlock}
+        {/* LAYAR NAVIGASI AKTIF (TURN-BY-TURN) */}
+        {screen === "active-nav" && activeNav && activeNavMetrics && (
+          <div className="space-y-3">
+            <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+                    Navigasi Turn-by-Turn
+                  </p>
+                  <p className="text-base font-extrabold text-black dark:text-white">
+                    {activeNav.placeName}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-black text-white dark:bg-white dark:text-black text-xs font-extrabold">
+                  {activeNavMetrics.progressPct}%
+                </span>
+              </div>
+
+              <div className="w-full h-3 rounded-full border border-black dark:border-white overflow-hidden">
+                <div
+                  className="h-full bg-black dark:bg-white transition-all"
+                  style={{ width: `${activeNavMetrics.progressPct}%` }}
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-black dark:border-white p-2">
+                  <p className="text-[10px] font-bold uppercase opacity-75">
+                    Sisa Jarak
+                  </p>
+                  <p className="text-xs font-extrabold text-black dark:text-white">
+                    {activeNavMetrics.distLabel}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-black dark:border-white p-2">
+                  <p className="text-[10px] font-bold uppercase opacity-75">
+                    Waktu
+                  </p>
+                  <p className="text-xs font-extrabold text-black dark:text-white">
+                    {activeNavMetrics.durationLabel}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-black dark:border-white p-2">
+                  <p className="text-[10px] font-bold uppercase opacity-75">
+                    Langkah
+                  </p>
+                  <p className="text-xs font-extrabold text-black dark:text-white">
+                    ±{activeNavMetrics.steps}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-black text-white dark:bg-white dark:text-black p-3.5 space-y-1">
+                <p className="text-[11px] font-bold uppercase opacity-80">
+                  Langkah {activeNav.currentStepIdx + 1} dari{" "}
+                  {activeNav.directions.length}
+                </p>
+                <p className="text-sm font-extrabold leading-snug">
+                  {activeNavMetrics.arrived
+                    ? `Anda telah tiba di ${activeNav.placeName}.`
+                    : activeNav.directions[activeNav.currentStepIdx]
+                        ?.instruction || "Ikuti jalur pejalan kaki."}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  handleTalkbackAction(
+                    "nav-repeat-voice",
+                    "Ulangi suara instruksi saat ini. Ketuk dua kali untuk memutar.",
+                    () => {
+                      const msg =
+                        activeNav.directions[activeNav.currentStepIdx]
+                          ?.instruction || "Ikuti jalur pejalan kaki.";
+                      speak(msg);
+                    }
+                  )
+                }
+                className={`min-h-[52px] rounded-xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white text-xs font-extrabold cursor-pointer ${ringClass("nav-repeat-voice")}`}
+              >
+                Ulangi Suara
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleTalkbackAction(
+                    "nav-next-step",
+                    "Langkah berikutnya. Ketuk dua kali untuk lanjut ke instruksi belokan selanjutnya.",
+                    () => {
+                      const nextIdx = Math.min(
+                        activeNav.directions.length - 1,
+                        activeNav.currentStepIdx + 1
+                      );
+                      setActiveNav((prev) =>
+                        prev ? { ...prev, currentStepIdx: nextIdx } : null
+                      );
+                      speak(
+                        activeNav.directions[nextIdx]?.instruction ||
+                          "Anda mendekati tujuan."
+                      );
+                    }
+                  )
+                }
+                className={`min-h-[52px] rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-extrabold cursor-pointer ${ringClass("nav-next-step")}`}
+              >
+                Langkah Berikutnya
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                handleTalkbackAction(
+                  "nav-all-steps",
+                  "Lihat semua langkah tersisa. Ketuk dua kali untuk membuka atau menutup daftar langkah.",
+                  () => setShowAllSteps((v) => !v)
+                )
+              }
+              className={`w-full min-h-[48px] rounded-xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white text-xs font-extrabold cursor-pointer ${ringClass("nav-all-steps")}`}
+            >
+              {showAllSteps
+                ? "Sembunyikan Semua Langkah"
+                : "Lihat Semua Langkah Tersisa"}
+            </button>
+
+            {showAllSteps && (
+              <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-3.5 space-y-2">
+                {activeNav.directions
+                  .slice(activeNav.currentStepIdx)
+                  .map((step, idx) => (
+                    <p
+                      key={`${idx}-${step.instruction}`}
+                      className="text-xs font-bold text-black dark:text-white border-b border-neutral-200 dark:border-neutral-800 pb-1.5 last:border-b-0"
+                    >
+                      {activeNav.currentStepIdx + idx + 1}. {step.instruction}
+                    </p>
+                  ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                handleTalkbackAction(
+                  "nav-end",
+                  "Akhiri navigasi. Ketuk dua kali untuk menghentikan navigasi dan kembali ke beranda.",
+                  () => {
+                    setActiveNav(null);
+                    setScreen("home");
+                    speak("Navigasi diakhiri. Kembali ke beranda.");
+                  }
+                )
+              }
+              className={`w-full min-h-[52px] rounded-xl border-2 border-black dark:border-white bg-black text-white dark:bg-white dark:text-black text-sm font-extrabold cursor-pointer ${ringClass("nav-end")}`}
+            >
+              Akhiri Navigasi
+            </button>
+          </div>
+        )}
       </section>
     );
   }
 
-  // Compact variant for Mode Keluarga
+  // ================= MODE KELUARGA (COMPACT) =================
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-[#f3efe4] dark:bg-zinc-800/80 border border-[#e8e2d2] dark:border-zinc-700/60 p-3.5 space-y-2.5">
+      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <i className="fas fa-headphones text-xs text-[#1b2028] dark:text-[#e7dec8]" />
-            <span className="text-xs font-extrabold text-[#1b2028] dark:text-white">
-              Uji Suara TWS &amp; Pandu AI
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-full bg-black text-white dark:bg-white dark:text-black flex items-center justify-center text-xs">
+              <i className="fas fa-headphones" />
             </span>
+            <div>
+              <p className="text-xs font-extrabold text-black dark:text-white">
+                Asisten Suara Pandu (TWS)
+              </p>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                {listening
+                  ? "Mendengarkan perintah suara..."
+                  : twsActive
+                    ? "Siaga suara aktif"
+                    : "Ketuk tombol untuk mulai bicara"}
+              </p>
+            </div>
           </div>
-          <span className="text-[10px] font-bold text-[#5b616e] dark:text-zinc-400">
-            {twsActive
-              ? listening
-                ? "Dengar ON"
-                : "Talkback ON"
-              : "Standby"}
-          </span>
+
+          {twsActive && (
+            <button
+              type="button"
+              onClick={() => stopAllVoiceAndWakeLock(true)}
+              className="px-2.5 h-7 rounded-lg border border-neutral-300 dark:border-neutral-700 text-[11px] font-bold text-black dark:text-white cursor-pointer"
+            >
+              Jeda
+            </button>
+          )}
         </div>
 
-        <p className="text-[11px] text-[#4e535e] dark:text-zinc-300 leading-snug line-clamp-2">
-          {aiBusy ? "Memproses..." : lastSpeechText}
+        <p
+          aria-live="polite"
+          className="text-xs font-medium text-neutral-700 dark:text-neutral-300 leading-relaxed"
+        >
+          {aiBusy ? "Pandu AI sedang memproses..." : lastSpeechText}
         </p>
 
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() =>
-              twsActive ? stopAllVoiceAndWakeLock(true) : activateTwsMode()
-            }
-            className="h-8 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-[10px] font-bold cursor-pointer"
+            disabled={aiBusy}
+            onClick={handleActivateTwsAssistant}
+            className="flex-1 h-9 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
           >
-            {twsActive ? "Stop TWS" : "Aktifkan TWS"}
+            <i
+              className={`fas ${listening ? "fa-microphone-lines fa-pulse" : "fa-microphone"}`}
+            />
+            <span>{listening ? "Mendengarkan..." : "Bicara ke Pandu AI"}</span>
           </button>
+
           <button
             type="button"
-            onClick={handleTalkButtonClick}
-            className="h-8 rounded-xl bg-white dark:bg-zinc-900 border border-[#e0d9c8] dark:border-zinc-700 text-[#1b2028] dark:text-white text-[10px] font-bold cursor-pointer"
-          >
-            {listening ? "Dengar..." : "Mic AI"}
-          </button>
-          <button
-            type="button"
+            disabled={aiBusy}
             onClick={handleVisionCheck}
-            className="h-8 rounded-xl bg-white dark:bg-zinc-900 border border-[#e0d9c8] dark:border-zinc-700 text-[#1b2028] dark:text-white text-[10px] font-bold cursor-pointer"
+            className="h-9 px-3 rounded-xl border border-neutral-300 dark:border-neutral-700 text-xs font-bold text-black dark:text-white cursor-pointer"
+            title="Kenali Objek Depan"
           >
-            Scan Vision
+            <i className="fas fa-camera mr-1.5" />
+            Kamera AI
           </button>
         </div>
       </div>
 
-      {recommendationBlock}
-      {favoritePlacesBlock}
+      {renderRecommendationsList(false)}
+
+      {/* Favorite Place Compact */}
+      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black p-4 space-y-3">
+        <button
+          type="button"
+          onClick={() => setFavOpen((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <span className="flex items-center gap-2 text-xs font-extrabold text-black dark:text-white">
+            <i className="fas fa-star" />
+            <span>Tempat Favorit ({favorites.length})</span>
+          </span>
+          <i
+            className={`fas ${favOpen ? "fa-chevron-up" : "fa-chevron-down"} text-xs text-black dark:text-white`}
+          />
+        </button>
+
+        {favOpen && (
+          <div className="space-y-3 pt-1">
+            <form onSubmit={handleSaveCurrentGpsAsFavorite} className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={favNameInput}
+                  onChange={(e) => setFavNameInput(e.target.value)}
+                  placeholder="Nama tempat (mis: Rumah, Taman, Mall)"
+                  className="flex-1 h-9 px-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs text-black dark:text-white focus:outline-none"
+                />
+                <select
+                  value={favCategoryInput}
+                  onChange={(e) =>
+                    setFavCategoryInput(e.target.value as FavoriteCategory)
+                  }
+                  className="h-9 px-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-bold text-black dark:text-white"
+                >
+                  <option value="Rumah">Rumah</option>
+                  <option value="Taman">Taman</option>
+                  <option value="Mall">Mall</option>
+                  <option value="Masjid">Masjid</option>
+                  <option value="Lainnya">Lainnya</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="w-full h-9 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-bold cursor-pointer"
+              >
+                <i className="fas fa-location-dot mr-1.5" />
+                Simpan Lokasi GPS Saat Ini
+              </button>
+            </form>
+
+            {favorites.length === 0 ? (
+              <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-snug">
+                Belum ada tempat favorit tersimpan.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {favorites.map((fav) => (
+                  <div
+                    key={fav.id}
+                    className="rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <i
+                        className={`fas ${getCategoryIcon(fav.category)} text-xs text-black dark:text-white mt-1 shrink-0`}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-black dark:text-white truncate">
+                          {fav.name}
+                        </p>
+                        <p className="text-[10px] text-neutral-600 dark:text-neutral-400 truncate">
+                          {fav.address}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => requestRoute(fav.name, fav)}
+                        disabled={aiBusy}
+                        className="px-2.5 h-7 rounded-lg bg-black text-white dark:bg-white dark:text-black text-[10px] font-bold cursor-pointer"
+                      >
+                        Pergi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteFavoritePlace(fav.id)}
+                        aria-label={`Hapus ${fav.name}`}
+                        className="w-7 h-7 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs flex items-center justify-center cursor-pointer"
+                      >
+                        <i className="fas fa-xmark" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

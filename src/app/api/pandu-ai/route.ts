@@ -7,6 +7,13 @@ interface Coords {
   lng: number;
 }
 
+interface DirectionStep {
+  instruction: string;
+  distanceM: number;
+  distLabel: string;
+  location?: Coords;
+}
+
 interface RouteRecommendation {
   rank: number;
   placeName: string;
@@ -18,6 +25,7 @@ interface RouteRecommendation {
   durationLabel: string;
   steps: number;
   firstStepText: string;
+  directions: DirectionStep[];
 }
 
 interface PanduAiRequest {
@@ -94,6 +102,69 @@ function cleanPlaceParts(displayName: string): string[] {
     .filter((p) => p.length > 0 && !/^\d+[a-zA-Z]?$/.test(p));
 }
 
+function translateOsrmStep(step: {
+  distance?: number;
+  name?: string;
+  maneuver?: {
+    type?: string;
+    modifier?: string;
+    location?: [number, number];
+  };
+}): DirectionStep {
+  const distM = Math.max(1, Math.round(step.distance || 0));
+  const distLabel = formatDistanceLabel(distM);
+  const street = (step.name || "").trim();
+  const streetSuffix = street ? ` ke ${street}` : "";
+  const onStreetSuffix = street ? ` di ${street}` : "";
+  const type = (step.maneuver?.type || "").toLowerCase();
+  const mod = (step.maneuver?.modifier || "").toLowerCase();
+
+  const modMap: Record<string, string> = {
+    left: "Belok kiri",
+    "slight left": "Serong kiri",
+    "sharp left": "Belok tajam ke kiri",
+    right: "Belok kanan",
+    "slight right": "Serong kanan",
+    "sharp right": "Belok tajam ke kanan",
+    uturn: "Putar balik",
+    straight: "Lurus terus",
+  };
+
+  let actionText = "Ikuti jalur pejalan kaki";
+  if (type === "depart") {
+    actionText = `Mulai berjalan${onStreetSuffix}`;
+  } else if (type === "arrive") {
+    actionText = `Anda telah tiba di tujuan${street ? ` (${street})` : ""}`;
+  } else if (type === "roundabout" || type === "rotary") {
+    actionText = `Masuk bundaran lalu ${modMap[mod]?.toLowerCase() || "lanjutkan"}${streetSuffix}`;
+  } else if (type === "new name" || type === "continue") {
+    actionText =
+      mod && mod !== "straight" && modMap[mod]
+        ? `${modMap[mod]}${streetSuffix}`
+        : `Lanjutkan berjalan${onStreetSuffix}`;
+  } else if (modMap[mod]) {
+    actionText = `${modMap[mod]}${streetSuffix}`;
+  } else if (street) {
+    actionText = `Ikuti jalur${onStreetSuffix}`;
+  }
+
+  const instruction =
+    type === "arrive" ? actionText : `${actionText} sejauh ${distLabel}.`;
+
+  const loc = step.maneuver?.location;
+  const location =
+    Array.isArray(loc) && loc.length >= 2
+      ? { lat: loc[1], lng: loc[0] }
+      : undefined;
+
+  return {
+    instruction,
+    distanceM: distM,
+    distLabel,
+    location,
+  };
+}
+
 async function getWalkingMetrics(
   origin: Coords,
   dest: Coords
@@ -104,9 +175,11 @@ async function getWalkingMetrics(
   distLabel: string;
   durationLabel: string;
   firstStepText: string;
+  directions: DirectionStep[];
 }> {
   let distanceM = Math.max(10, Math.round(haversineMeters(origin, dest) * 1.25));
-  let firstStepText = "Ikuti jalur pejalan kaki di depan Anda.";
+  let durationSec = Math.round(distanceM / 1.25);
+  let directions: DirectionStep[] = [];
 
   try {
     const osrmRes = await fetch(
@@ -119,7 +192,13 @@ async function getWalkingMetrics(
           duration: number;
           legs?: Array<{
             steps?: Array<{
+              distance?: number;
               name?: string;
+              maneuver?: {
+                type?: string;
+                modifier?: string;
+                location?: [number, number];
+              };
             }>;
           }>;
         }>;
@@ -127,9 +206,12 @@ async function getWalkingMetrics(
       const best = osrmData.routes?.[0];
       if (best && typeof best.distance === "number" && best.distance > 0) {
         distanceM = Math.round(best.distance);
-        const firstStep = best.legs?.[0]?.steps?.[0];
-        if (firstStep?.name) {
-          firstStepText = `Mulai berjalan di ${firstStep.name}.`;
+        if (typeof best.duration === "number" && best.duration > 0) {
+          durationSec = Math.round(best.duration);
+        }
+        const rawSteps = best.legs?.[0]?.steps || [];
+        if (rawSteps.length > 0) {
+          directions = rawSteps.map(translateOsrmStep);
         }
       }
     }
@@ -137,7 +219,19 @@ async function getWalkingMetrics(
     // Gunakan estimasi jarak fallback
   }
 
-  const durationMin = Math.max(1, Math.round(distanceM / 75));
+  if (directions.length === 0) {
+    directions = [
+      {
+        instruction: `Ikuti jalur pejalan kaki menuju tujuan sejauh ${formatDistanceLabel(distanceM)}.`,
+        distanceM,
+        distLabel: formatDistanceLabel(distanceM),
+        location: dest,
+      },
+    ];
+  }
+
+  const firstStepText = directions[0].instruction;
+  const durationMin = Math.max(1, Math.round(Math.max(distanceM / 75, durationSec / 60)));
   const steps = estimateSteps(distanceM);
 
   return {
@@ -147,6 +241,7 @@ async function getWalkingMetrics(
     distLabel: formatDistanceLabel(distanceM),
     durationLabel: formatDurationLabel(durationMin),
     firstStepText,
+    directions,
   };
 }
 
@@ -260,6 +355,8 @@ export async function POST(req: Request) {
 
       // Wajib memiliki koordinat GPS aktif dari tongkat
       if (
+        body.telemetry?.isOnline === false ||
+        body.telemetry?.gpsActive === false ||
         !body.coords ||
         typeof body.coords.lat !== "number" ||
         typeof body.coords.lng !== "number" ||
@@ -384,9 +481,9 @@ export async function POST(req: Request) {
         });
       }
 
-      // Urutkan terdekat ke terjauh, ambil maksimal 4 rekomendasi
+      // Urutkan terdekat ke terjauh, ambil maksimal 5 rekomendasi
       candidates.sort((a, b) => a.straightM - b.straightM);
-      const topCandidates = candidates.slice(0, 4);
+      const topCandidates = candidates.slice(0, 5);
 
       // Hitung rute jalan kaki real untuk masing-masing kandidat
       const enriched = await Promise.all(
