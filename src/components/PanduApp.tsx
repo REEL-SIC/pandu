@@ -1182,6 +1182,7 @@ export default function PanduApp() {
                           jarakCm={jarakCm}
                           fotoUrl={fotoUrl}
                           objekSekitar={objekSekitar}
+                          addressFull={addressFull}
                           destinationText={destinationText}
                           edgeAi={edgeAi}
                           aksiTombol={aksiTombol}
@@ -1319,6 +1320,7 @@ export default function PanduApp() {
                           jarakCm={jarakCm}
                           fotoUrl={fotoUrl}
                           objekSekitar={objekSekitar}
+                          addressFull={addressFull}
                           destinationText={destinationText}
                           edgeAi={edgeAi}
                           aksiTombol={aksiTombol}
@@ -1887,6 +1889,7 @@ export default function PanduApp() {
                     jarakCm={jarakCm}
                     fotoUrl={fotoUrl}
                     objekSekitar={objekSekitar}
+                    addressFull={addressFull}
                     destinationText={destinationText}
                     edgeAi={edgeAi}
                     aksiTombol={aksiTombol}

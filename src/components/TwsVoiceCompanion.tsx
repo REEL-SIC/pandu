@@ -14,6 +14,7 @@ interface TwsVoiceCompanionProps {
   jarakCm: number | null;
   fotoUrl: string | null;
   objekSekitar: string;
+  addressFull?: string | null;
   destinationText: string | null;
   edgeAi: EdgeAiPrediction;
   aksiTombol?: string;
@@ -59,6 +60,7 @@ export default function TwsVoiceCompanion({
   jarakCm,
   fotoUrl,
   objekSekitar,
+  addressFull = null,
   destinationText,
   edgeAi,
   aksiTombol,
@@ -236,11 +238,26 @@ export default function TwsVoiceCompanion({
         return;
       }
 
+      // Pastikan pertanyaan lokasi saat ini tidak nyasar ke perintah rute
+      const isAskingCurrentLocation =
+        lower.includes("di mana") ||
+        lower.includes("dimana") ||
+        lower.includes("lokasi saya") ||
+        lower.includes("lokasi sekarang") ||
+        lower.includes("posisi saya") ||
+        lower.includes("posisi sekarang") ||
+        lower.includes("alamat sekarang");
+
       // Cek perintah rute pejalan kaki — wajib GPS tongkat terhubung terlebih dahulu
       const routeMatch = lower.match(
         /(?:rute ke|arah ke|pergi ke|tujuan ke|antar ke|ke)\s+(.+)/i
       );
-      if (routeMatch && routeMatch[1] && lower.includes("ke ")) {
+      if (
+        !isAskingCurrentLocation &&
+        routeMatch &&
+        routeMatch[1] &&
+        lower.includes("ke ")
+      ) {
         if (!isOnline || !gpsActive) {
           speak(
             "Sinyal GPS tongkat belum terhubung. Rute perjalanan tidak dapat dibuat sebelum lokasi GPS terdeteksi."
@@ -289,7 +306,7 @@ export default function TwsVoiceCompanion({
         return;
       }
 
-      // General telemetry Q&A via Pandu AI
+      // Tanya jawab umum & cek lokasi saat ini lewat Pandu AI
       setAiBusy(true);
       try {
         const res = await fetch("/api/pandu-ai", {
@@ -298,9 +315,13 @@ export default function TwsVoiceCompanion({
           body: JSON.stringify({
             action: "chat",
             query: transcript,
+            coords: isOnline && gpsActive ? coords : undefined,
             telemetry: {
               stickCode,
               stickUserName,
+              isOnline,
+              gpsActive,
+              address: isOnline && gpsActive ? addressFull : null,
               battery,
               jarakCm,
               objekSekitar,
@@ -325,6 +346,7 @@ export default function TwsVoiceCompanion({
       isOnline,
       gpsActive,
       coords,
+      addressFull,
       onRouteAssigned,
       firebaseUrl,
       stickCode,
