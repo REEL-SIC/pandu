@@ -18,6 +18,16 @@ export const metadata: Metadata = {
   title: "pandu — Pendamping Perjalanan",
   description:
     "Dashboard IoT Real-Time Smart Blind Stick (Tongkat Bantu Jalan Tunanetra) terintegrasi ESP32 dan Firebase Realtime Database.",
+  applicationName: "Pandu",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/icon-192.png",
+    apple: "/apple-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -25,6 +35,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  themeColor: "#1b2028",
 };
 
 export default function RootLayout({
