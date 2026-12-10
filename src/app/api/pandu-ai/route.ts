@@ -30,7 +30,9 @@ function stripDataUrlPrefix(dataUrl: string): {
   return { mimeType: "image/jpeg", base64: dataUrl };
 }
 
-async function callGemini(parts: Array<Record<string, unknown>>): Promise<string | null> {
+async function callGemini(
+  parts: Array<Record<string, unknown>>
+): Promise<string | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
 
@@ -61,6 +63,7 @@ async function callGemini(parts: Array<Record<string, unknown>>): Promise<string
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   return text || null;
 }
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as PanduAiRequest;
@@ -93,7 +96,8 @@ export async function POST(req: Request) {
       ]);
 
       const fallback =
-        body.telemetry?.objekSekitar && body.telemetry.objekSekitar !== "Menunggu data sensor..."
+        body.telemetry?.objekSekitar &&
+          body.telemetry.objekSekitar !== "Menunggu data sensor..."
           ? `${body.telemetry.objekSekitar}. ${jarakInfo}`
           : `Kamera menangkap gambar di depan Anda. ${jarakInfo || "Tetap melangkah perlahan dan perhatikan suara sekitar."}`;
 
@@ -113,9 +117,29 @@ export async function POST(req: Request) {
         );
       }
 
-      const origin = body.coords || { lat: -7.75752, lng: 112.264705 };
+      // Wajib memiliki koordinat GPS aktif dari perangkat
+      if (
+        !body.coords ||
+        typeof body.coords.lat !== "number" ||
+        typeof body.coords.lng !== "number" ||
+        Number.isNaN(body.coords.lat) ||
+        Number.isNaN(body.coords.lng) ||
+        (body.coords.lat === 0 && body.coords.lng === 0)
+      ) {
+        return NextResponse.json({
+          ok: true,
+          found: false,
+          text: "Sinyal GPS tongkat belum terhubung. Rute perjalanan tidak dapat dibuat sebelum lokasi GPS terdeteksi.",
+        });
+      }
+
+      const origin = body.coords;
+
+      // Prioritaskan hasil pencarian di sekitar posisi GPS pengguna
+      const delta = 0.15;
+      const viewbox = `${origin.lng - delta},${origin.lat + delta},${origin.lng + delta},${origin.lat - delta}`;
       const geoRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=${encodeURIComponent(destQuery)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(destQuery)}`,
         {
           headers: { "User-Agent": "PanduSmartCane/1.0" },
         }
@@ -144,9 +168,13 @@ export async function POST(req: Request) {
 
       const destLat = parseFloat(geoData[0].lat);
       const destLng = parseFloat(geoData[0].lon);
-      const placeName =
-        geoData[0].display_name.split(",").slice(0, 2).join(", ").trim() ||
-        destQuery;
+
+      // Bersihkan nomor rumah/bangunan agar nama tempat lebih rapi
+      const nameParts = geoData[0].display_name
+        .split(",")
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0 && !/^\d+[a-zA-Z]?$/.test(p));
+      const placeName = nameParts.slice(0, 2).join(", ") || destQuery;
 
       let distanceM = 0;
       let durationMin = 0;
@@ -189,6 +217,16 @@ export async function POST(req: Request) {
           ? `${(distanceM / 1000).toFixed(1).replace(".", ",")} kilometer`
           : `${distanceM} meter`;
 
+      const durationLabel =
+        durationMin >= 60
+          ? `${Math.floor(durationMin / 60)} jam${durationMin % 60 > 0 ? ` ${durationMin % 60} menit` : ""}`
+          : `${durationMin} menit`;
+
+      const farWarning =
+        distanceM > 10000
+          ? " Jarak ini terlalu jauh untuk ditempuh dengan berjalan kaki."
+          : "";
+
       return NextResponse.json({
         ok: true,
         found: true,
@@ -196,7 +234,7 @@ export async function POST(req: Request) {
         destCoords: { lat: destLat, lng: destLng },
         distanceM,
         durationMin,
-        text: `Rute pejalan kaki ke ${placeName} berjarak sekitar ${distLabel}, perkiraan ${durationMin} menit berjalan kaki. ${firstStepText}`,
+        text: `Rute pejalan kaki ke ${placeName} berjarak sekitar ${distLabel}, perkiraan ${durationLabel} berjalan kaki.${farWarning} ${firstStepText}`,
       });
     }
 
