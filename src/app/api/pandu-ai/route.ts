@@ -2,12 +2,31 @@ import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+interface Coords {
+  lat: number;
+  lng: number;
+}
+
+interface RouteRecommendation {
+  rank: number;
+  placeName: string;
+  address: string;
+  destCoords: Coords;
+  distanceM: number;
+  distLabel: string;
+  durationMin: number;
+  durationLabel: string;
+  steps: number;
+  firstStepText: string;
+}
+
 interface PanduAiRequest {
   action: "vision" | "route" | "chat";
   foto?: string;
   query?: string;
   destination?: string;
-  coords?: { lat: number; lng: number };
+  destCoords?: Coords;
+  coords?: Coords;
   telemetry?: {
     stickCode?: string;
     stickUserName?: string;
@@ -33,6 +52,104 @@ function stripDataUrlPrefix(dataUrl: string): {
   return { mimeType: "image/jpeg", base64: dataUrl };
 }
 
+function haversineMeters(a: Coords, b: Coords): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function formatDistanceLabel(distanceM: number): string {
+  if (distanceM >= 1000) {
+    return `${(distanceM / 1000).toFixed(1).replace(".", ",")} kilometer`;
+  }
+  return `${Math.max(1, Math.round(distanceM))} meter`;
+}
+
+// Satuan menit jika <= 60 menit; berganti ke jam jika > 60 menit
+function formatDurationLabel(durationMin: number): string {
+  if (durationMin > 60) {
+    const hours = Math.floor(durationMin / 60);
+    const remMin = durationMin % 60;
+    return remMin > 0 ? `${hours} jam ${remMin} menit` : `${hours} jam`;
+  }
+  return `${Math.max(1, durationMin)} menit`;
+}
+
+// Estimasi rata-rata 1 langkah jalan kaki ≈ 0,72 meter
+function estimateSteps(distanceM: number): number {
+  return Math.max(1, Math.round(distanceM / 0.72));
+}
+
+function cleanPlaceParts(displayName: string): string[] {
+  return displayName
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && !/^\d+[a-zA-Z]?$/.test(p));
+}
+
+async function getWalkingMetrics(
+  origin: Coords,
+  dest: Coords
+): Promise<{
+  distanceM: number;
+  durationMin: number;
+  steps: number;
+  distLabel: string;
+  durationLabel: string;
+  firstStepText: string;
+}> {
+  let distanceM = Math.max(10, Math.round(haversineMeters(origin, dest) * 1.25));
+  let firstStepText = "Ikuti jalur pejalan kaki di depan Anda.";
+
+  try {
+    const osrmRes = await fetch(
+      `https://router.project-osrm.org/route/v1/foot/${origin.lng},${origin.lat};${dest.lng},${dest.lat}?overview=false&steps=true`
+    );
+    if (osrmRes.ok) {
+      const osrmData = (await osrmRes.json()) as {
+        routes?: Array<{
+          distance: number;
+          duration: number;
+          legs?: Array<{
+            steps?: Array<{
+              name?: string;
+            }>;
+          }>;
+        }>;
+      };
+      const best = osrmData.routes?.[0];
+      if (best && typeof best.distance === "number" && best.distance > 0) {
+        distanceM = Math.round(best.distance);
+        const firstStep = best.legs?.[0]?.steps?.[0];
+        if (firstStep?.name) {
+          firstStepText = `Mulai berjalan di ${firstStep.name}.`;
+        }
+      }
+    }
+  } catch {
+    // Gunakan estimasi jarak fallback
+  }
+
+  const durationMin = Math.max(1, Math.round(distanceM / 75));
+  const steps = estimateSteps(distanceM);
+
+  return {
+    distanceM,
+    durationMin,
+    steps,
+    distLabel: formatDistanceLabel(distanceM),
+    durationLabel: formatDurationLabel(durationMin),
+    firstStepText,
+  };
+}
+
 async function reverseGeocodeServer(
   lat: number,
   lng: number
@@ -47,10 +164,7 @@ async function reverseGeocodeServer(
     if (!res.ok) return null;
     const data = (await res.json()) as { display_name?: string };
     if (!data?.display_name) return null;
-    const parts = data.display_name
-      .split(",")
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0 && !/^\d+[a-zA-Z]?$/.test(p));
+    const parts = cleanPlaceParts(data.display_name);
     return parts.slice(0, 4).join(", ") || null;
   } catch {
     return null;
@@ -137,13 +251,14 @@ export async function POST(req: Request) {
 
     if (body.action === "route") {
       const destQuery = (body.destination || body.query || "").trim();
-      if (!destQuery) {
+      if (!destQuery && !body.destCoords) {
         return NextResponse.json(
           { ok: false, error: "Tujuan rute belum disebutkan." },
           { status: 400 }
         );
       }
 
+      // Wajib memiliki koordinat GPS aktif dari tongkat
       if (
         !body.coords ||
         typeof body.coords.lat !== "number" ||
@@ -155,110 +270,172 @@ export async function POST(req: Request) {
         return NextResponse.json({
           ok: true,
           found: false,
+          recommendations: [],
           text: "Sinyal GPS tongkat belum terhubung. Rute perjalanan tidak dapat dibuat sebelum lokasi GPS terdeteksi.",
         });
       }
 
       const origin = body.coords;
 
-      const delta = 0.15;
-      const viewbox = `${origin.lng - delta},${origin.lat + delta},${origin.lng + delta},${origin.lat - delta}`;
-      const geoRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(destQuery)}`,
-        {
-          headers: { "User-Agent": "PanduSmartCane/1.0" },
-        }
-      );
+      // Kasus 1: Rute langsung ke koordinat Favorite Place yang sudah tersimpan
+      if (
+        body.destCoords &&
+        typeof body.destCoords.lat === "number" &&
+        typeof body.destCoords.lng === "number"
+      ) {
+        const placeName = destQuery || "Lokasi Favorit";
+        const metrics = await getWalkingMetrics(origin, body.destCoords);
+        const rec: RouteRecommendation = {
+          rank: 1,
+          placeName,
+          address: placeName,
+          destCoords: body.destCoords,
+          ...metrics,
+        };
 
-      if (!geoRes.ok) {
-        return NextResponse.json(
-          { ok: false, error: "Gagal mencari lokasi tujuan." },
-          { status: 502 }
-        );
+        return NextResponse.json({
+          ok: true,
+          found: true,
+          directFavorite: true,
+          placeName: rec.placeName,
+          destCoords: rec.destCoords,
+          distanceM: rec.distanceM,
+          durationMin: rec.durationMin,
+          steps: rec.steps,
+          recommendations: [rec],
+          text: `Rute ke tempat favorit ${rec.placeName} berjarak ${rec.distLabel}, waktu tempuh sekitar ${rec.durationLabel}, atau sekitar ${rec.steps} langkah. ${rec.firstStepText}`,
+        });
       }
 
-      const geoData = (await geoRes.json()) as Array<{
-        lat: string;
-        lon: string;
-        display_name: string;
-      }>;
+      // Kasus 2: Pencarian lokasi (umum seperti "masjid" maupun spesifik)
+      // Cari dulu dalam radius sekitar pengguna (~10 km) agar kategori umum akurat
+      const delta = 0.09;
+      const viewbox = `${origin.lng - delta},${origin.lat + delta},${origin.lng + delta},${origin.lat - delta}`;
+
+      let geoData: Array<{ lat: string; lon: string; display_name: string }> =
+        [];
+
+      const boundedRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=id&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(destQuery)}`,
+        { headers: { "User-Agent": "PanduSmartCane/1.0" } }
+      );
+      if (boundedRes.ok) {
+        geoData = (await boundedRes.json()) as Array<{
+          lat: string;
+          lon: string;
+          display_name: string;
+        }>;
+      }
+
+      // Jika di sekitar tidak ada (misal nama tempat spesifik lebih jauh), perluas pencarian
+      if (!geoData || geoData.length === 0) {
+        const wideRes = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(destQuery)}`,
+          { headers: { "User-Agent": "PanduSmartCane/1.0" } }
+        );
+        if (wideRes.ok) {
+          geoData = (await wideRes.json()) as Array<{
+            lat: string;
+            lon: string;
+            display_name: string;
+          }>;
+        }
+      }
 
       if (!geoData || geoData.length === 0) {
         return NextResponse.json({
           ok: true,
-          text: `Maaf, tujuan ${destQuery} tidak ditemukan. Coba sebutkan nama tempat yang lebih spesifik.`,
           found: false,
+          recommendations: [],
+          text: `Maaf, lokasi ${destQuery} tidak ditemukan di sekitar Anda. Coba sebutkan nama tempat lainnya.`,
         });
       }
 
-      const destLat = parseFloat(geoData[0].lat);
-      const destLng = parseFloat(geoData[0].lon);
+      // Bersihkan duplikat nama/koordinat yang terlalu berdekatan
+      const candidates: Array<{
+        placeName: string;
+        address: string;
+        destCoords: Coords;
+        straightM: number;
+      }> = [];
 
-      const nameParts = geoData[0].display_name
-        .split(",")
-        .map((p) => p.trim())
-        .filter((p) => p.length > 0 && !/^\d+[a-zA-Z]?$/.test(p));
-      const placeName = nameParts.slice(0, 2).join(", ") || destQuery;
+      for (const item of geoData) {
+        const lat = parseFloat(item.lat);
+        const lng = parseFloat(item.lon);
+        if (Number.isNaN(lat) || Number.isNaN(lng)) continue;
 
-      let distanceM = 0;
-      let durationMin = 0;
-      let firstStepText = "Ikuti jalur jalan kaki di depan Anda.";
+        const parts = cleanPlaceParts(item.display_name);
+        const placeName = parts[0] || destQuery;
+        const address = parts.slice(0, 3).join(", ") || placeName;
+        const destCoords = { lat, lng };
 
-      try {
-        const osrmRes = await fetch(
-          `https://router.project-osrm.org/route/v1/foot/${origin.lng},${origin.lat};${destLng},${destLat}?overview=false&steps=true`
+        const isDuplicate = candidates.some(
+          (c) =>
+            c.placeName.toLowerCase() === placeName.toLowerCase() ||
+            haversineMeters(c.destCoords, destCoords) < 40
         );
-        if (osrmRes.ok) {
-          const osrmData = (await osrmRes.json()) as {
-            routes?: Array<{
-              distance: number;
-              duration: number;
-              legs?: Array<{
-                steps?: Array<{
-                  name?: string;
-                  distance?: number;
-                  maneuver?: { type?: string; modifier?: string };
-                }>;
-              }>;
-            }>;
-          };
-          const best = osrmData.routes?.[0];
-          if (best) {
-            distanceM = Math.round(best.distance);
-            durationMin = Math.max(1, Math.round(best.distance / 75));
-            const firstStep = best.legs?.[0]?.steps?.[0];
-            if (firstStep?.name) {
-              firstStepText = `Mulai berjalan di ${firstStep.name}.`;
-            }
-          }
-        }
-      } catch {
-        // fallback below
+        if (isDuplicate) continue;
+
+        candidates.push({
+          placeName,
+          address,
+          destCoords,
+          straightM: haversineMeters(origin, destCoords),
+        });
       }
 
-      const distLabel =
-        distanceM >= 1000
-          ? `${(distanceM / 1000).toFixed(1).replace(".", ",")} kilometer`
-          : `${distanceM} meter`;
+      // Urutkan terdekat ke terjauh, ambil maksimal 4 rekomendasi
+      candidates.sort((a, b) => a.straightM - b.straightM);
+      const topCandidates = candidates.slice(0, 4);
 
-      const durationLabel =
-        durationMin >= 60
-          ? `${Math.floor(durationMin / 60)} jam${durationMin % 60 > 0 ? ` ${durationMin % 60} menit` : ""}`
-          : `${durationMin} menit`;
+      // Hitung rute jalan kaki real untuk masing-masing kandidat
+      const enriched = await Promise.all(
+        topCandidates.map(async (c) => {
+          const metrics = await getWalkingMetrics(origin, c.destCoords);
+          return {
+            placeName: c.placeName,
+            address: c.address,
+            destCoords: c.destCoords,
+            ...metrics,
+          };
+        })
+      );
 
-      const farWarning =
-        distanceM > 10000
-          ? " Jarak ini terlalu jauh untuk ditempuh dengan berjalan kaki."
-          : "";
+      // Urutkan ulang berdasarkan jarak jalan kaki aktual (terdekat -> terjauh)
+      enriched.sort((a, b) => a.distanceM - b.distanceM);
+
+      const recommendations: RouteRecommendation[] = enriched.map(
+        (item, idx) => ({
+          rank: idx + 1,
+          ...item,
+        })
+      );
+
+      const nearest = recommendations[0];
+
+      let spokenText = "";
+      if (recommendations.length === 1) {
+        spokenText = `Rute pejalan kaki ke ${nearest.placeName} berjarak ${nearest.distLabel}, waktu tempuh sekitar ${nearest.durationLabel}, membutuhkan sekitar ${nearest.steps} langkah. ${nearest.firstStepText}`;
+      } else {
+        const spokenList = recommendations
+          .map(
+            (r) =>
+              `Nomor ${r.rank}, ${r.placeName}, jarak ${r.distLabel}, waktu tempuh ${r.durationLabel}, sekitar ${r.steps} langkah.`
+          )
+          .join(" ");
+        spokenText = `Ditemukan ${recommendations.length} rekomendasi ${destQuery} dari terdekat hingga terjauh. ${spokenList} Sebutkan pilih nomor satu sampai ${recommendations.length} untuk memilih tujuan.`;
+      }
 
       return NextResponse.json({
         ok: true,
         found: true,
-        placeName,
-        destCoords: { lat: destLat, lng: destLng },
-        distanceM,
-        durationMin,
-        text: `Rute pejalan kaki ke ${placeName} berjarak sekitar ${distLabel}, perkiraan ${durationLabel} berjalan kaki.${farWarning} ${firstStepText}`,
+        placeName: nearest.placeName,
+        destCoords: nearest.destCoords,
+        distanceM: nearest.distanceM,
+        durationMin: nearest.durationMin,
+        steps: nearest.steps,
+        recommendations,
+        text: spokenText,
       });
     }
 
@@ -344,8 +521,8 @@ export async function POST(req: Request) {
       }
     } else {
       fallback = `Status tongkat ${t.edgeAiLabel || "siap"}. ${stickConnected && typeof t.battery === "number"
-        ? `Baterai ${t.battery} persen.`
-        : "Tongkat belum terhubung."
+          ? `Baterai ${t.battery} persen.`
+          : "Tongkat belum terhubung."
         } ${stickConnected && typeof t.jarakCm === "number"
           ? `Jarak hambatan depan ${t.jarakCm} sentimeter.`
           : ""
