@@ -674,16 +674,14 @@ export default function TwsVoiceCompanion({
         if (
           !options?.stopAfter &&
           twsActiveRef.current &&
-          !aiBusyRef.current &&
-          quickFailCountRef.current < 3
+          !aiBusyRef.current
         ) {
           clearRestartTimer();
           restartTimerRef.current = setTimeout(() => {
             if (
               twsActiveRef.current &&
               !isSpeakingRef.current &&
-              !aiBusyRef.current &&
-              quickFailCountRef.current < 3
+              !aiBusyRef.current
             ) {
               startMicRef.current();
             }
@@ -1489,20 +1487,13 @@ export default function TwsVoiceCompanion({
       setListening(false);
       setSoundDetected(false);
       const errCode = ev?.error || "";
-      if (
-        errCode === "not-allowed" ||
-        errCode === "service-not-allowed" ||
-        errCode === "audio-capture" ||
-        errCode === "network"
-      ) {
+      if (errCode === "not-allowed" || errCode === "service-not-allowed") {
         fatalError = true;
         twsActiveRef.current = false;
         setTwsActive(false);
         clearRestartTimer();
         setLastSpeechText(
-          errCode === "network"
-            ? "Koneksi layanan suara terputus. Periksa internet lalu ketuk Asisten Suara Pandu."
-            : "Izin mikrofon ditolak atau perangkat audio tidak tersedia. Izinkan mikrofon untuk memakai TWS."
+          "Izin mikrofon ditolak oleh browser. Izinkan akses mikrofon untuk memakai Asisten Suara Pandu."
         );
       }
     };
@@ -1526,16 +1517,9 @@ export default function TwsVoiceCompanion({
         quickFailCountRef.current = 0;
       }
 
-      // Circuit breaker anti-kedip: hentikan loop jika gagal/putus < 1,5 detik sebanyak 3x
-      if (quickFailCountRef.current >= 3) {
-        twsActiveRef.current = false;
-        setTwsActive(false);
-        clearRestartTimer();
-        setLastSpeechText(
-          "Mikrofon TWS dihentikan otomatis karena koneksi suara tidak stabil. Ketuk dua kali Asisten Suara Pandu untuk mencoba lagi."
-        );
-        return;
-      }
+      // Mode asisten suara tetap menyala selama belum dipencet tombol jeda/berhenti;
+      // jika sempat putus cepat, gunakan jeda backoff agar tetap stabil tanpa mematikan mode.
+      const restartDelayMs = quickFailCountRef.current >= 3 ? 1200 : 450;
 
       if (
         twsActiveRef.current &&
@@ -1552,7 +1536,7 @@ export default function TwsVoiceCompanion({
           ) {
             startMicRef.current();
           }
-        }, 450);
+        }, restartDelayMs);
       }
     };
 
@@ -1563,6 +1547,19 @@ export default function TwsVoiceCompanion({
       isMicRunningRef.current = false;
       setListening(false);
       setSoundDetected(false);
+      if (twsActiveRef.current && !isSpeakingRef.current && !aiBusyRef.current) {
+        clearRestartTimer();
+        restartTimerRef.current = setTimeout(() => {
+          if (
+            twsActiveRef.current &&
+            !isSpeakingRef.current &&
+            !aiBusyRef.current &&
+            !isMicRunningRef.current
+          ) {
+            startMicRef.current();
+          }
+        }, 1000);
+      }
     }
   }, [clearRestartTimer]);
 

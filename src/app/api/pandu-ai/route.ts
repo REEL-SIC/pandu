@@ -80,17 +80,17 @@ async function searchOverpassNearby(
   } else if (/\b(apotek|farmasi)\b/.test(lower)) {
     tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="pharmacy"];`;
   } else if (/\b(rumah sakit|rs)\b/.test(lower)) {
-    tagFilter = `nwr(around:7000,${origin.lat},${origin.lng})["amenity"="hospital"];`;
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="hospital"];`;
   } else if (/\b(puskesmas|klinik)\b/.test(lower)) {
     tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="clinic"];`;
   } else if (/\b(minimarket|alfamart|indomaret|toko|warung)\b/.test(lower)) {
-    tagFilter = `nwr(around:3500,${origin.lat},${origin.lng})["shop"~"convenience|supermarket"];`;
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["shop"~"convenience|supermarket"];`;
   } else if (/\b(spbu|pom bensin|pertamina)\b/.test(lower)) {
-    tagFilter = `nwr(around:6000,${origin.lat},${origin.lng})["amenity"="fuel"];`;
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["amenity"="fuel"];`;
   } else if (/\b(halte|bus)\b/.test(lower)) {
-    tagFilter = `nwr(around:4000,${origin.lat},${origin.lng})["highway"="bus_stop"];`;
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["highway"="bus_stop"];`;
   } else if (/\b(stasiun)\b/.test(lower)) {
-    tagFilter = `nwr(around:7000,${origin.lat},${origin.lng})["railway"="station"];`;
+    tagFilter = `nwr(around:5000,${origin.lat},${origin.lng})["railway"="station"];`;
   } else {
     return [];
   }
@@ -491,16 +491,19 @@ export async function POST(req: Request) {
         });
       }
 
-      // Kasus 2: Pencarian lokasi (umum seperti "masjid" maupun spesifik)
+      // Kasus 2: Pencarian lokasi dengan batas maksimal 5 km (utara, selatan, timur, barat)
+      const MAX_RADIUS_M = 5000;
       const cleanedQuery = cleanPlaceSearchQuery(destQuery) || destQuery;
-      const delta = 0.09;
-      const viewbox = `${origin.lng - delta},${origin.lat + delta},${origin.lng + delta},${origin.lat - delta}`;
+      const latDelta = 5 / 111.32;
+      const lngDelta =
+        5 / (111.32 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180)));
+      const viewbox = `${origin.lng - lngDelta},${origin.lat + latDelta},${origin.lng + lngDelta},${origin.lat - latDelta}`;
 
       let geoData: Array<{ lat: string; lon: string; display_name: string }> =
         [];
 
       const boundedRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=id&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&limit=10&countrycodes=id&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
         { headers: { "User-Agent": "PanduSmartCane/1.0" } }
       );
       if (boundedRes.ok) {
@@ -511,24 +514,9 @@ export async function POST(req: Request) {
         }>;
       }
 
-      // Jika di Nominatim bounded kosong, coba Overpass API untuk kategori umum (masjid, taman, apotek, dll)
+      // Jika di Nominatim bounded 5 km kosong, coba Overpass API radius 5 km
       if (!geoData || geoData.length === 0) {
         geoData = await searchOverpassNearby(cleanedQuery, origin);
-      }
-
-      // Jika masih kosong, perluas pencarian Nominatim tanpa bounded=1
-      if (!geoData || geoData.length === 0) {
-        const wideRes = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
-          { headers: { "User-Agent": "PanduSmartCane/1.0" } }
-        );
-        if (wideRes.ok) {
-          geoData = (await wideRes.json()) as Array<{
-            lat: string;
-            lon: string;
-            display_name: string;
-          }>;
-        }
       }
 
       if (!geoData || geoData.length === 0) {
@@ -536,11 +524,11 @@ export async function POST(req: Request) {
           ok: true,
           found: false,
           recommendations: [],
-          text: `Maaf, lokasi ${destQuery} tidak ditemukan di sekitar Anda. Coba sebutkan nama tempat lainnya.`,
+          text: `Maaf, lokasi ${cleanedQuery} tidak ditemukan dalam radius 5 kilometer dari posisi Anda.`,
         });
       }
 
-      // Bersihkan duplikat nama/koordinat yang terlalu berdekatan
+      // Bersihkan duplikat dan pastikan jarak lurus <= 5 km dari koordinat pengguna
       const candidates: Array<{
         placeName: string;
         address: string;
@@ -553,10 +541,13 @@ export async function POST(req: Request) {
         const lng = parseFloat(item.lon);
         if (Number.isNaN(lat) || Number.isNaN(lng)) continue;
 
-        const parts = cleanPlaceParts(item.display_name);
-        const placeName = parts[0] || destQuery;
-        const address = parts.slice(0, 3).join(", ") || placeName;
         const destCoords = { lat, lng };
+        const straightM = haversineMeters(origin, destCoords);
+        if (straightM > MAX_RADIUS_M) continue;
+
+        const parts = cleanPlaceParts(item.display_name);
+        const placeName = parts[0] || cleanedQuery;
+        const address = parts.slice(0, 3).join(", ") || placeName;
 
         const isDuplicate = candidates.some(
           (c) =>
@@ -569,7 +560,16 @@ export async function POST(req: Request) {
           placeName,
           address,
           destCoords,
-          straightM: haversineMeters(origin, destCoords),
+          straightM,
+        });
+      }
+
+      if (candidates.length === 0) {
+        return NextResponse.json({
+          ok: true,
+          found: false,
+          recommendations: [],
+          text: `Maaf, tidak ada lokasi ${cleanedQuery} yang berada dalam batas 5 kilometer dari posisi Anda saat ini.`,
         });
       }
 
