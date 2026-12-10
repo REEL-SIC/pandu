@@ -273,17 +273,16 @@ async function callGemini(
   if (!apiKey) return null;
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts }],
         generationConfig: {
-          temperature: 0.4,
           maxOutputTokens: 500,
           thinkingConfig: {
-            thinkingBudget: 0,
+            thinkingLevel: "MINIMAL",
           },
         },
       }),
