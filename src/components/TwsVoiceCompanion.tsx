@@ -227,11 +227,14 @@ export default function TwsVoiceCompanion({
 }: TwsVoiceCompanionProps) {
   const isAccessible = variant === "accessible";
 
-  // Di Mode Pengguna (WeWALK/TalkBack), TWS dianggap sudah terhubung
-  const [twsActive, setTwsActive] = useState(isAccessible);
+  // Status nyata TWS / Mic (tidak pernah dianggap aktif sebelum benar-benar berjalan)
+  const [twsActive, setTwsActive] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [audioInputCount, setAudioInputCount] = useState<number | null>(null);
+  const [externalTwsName, setExternalTwsName] = useState<string | null>(null);
   const [focusedToolId, setFocusedToolId] = useState<string | null>(null);
   const [screen, setScreen] = useState<AccessibleScreen>("home");
   const [aroundMeEnabled, setAroundMeEnabled] = useState(false);
@@ -240,7 +243,7 @@ export default function TwsVoiceCompanion({
 
   const [lastSpeechText, setLastSpeechText] = useState(
     isAccessible
-      ? "Pandu TalkBack aktif. Ketuk 1 kali untuk mendengar nama tombol, ketuk 2 kali untuk menjalankan."
+      ? "Pandu TalkBack siap. Ketuk 1 kali untuk mendengar nama tombol, ketuk 2 kali untuk menjalankan. Ketuk Asisten Suara Pandu untuk mulai bicara."
       : "Asisten suara Pandu siap."
   );
 
@@ -260,7 +263,7 @@ export default function TwsVoiceCompanion({
     useState<FavoriteCategory>("Rumah");
 
   // Refs untuk menjaga mikrofon continuous tetap stabil & bebas kedip
-  const twsActiveRef = useRef(isAccessible);
+  const twsActiveRef = useRef(false);
   const isSpeakingRef = useRef(false);
   const aiBusyRef = useRef(false);
   const isMicRunningRef = useRef(false);
@@ -284,6 +287,46 @@ export default function TwsVoiceCompanion({
   useEffect(() => {
     favoritesRef.current = favorites;
   }, [favorites]);
+
+  // Deteksi perangkat audio/TWS nyata di browser (real-life device state)
+  useEffect(() => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.enumerateDevices
+    ) {
+      return;
+    }
+
+    let mounted = true;
+    const inspectDevices = async () => {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (!mounted) return;
+        const inputs = devices.filter((d) => d.kind === "audioinput");
+        setAudioInputCount(inputs.length);
+        const btDevice = devices.find(
+          (d) =>
+            (d.kind === "audioinput" || d.kind === "audiooutput") &&
+            /bluetooth|tws|headset|earphone|earbuds|buds|airpods|hands-free|wireless/i.test(
+              d.label || ""
+            )
+        );
+        setExternalTwsName(btDevice?.label?.trim() || null);
+      } catch {
+        // ignore jika browser membatasi enumerateDevices
+      }
+    };
+
+    inspectDevices();
+    navigator.mediaDevices.addEventListener?.("devicechange", inspectDevices);
+    return () => {
+      mounted = false;
+      navigator.mediaDevices.removeEventListener?.(
+        "devicechange",
+        inspectDevices
+      );
+    };
+  }, []);
 
   // URL Firebase & key localStorage untuk Favorite Places
   const favStorageKey = `pandu_favorite_places_${stickCode.toUpperCase()}`;
@@ -417,6 +460,7 @@ export default function TwsVoiceCompanion({
 
       const finishSpeech = () => {
         isSpeakingRef.current = false;
+        setSpeaking(false);
         if (options?.onDone) {
           options.onDone();
           return;
@@ -449,6 +493,7 @@ export default function TwsVoiceCompanion({
       try {
         window.speechSynthesis.cancel();
         isSpeakingRef.current = true;
+        setSpeaking(true);
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "id-ID";
         utter.rate = 1.02;
@@ -1320,6 +1365,24 @@ export default function TwsVoiceCompanion({
       </div>
     ) : null;
 
+  const twsRealStatusLabel = aiBusy
+    ? "Memproses AI..."
+    : listening
+      ? externalTwsName
+        ? "TWS Aktif · Mendengarkan"
+        : "Mic Aktif · Mendengarkan"
+      : speaking
+        ? "Pandu Berbicara"
+        : twsActive
+          ? wakeLockActive
+            ? "Menunggu Mic..."
+            : "Menghubungkan Mic..."
+          : audioInputCount === 0
+            ? "Mic / TWS Tidak Terdeteksi"
+            : externalTwsName
+              ? "TWS Terhubung · Mic Nonaktif"
+              : "TWS / Mic Tidak Aktif";
+
   // ================= MODE PENGGUNA: WEWALK + TALKBACK =================
   if (isAccessible) {
     const locationSummary = !isOnline
@@ -1340,15 +1403,7 @@ export default function TwsVoiceCompanion({
               Pandu TalkBack · TWS
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border border-white dark:border-black">
-              {aiBusy
-                ? "Memproses AI..."
-                : listening
-                  ? "Mic Aktif"
-                  : twsActive
-                    ? wakeLockActive
-                      ? "TWS Siaga"
-                      : "TWS Aktif"
-                    : "Mic Dijeda"}
+              {twsRealStatusLabel}
             </span>
           </div>
           <p
@@ -1965,11 +2020,7 @@ export default function TwsVoiceCompanion({
                 Asisten Suara Pandu (TWS)
               </p>
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                {listening
-                  ? "Mendengarkan perintah suara..."
-                  : twsActive
-                    ? "Siaga suara aktif"
-                    : "Ketuk tombol untuk mulai bicara"}
+                {twsRealStatusLabel}
               </p>
             </div>
           </div>

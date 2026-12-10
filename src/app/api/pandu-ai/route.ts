@@ -547,6 +547,13 @@ export async function POST(req: Request) {
 
     const t = body.telemetry || {};
     const lowerQ = userQuestion.toLowerCase();
+    const isGreeting =
+      /\b(halo|hallo|hai|helo|hello|hi|assalamualaikum|selamat pagi|selamat siang|selamat sore|selamat malam|apa kabar|pagi|siang|sore|malam)\b/i.test(
+        lowerQ
+      );
+    const isThanks = /\b(terima kasih|makasih|thanks)\b/i.test(lowerQ);
+    const isIdentity =
+      /\b(siapa kamu|kamu siapa|nama kamu|tentang kamu)\b/i.test(lowerQ);
     const isLocationQuestion =
       lowerQ.includes("di mana") ||
       lowerQ.includes("dimana") ||
@@ -586,7 +593,7 @@ export async function POST(req: Request) {
         : resolvedLocation;
 
     const sysPrompt =
-      `Kamu adalah Pandu, asisten suara pendamping tunanetra. Jawab singkat (maksimal 2 kalimat), hangat, dan jelas dalam bahasa Indonesia.\n` +
+      `Kamu adalah Pandu, asisten suara AI pendamping tunanetra yang ramah, hangat, dan interaktif. Jawab singkat (maksimal 2 kalimat), natural, dan jelas dalam bahasa Indonesia.\n` +
       `Data tongkat saat ini (${t.stickCode || "P-067"}):\n` +
       `- Pengguna: ${t.stickUserName || "Pengguna"}\n` +
       `- Status koneksi tongkat: ${stickConnected ? "TERHUBUNG" : "BELUM TERHUBUNG"}\n` +
@@ -596,12 +603,13 @@ export async function POST(req: Request) {
       `- Status Edge AI: ${stickConnected ? t.edgeAiLabel || "Jalur Aman" : "belum tersambung"}\n` +
       `- Tujuan aktif: ${stickConnected && t.tujuan ? t.tujuan : "belum ada rute"}\n\n` +
       `ATURAN WAJIB:\n` +
-      `1. Jika pengguna menanyakan lokasi/posisi mereka saat ini:\n` +
+      `1. Jika pengguna menyapa (misalnya "halo", "hai", "selamat pagi"), menanyakan kabar, berterima kasih, atau mengobrol santai, balas dengan ramah dan interaktif lalu tawarkan bantuan (cek lokasi, cari rute, atau kenali objek di depan).\n` +
+      `2. Jika pengguna menanyakan lokasi/posisi mereka saat ini:\n` +
       `   - Jika Status koneksi tongkat adalah BELUM TERHUBUNG, wajib beri tahu pengguna bahwa tongkat belum terhubung sehingga lokasi saat ini belum dapat diketahui.\n` +
       `   - Jika tongkat TERHUBUNG tetapi GPS belum terdeteksi, beri tahu bahwa tongkat sudah terhubung namun sinyal GPS belum terbaca.\n` +
       `   - Jika tongkat TERHUBUNG dan lokasi tersedia, sebutkan lokasi saat ini secara jelas dan ramah berdasarkan data "Lokasi saat ini".\n` +
-      `2. Jangan pernah mengarang alamat atau lokasi.\n\n` +
-      `Pertanyaan pengguna: "${userQuestion}"`;
+      `3. Jangan pernah mengarang alamat atau lokasi.\n\n` +
+      `Ucapan pengguna: "${userQuestion}"`;
 
     const aiText = await callGemini([{ text: sysPrompt }]);
 
@@ -616,6 +624,14 @@ export async function POST(req: Request) {
       } else {
         fallback = `Lokasi Anda saat ini berada di ${resolvedLocation}.`;
       }
+    } else if (isThanks) {
+      fallback =
+        "Sama-sama! Saya Pandu selalu siap menemani perjalanan Anda. Beri tahu saja jika butuh bantuan.";
+    } else if (isIdentity) {
+      fallback =
+        "Saya Pandu, asisten suara AI pendamping perjalanan Anda. Anda bisa meminta saya mengecek lokasi, mencari rute jalan kaki, atau mengenali objek di depan.";
+    } else if (isGreeting) {
+      fallback = `Halo ${t.stickUserName || "sahabat Pandu"}! Saya Pandu, siap membantu Anda. Mau cek lokasi sekarang, cari rute tujuan, atau kenali objek di depan?`;
     } else {
       fallback = `Status tongkat ${t.edgeAiLabel || "siap"}. ${stickConnected && typeof t.battery === "number"
           ? `Baterai ${t.battery} persen.`
@@ -623,7 +639,7 @@ export async function POST(req: Request) {
         } ${stickConnected && typeof t.jarakCm === "number"
           ? `Jarak hambatan depan ${t.jarakCm} sentimeter.`
           : ""
-        }`.trim();
+        } Ada lagi yang ingin Anda tanyakan?`.trim();
     }
 
     return NextResponse.json({
