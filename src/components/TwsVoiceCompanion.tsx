@@ -497,10 +497,11 @@ export default function TwsVoiceCompanion({
   }, []);
 
   // Speak dengan jeda mic yang rapi & auto-hide info setelah 25 detik
+  // Saat belum terhubung hardware (!isOnline), speech TalkBack tidak berbunyi kecuali forceVoice=true
   const speak = useCallback(
     (
       text: string,
-      options?: { onDone?: () => void; stopAfter?: boolean }
+      options?: { onDone?: () => void; stopAfter?: boolean; forceVoice?: boolean }
     ) => {
       setLastSpeechText(text);
       setSpeechBannerVisible(true);
@@ -539,7 +540,12 @@ export default function TwsVoiceCompanion({
         }
       };
 
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      const shouldSkipSpeech = isAccessible && !isOnline && !options?.forceVoice;
+      if (
+        shouldSkipSpeech ||
+        typeof window === "undefined" ||
+        !("speechSynthesis" in window)
+      ) {
         finishSpeech();
         return;
       }
@@ -1044,9 +1050,9 @@ export default function TwsVoiceCompanion({
           }),
         });
         const data = (await res.json()) as { text?: string };
-        speak(data.text || "Pandu siap membantu.");
+        speak(data.text || "Pandu siap membantu.", { forceVoice: true });
       } catch {
-        speak("Gagal menghubungi Pandu AI.");
+        speak("Gagal menghubungi Pandu AI.", { forceVoice: true });
       } finally {
         aiBusyRef.current = false;
         setAiBusy(false);
@@ -1293,12 +1299,16 @@ export default function TwsVoiceCompanion({
   }
 
   function handleActivateTwsAssistant() {
+    if (twsActive) {
+      stopAllVoiceAndWakeLock(true);
+      return;
+    }
     quickFailCountRef.current = 0;
     twsActiveRef.current = true;
     setTwsActive(true);
     requestWakeLock();
     playTwsChime();
-    speak("Asisten suara Pandu aktif. Silakan bicara.");
+    speak("Asisten suara Pandu aktif. Silakan bicara.", { forceVoice: true });
   }
 
   // ================= PANEL REKOMENDASI RUTE (SHARED) =================
@@ -1488,35 +1498,8 @@ export default function TwsVoiceCompanion({
               <i className="fas fa-location-dot text-xl text-black dark:text-white shrink-0" />
             </button>
 
-            {/* Menu Utama: Tempat Favorit, Navigasi, Mode Explore */}
+            {/* Menu Utama: Navigasi (kiri), Mode Explore (tengah), Tempat Favorit (kanan) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  handleTalkbackAction(
-                    "grid-favorites",
-                    `Tempat Favorit, tersimpan ${favorites.length} lokasi. Ketuk dua kali untuk membuka.`,
-                    () => {
-                      setScreen("favorites");
-                      speak(
-                        `Layar Tempat Favorit. Terdapat ${favorites.length} lokasi tersimpan.`
-                      );
-                    }
-                  )
-                }
-                className={`min-h-[120px] rounded-2xl border border-black dark:border-white bg-white dark:bg-black text-black dark:text-white p-5 flex flex-col items-center justify-center gap-3 text-center cursor-pointer ${ringClass("grid-favorites")}`}
-              >
-                <i className="fas fa-bookmark text-2xl" />
-                <div>
-                  <p className="text-sm font-extrabold leading-tight">
-                    Tempat Favorit
-                  </p>
-                  <p className="text-[11px] font-bold opacity-75 mt-0.5">
-                    {favorites.length} lokasi
-                  </p>
-                </div>
-              </button>
-
               <button
                 type="button"
                 onClick={() =>
@@ -1566,6 +1549,33 @@ export default function TwsVoiceCompanion({
                   </p>
                 </div>
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleTalkbackAction(
+                    "grid-favorites",
+                    `Tempat Favorit, tersimpan ${favorites.length} lokasi. Ketuk dua kali untuk membuka.`,
+                    () => {
+                      setScreen("favorites");
+                      speak(
+                        `Layar Tempat Favorit. Terdapat ${favorites.length} lokasi tersimpan.`
+                      );
+                    }
+                  )
+                }
+                className={`min-h-[120px] rounded-2xl border border-black dark:border-white bg-white dark:bg-black text-black dark:text-white p-5 flex flex-col items-center justify-center gap-3 text-center cursor-pointer ${ringClass("grid-favorites")}`}
+              >
+                <i className="fas fa-bookmark text-2xl" />
+                <div>
+                  <p className="text-sm font-extrabold leading-tight">
+                    Tempat Favorit
+                  </p>
+                  <p className="text-[11px] font-bold opacity-75 mt-0.5">
+                    {favorites.length} lokasi
+                  </p>
+                </div>
+              </button>
             </div>
 
             {activeNav && (
@@ -1584,6 +1594,36 @@ export default function TwsVoiceCompanion({
                 <i className="fas fa-arrow-right" />
               </button>
             )}
+
+            {/* Tombol Bicara ke Pandu AI */}
+            <button
+              type="button"
+              disabled={aiBusy}
+              onClick={() =>
+                handleTalkbackAction(
+                  "home-talk-ai",
+                  "Bicara ke Pandu AI. Ketuk dua kali untuk mengaktifkan mikrofon dan berbicara dengan asisten suara Pandu.",
+                  handleActivateTwsAssistant
+                )
+              }
+              className={`w-full min-h-[60px] px-5 py-3.5 rounded-2xl border border-black dark:border-white bg-black text-white dark:bg-white dark:text-black font-extrabold text-sm flex items-center justify-between gap-3 cursor-pointer ${ringClass("home-talk-ai")}`}
+            >
+              <span className="flex items-center gap-3 text-left">
+                <i
+                  className={`fas ${listening ? "fa-microphone-lines fa-pulse" : "fa-microphone"} text-lg shrink-0`}
+                />
+                <span>
+                  {listening
+                    ? "Mendengarkan... (Ketuk untuk jeda)"
+                    : twsActive
+                      ? "Asisten Suara Aktif (Ketuk untuk jeda)"
+                      : "Bicara ke Pandu AI"}
+                </span>
+              </span>
+              <span className="text-[11px] font-extrabold uppercase">
+                {listening ? "ON" : "id-ID"}
+              </span>
+            </button>
           </div>
         )}
 

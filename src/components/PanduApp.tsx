@@ -27,7 +27,7 @@ const ACCOUNTS_KEY = "tj_accounts_v1";
 const SESSION_KEY = "tj_session_v1";
 
 type InnerPanel = "cane" | "smart-cane" | "account";
-type AccountModal = "none" | "profile" | "password" | "cane-id" | "settings";
+type AccountModal = "none" | "profile" | "password" | "cane-id";
 type AppScreen = "dashboard" | "reset-password";
 
 function haversineMeters(a: Coords, b: Coords): number {
@@ -638,18 +638,6 @@ export default function PanduApp() {
     showToast("Data tongkat berhasil diperbarui.", "success");
   }
 
-  function handleSwitchAccountMode(nextMode: AccountMode) {
-    if (!currentUser) return;
-    const updated: UserAccount = { ...currentUser, accountMode: nextMode };
-    setCurrentUser(updated);
-    persistAccount(updated);
-    setForceMonitorView(false);
-    showToast(
-      `Berpindah ke ${nextMode === "pengguna" ? "Mode Pengguna (TWS)" : "Mode Keluarga"}`,
-      "success"
-    );
-  }
-
   async function handleTriggerSosFromTws() {
     try {
       await fetch(firebaseUrl, {
@@ -1073,18 +1061,6 @@ export default function PanduApp() {
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => {
-              setScreen("dashboard");
-              setActivePanel("account");
-              setAccountModal("settings");
-            }}
-            aria-label="Pengaturan"
-            className="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
-          >
-            <i className="fas fa-gear text-lg" />
-          </button>
-          <button
-            type="button"
             onClick={() => setDarkMode((d) => !d)}
             aria-label={darkMode ? "Mode terang" : "Mode gelap"}
             className="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
@@ -1343,28 +1319,6 @@ export default function PanduApp() {
                             </p>
                           </div>
                         </div>
-
-                        {/* Kontrol Suara TWS */}
-                        <TwsVoiceCompanion
-                          variant="compact"
-                          stickCode={stickCode}
-                          stickUserName={stickUserName}
-                          isOnline={isOnline}
-                          coords={coords}
-                          gpsActive={gpsActive}
-                          battery={battery}
-                          jarakCm={jarakCm}
-                          fotoUrl={fotoUrl}
-                          objekSekitar={objekSekitar}
-                          addressFull={addressFull}
-                          destinationText={destinationText}
-                          edgeAi={edgeAi}
-                          aksiTombol={aksiTombol}
-                          aksiTs={aksiTs}
-                          firebaseUrl={firebaseUrl}
-                          onTriggerSos={handleTriggerSosFromTws}
-                          onRouteAssigned={(place) => setDestinationText(place)}
-                        />
                       </div>
                     )}
                   </div>
@@ -1407,53 +1361,7 @@ export default function PanduApp() {
                       </button>
 
                       {/* Inline Form Profil */}
-                      {accountModal === "settings" && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3 mb-2">
-                    <button
-                      type="button"
-                      onClick={() => setAccountModal("none")}
-                      aria-label="Kembali"
-                      className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white cursor-pointer"
-                    >
-                      <i className="fas fa-chevron-left text-sm" />
-                    </button>
-                    <h2 className="text-xl font-extrabold text-[#1b2028] dark:text-white">
-                      Pengaturan
-                    </h2>
-                  </div>
-
-                  <div className="rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 space-y-3">
-                    <p className="text-sm font-bold text-[#1b2028] dark:text-white">
-                      Mode Akun
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchAccountMode("keluarga")}
-                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
-                          ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                          }`}
-                      >
-                        Mode Keluarga
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchAccountMode("pengguna")}
-                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
-                          ? "bg-black text-white dark:bg-white dark:text-black"
-                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                          }`}
-                      >
-                        Mode Pengguna
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {accountModal === "profile" && (
+                      {accountModal === "profile" && (
                         <form
                           onSubmit={handleSaveProfile}
                           className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in"
@@ -1634,57 +1542,6 @@ export default function PanduApp() {
                         </form>
                       )}
 
-                      {/* 4. Pengaturan (Mode Akun & Preferensi) */}
-                      <button
-                        type="button"
-                        onClick={() => openAccountSubModal("settings")}
-                        className="w-full rounded-2xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] shadow-sm hover:shadow-md px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <i className="fas fa-gear text-sm text-[#1b2028] dark:text-slate-200 w-5 text-center shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#1b2028] dark:text-white">
-                              Pengaturan
-                            </p>
-                            <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
-                              {accountMode === "pengguna"
-                                ? "Mode Pengguna (TWS)"
-                                : "Mode Keluarga"}
-                            </p>
-                          </div>
-                        </div>
-                        <i className="fas fa-chevron-right text-xs text-slate-400" />
-                      </button>
-
-                      {accountModal === "settings" && (
-                        <div className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in">
-                          <p className="text-[11px] font-bold text-[#1b2028] dark:text-white">
-                            Mode Akun
-                          </p>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleSwitchAccountMode("keluarga")}
-                              className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
-                                ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                                : "bg-white dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                                }`}
-                            >
-                              Keluarga
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSwitchAccountMode("pengguna")}
-                              className={`h-8 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
-                                ? "bg-black text-white dark:bg-white dark:text-black"
-                                : "bg-white dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                                }`}
-                            >
-                              Pengguna TWS
-                            </button>
-                          </div>
-                        </div>
-                      )}
                     </div>
 
                     {/* Keluar */}
@@ -2034,27 +1891,6 @@ export default function PanduApp() {
                       </p>
                     </div>
                   </div>
-
-                  <TwsVoiceCompanion
-                    variant={showTwsPrimaryInLeft ? "accessible" : "compact"}
-                    stickCode={stickCode}
-                    stickUserName={stickUserName}
-                    isOnline={isOnline}
-                    coords={coords}
-                    gpsActive={gpsActive}
-                    battery={battery}
-                    jarakCm={jarakCm}
-                    fotoUrl={fotoUrl}
-                    objekSekitar={objekSekitar}
-                    addressFull={addressFull}
-                    destinationText={destinationText}
-                    edgeAi={edgeAi}
-                    aksiTombol={aksiTombol}
-                    aksiTs={aksiTs}
-                    firebaseUrl={firebaseUrl}
-                    onTriggerSos={handleTriggerSosFromTws}
-                    onRouteAssigned={(place) => setDestinationText(place)}
-                  />
                 </div>
               </div>
             </div>
@@ -2128,27 +1964,6 @@ export default function PanduApp() {
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openAccountSubModal("settings")}
-                    className="w-full rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <i className="fas fa-gear text-lg text-[#1b2028] dark:text-slate-200 w-7 text-center" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#1b2028] dark:text-white">
-                          Pengaturan
-                        </p>
-                        <p className="text-xs text-[#5b616e] dark:text-slate-400">
-                          {accountMode === "pengguna"
-                            ? "Mode Pengguna (TWS)"
-                            : "Mode Keluarga"}
-                        </p>
-                      </div>
-                    </div>
-                    <i className="fas fa-chevron-right text-xs text-slate-400" />
-                  </button>
-
                   <div className="pt-4 flex justify-end">
                     <button
                       type="button"
@@ -2157,52 +1972,6 @@ export default function PanduApp() {
                     >
                       Keluar
                     </button>
-                  </div>
-                </div>
-              )}
-
-              {accountModal === "settings" && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3 mb-2">
-                    <button
-                      type="button"
-                      onClick={() => setAccountModal("none")}
-                      aria-label="Kembali"
-                      className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white cursor-pointer"
-                    >
-                      <i className="fas fa-chevron-left text-sm" />
-                    </button>
-                    <h2 className="text-xl font-extrabold text-[#1b2028] dark:text-white">
-                      Pengaturan
-                    </h2>
-                  </div>
-
-                  <div className="rounded-3xl bg-white dark:bg-[#1d232c] border border-slate-100 dark:border-[#2a323e] shadow-md px-5 py-4 space-y-3">
-                    <p className="text-sm font-bold text-[#1b2028] dark:text-white">
-                      Mode Akun
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchAccountMode("keluarga")}
-                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "keluarga"
-                          ? "bg-[#1b2028] text-white dark:bg-[#e7dec8] dark:text-[#1b2028]"
-                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                          }`}
-                      >
-                        Mode Keluarga
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchAccountMode("pengguna")}
-                        className={`h-10 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${accountMode === "pengguna"
-                          ? "bg-black text-white dark:bg-white dark:text-black"
-                          : "bg-slate-100 dark:bg-[#252c37] text-[#5b616e] dark:text-slate-300"
-                          }`}
-                      >
-                        Mode Pengguna
-                      </button>
-                    </div>
                   </div>
                 </div>
               )}
