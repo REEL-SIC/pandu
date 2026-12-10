@@ -80,6 +80,20 @@ body {
   animation: tjPopUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes tjVoiceBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.tj-voice-bar-active {
+  transform-origin: center;
+  animation: tjVoiceBar 0.75s ease-in-out infinite;
+}
+
 @media (max-width: 640px) {
   .tj-map-container {
     height: 280px;

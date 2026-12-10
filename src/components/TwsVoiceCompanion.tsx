@@ -98,11 +98,59 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   maxAlternatives: number;
   onstart: (() => void) | null;
+  onsoundstart?: (() => void) | null;
+  onsoundend?: (() => void) | null;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
   onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
   onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+}
+
+function VoiceWaveIcon({
+  detected,
+  level = 0,
+  size = "md",
+}: {
+  detected: boolean;
+  level?: number;
+  size?: "sm" | "md";
+}) {
+  const heightPx = size === "sm" ? 16 : 20;
+  const barWidth = size === "sm" ? "w-[2px]" : "w-[2.5px]";
+  const multipliers = [0.65, 1, 0.82, 0.55];
+  const minBarPx = size === "sm" ? 5 : 6;
+
+  return (
+    <span
+      aria-hidden="true"
+      style={{ height: `${heightPx}px` }}
+      className="inline-flex items-center justify-center gap-[2.5px] shrink-0"
+    >
+      {multipliers.map((mult, idx) => {
+        const activeHeight = detected
+          ? Math.max(
+              minBarPx,
+              Math.round(minBarPx + (heightPx - minBarPx) * Math.max(0.35, level) * mult)
+            )
+          : minBarPx;
+
+        return (
+          <span
+            key={idx}
+            style={{ height: `${activeHeight}px` }}
+            className={`${barWidth} rounded-full transition-all duration-100 ${
+              detected
+                ? "bg-emerald-400 dark:bg-emerald-600"
+                : "bg-current opacity-65"
+            }`}
+          />
+        );
+      })}
+    </span>
+  );
 }
 
 function getCategoryIcon(cat: FavoriteCategory): string {
@@ -264,6 +312,8 @@ export default function TwsVoiceCompanion({
   const [twsActive, setTwsActive] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [listening, setListening] = useState(false);
+  const [soundDetected, setSoundDetected] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [audioInputCount, setAudioInputCount] = useState<number | null>(null);
@@ -457,6 +507,7 @@ export default function TwsVoiceCompanion({
     }
     isMicRunningRef.current = false;
     setListening(false);
+    setSoundDetected(false);
   }, [clearRestartTimer]);
 
   const requestWakeLock = useCallback(async () => {
@@ -664,15 +715,15 @@ export default function TwsVoiceCompanion({
         rec.directions && rec.directions.length > 0
           ? rec.directions
           : [
-              {
-                instruction:
-                  rec.firstStepText ||
-                  `Ikuti jalur pejalan kaki menuju ${rec.placeName}.`,
-                distanceM: rec.distanceM,
-                distLabel: rec.distLabel,
-                location: rec.destCoords,
-              },
-            ];
+            {
+              instruction:
+                rec.firstStepText ||
+                `Ikuti jalur pejalan kaki menuju ${rec.placeName}.`,
+              distanceM: rec.distanceM,
+              distLabel: rec.distLabel,
+              location: rec.destCoords,
+            },
+          ];
 
       onRouteAssigned?.(rec.placeName);
       fetch(firebaseUrl, {
@@ -721,16 +772,16 @@ export default function TwsVoiceCompanion({
     const progressPct = arrived
       ? 100
       : Math.min(
-          99,
-          Math.max(
-            0,
-            Math.round(
-              ((activeNav.initialDistanceM - remainingM) /
-                Math.max(1, activeNav.initialDistanceM)) *
-                100
-            )
+        99,
+        Math.max(
+          0,
+          Math.round(
+            ((activeNav.initialDistanceM - remainingM) /
+              Math.max(1, activeNav.initialDistanceM)) *
+            100
           )
-        );
+        )
+      );
     return {
       remainingM,
       distLabel: formatDistanceLabel(remainingM),
@@ -1120,9 +1171,27 @@ export default function TwsVoiceCompanion({
       micStartedAtRef.current = Date.now();
       isMicRunningRef.current = true;
       setListening(true);
+      setSoundDetected(false);
+    };
+
+    rec.onsoundstart = () => {
+      setSoundDetected(true);
+    };
+
+    rec.onspeechstart = () => {
+      setSoundDetected(true);
+    };
+
+    rec.onsoundend = () => {
+      setSoundDetected(false);
+    };
+
+    rec.onspeechend = () => {
+      setSoundDetected(false);
     };
 
     rec.onresult = (ev) => {
+      setSoundDetected(false);
       quickFailCountRef.current = 0;
       const startIdx = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
       for (let i = startIdx; i < ev.results.length; i++) {
@@ -1139,6 +1208,7 @@ export default function TwsVoiceCompanion({
     rec.onerror = (ev) => {
       isMicRunningRef.current = false;
       setListening(false);
+      setSoundDetected(false);
       const errCode = ev?.error || "";
       if (
         errCode === "not-allowed" ||
@@ -1161,6 +1231,7 @@ export default function TwsVoiceCompanion({
     rec.onend = () => {
       isMicRunningRef.current = false;
       setListening(false);
+      setSoundDetected(false);
 
       if (intentionalStopRef.current) {
         intentionalStopRef.current = false;
@@ -1212,12 +1283,105 @@ export default function TwsVoiceCompanion({
     } catch {
       isMicRunningRef.current = false;
       setListening(false);
+      setSoundDetected(false);
     }
   }, [clearRestartTimer]);
 
   useEffect(() => {
     startMicRef.current = startMicListening;
   }, [startMicListening]);
+
+  // Deteksi level suara mikrofon secara real-time saat listening aktif
+  useEffect(() => {
+    if (!listening) {
+      setSoundDetected(false);
+      setAudioLevel(0);
+      return;
+    }
+    if (
+      typeof window === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let rafId = 0;
+    let stream: MediaStream | null = null;
+    let audioCtx: AudioContext | null = null;
+    let lastUiUpdate = 0;
+    let lastSoundAt = 0;
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (!AudioCtx) return;
+
+        audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.55;
+        source.connect(analyser);
+
+        const buffer = new Uint8Array(analyser.fftSize);
+
+        const tick = (now: number) => {
+          if (cancelled) return;
+          if (now - lastUiUpdate >= 65) {
+            lastUiUpdate = now;
+            analyser.getByteTimeDomainData(buffer);
+            let sumSq = 0;
+            for (let i = 0; i < buffer.length; i++) {
+              const norm = (buffer[i] - 128) / 128;
+              sumSq += norm * norm;
+            }
+            const rms = Math.sqrt(sumSq / buffer.length);
+
+            if (rms > 0.015) {
+              lastSoundAt = now;
+              setSoundDetected(true);
+              setAudioLevel(Math.min(1, (rms - 0.015) * 14));
+            } else if (now - lastSoundAt > 250) {
+              setSoundDetected(false);
+              setAudioLevel(0);
+            }
+          }
+          rafId = requestAnimationFrame(tick);
+        };
+
+        rafId = requestAnimationFrame(tick);
+      } catch {
+        // Fallback ke event SpeechRecognition (onsoundstart/onspeechstart)
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+      }
+      if (audioCtx) {
+        audioCtx.close().catch(() => { });
+      }
+    };
+  }, [listening]);
 
   // Jaga Wake Lock tetap menyala saat kembali ke tab browser
   useEffect(() => {
@@ -1324,10 +1488,10 @@ export default function TwsVoiceCompanion({
             onClick={() =>
               useTalkback
                 ? handleTalkbackAction(
-                    "close-recs",
-                    "Tutup daftar rekomendasi rute.",
-                    () => setRecommendations([])
-                  )
+                  "close-recs",
+                  "Tutup daftar rekomendasi rute.",
+                  () => setRecommendations([])
+                )
                 : setRecommendations([])
             }
             className={`text-[11px] font-bold underline text-neutral-600 dark:text-neutral-300 cursor-pointer ${useTalkback ? ringClass("close-recs") : ""}`}
@@ -1376,10 +1540,10 @@ export default function TwsVoiceCompanion({
                     onClick={() =>
                       useTalkback
                         ? handleTalkbackAction(
-                            startId,
-                            `Mulai navigasi ke ${rec.placeName}, jarak ${rec.distLabel}, perkiraan ${rec.durationLabel}. Ketuk dua kali untuk memulai.`,
-                            () => startTurnByTurnNavigation(rec)
-                          )
+                          startId,
+                          `Mulai navigasi ke ${rec.placeName}, jarak ${rec.distLabel}, perkiraan ${rec.durationLabel}. Ketuk dua kali untuk memulai.`,
+                          () => startTurnByTurnNavigation(rec)
+                        )
                         : startTurnByTurnNavigation(rec)
                     }
                     className={`flex-1 min-h-[42px] px-3 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-extrabold cursor-pointer ${useTalkback ? ringClass(startId) : ""}`}
@@ -1609,12 +1773,20 @@ export default function TwsVoiceCompanion({
               className={`w-full min-h-[60px] px-5 py-3.5 rounded-2xl border border-black dark:border-white bg-black text-white dark:bg-white dark:text-black font-extrabold text-sm flex items-center justify-between gap-3 cursor-pointer ${ringClass("home-talk-ai")}`}
             >
               <span className="flex items-center gap-3 text-left">
-                <i
-                  className={`fas ${listening ? "fa-microphone-lines fa-pulse" : "fa-microphone"} text-lg shrink-0`}
-                />
+                {listening ? (
+                  <VoiceWaveIcon
+                    detected={soundDetected}
+                    level={audioLevel}
+                    size="md"
+                  />
+                ) : (
+                  <i className="fas fa-microphone text-lg shrink-0" />
+                )}
                 <span>
                   {listening
-                    ? "Mendengarkan... (Ketuk untuk jeda)"
+                    ? soundDetected
+                      ? "Suara terdengar... (Ketuk untuk jeda)"
+                      : "Mendengarkan... (Ketuk untuk jeda)"
                     : twsActive
                       ? "Asisten Suara Aktif (Ketuk untuk jeda)"
                       : "Bicara ke Pandu AI"}
@@ -1886,7 +2058,7 @@ export default function TwsVoiceCompanion({
                   {activeNavMetrics.arrived
                     ? `Anda telah tiba di ${activeNav.placeName}.`
                     : activeNav.directions[activeNav.currentStepIdx]
-                        ?.instruction || "Ikuti jalur pejalan kaki."}
+                      ?.instruction || "Ikuti jalur pejalan kaki."}
                 </p>
               </div>
             </div>
@@ -1927,7 +2099,7 @@ export default function TwsVoiceCompanion({
                       );
                       speak(
                         activeNav.directions[nextIdx]?.instruction ||
-                          "Anda mendekati tujuan."
+                        "Anda mendekati tujuan."
                       );
                     }
                   )
@@ -2036,10 +2208,22 @@ export default function TwsVoiceCompanion({
             onClick={handleActivateTwsAssistant}
             className="flex-1 h-9 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
           >
-            <i
-              className={`fas ${listening ? "fa-microphone-lines fa-pulse" : "fa-microphone"}`}
-            />
-            <span>{listening ? "Mendengarkan..." : "Bicara ke Pandu AI"}</span>
+            {listening ? (
+              <VoiceWaveIcon
+                detected={soundDetected}
+                level={audioLevel}
+                size="sm"
+              />
+            ) : (
+              <i className="fas fa-microphone" />
+            )}
+            <span>
+              {listening
+                ? soundDetected
+                  ? "Suara terdengar..."
+                  : "Mendengarkan..."
+                : "Bicara ke Pandu AI"}
+            </span>
           </button>
 
           <button

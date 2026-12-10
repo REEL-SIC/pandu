@@ -1078,11 +1078,10 @@ export default function PanduApp() {
           {/* ================= DESKTOP LEFT SPLIT PANE / FULL-SCREEN MODE PENGGUNA ================= */}
           {!isMapFullscreen && (
             <section
-              className={`hidden md:flex h-full bg-white dark:bg-[#141416] z-20 overflow-hidden animate-fade-in ${
-                showTwsPrimaryInLeft
+              className={`hidden md:flex h-full bg-white dark:bg-[#141416] z-20 overflow-hidden animate-fade-in ${showTwsPrimaryInLeft
                   ? "flex-1"
                   : "shrink-0 w-[410px] lg:w-[440px] border-r border-slate-200 dark:border-zinc-800"
-              }`}
+                }`}
             >
               {/* Left Vertical Icon Rail: Beranda/Perjalanan, Tongkat & Akun */}
               <aside className="w-[72px] border-r border-slate-200 dark:border-zinc-800 py-6 px-1.5 flex flex-col items-center gap-4 shrink-0">
@@ -1361,72 +1360,72 @@ export default function PanduApp() {
                       </button>
 
                       {/* Inline Form Profil */}
-                      {accountModal === "profile" && (
-                        <form
-                          onSubmit={handleSaveProfile}
-                          className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in"
-                        >
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => avatarInputRef.current?.click()}
-                              aria-label="Ganti foto profil"
-                              className="relative w-11 h-11 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0 cursor-pointer"
-                            >
-                              {editAvatarUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={editAvatarUrl}
-                                  alt={currentUser.fullName}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <i className="fas fa-user text-sm" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => avatarInputRef.current?.click()}
-                              className="text-xs font-bold text-[#1d4ed8] dark:text-[#e7dec8] hover:underline cursor-pointer"
-                            >
-                              Upload foto dari galeri
-                            </button>
-                          </div>
+                        { accountModal === "profile" && (
+                          <form
+                            onSubmit={handleSaveProfile}
+                            className="rounded-2xl bg-slate-50 dark:bg-[#1d232c] border border-slate-200 dark:border-[#2a323e] p-4 space-y-3 animate-fade-in"
+                          >
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => avatarInputRef.current?.click()}
+                                aria-label="Ganti foto profil"
+                                className="relative w-11 h-11 rounded-full bg-slate-200 dark:bg-[#2b3340] overflow-hidden flex items-center justify-center text-slate-500 dark:text-slate-300 shrink-0 cursor-pointer"
+                              >
+                                {editAvatarUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={editAvatarUrl}
+                                    alt={currentUser.fullName}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <i className="fas fa-user text-sm" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => avatarInputRef.current?.click()}
+                                className="text-xs font-bold text-[#1d4ed8] dark:text-[#e7dec8] hover:underline cursor-pointer"
+                              >
+                                Upload foto dari galeri
+                              </button>
+                            </div>
 
-                          <div>
-                            <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
-                              Nama lengkap
-                            </label>
-                            <input
-                              type="text"
-                              value={editFullName}
-                              onChange={(e) => setEditFullName(e.target.value)}
-                              className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
-                            />
-                          </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
+                                Nama lengkap
+                              </label>
+                              <input
+                                type="text"
+                                value={editFullName}
+                                onChange={(e) => setEditFullName(e.target.value)}
+                                className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                              />
+                            </div>
 
-                          <div>
-                            <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
-                              Alamat Gmail
-                            </label>
-                            <input
-                              type="email"
-                              value={editEmail}
-                              onChange={(e) => setEditEmail(e.target.value)}
-                              className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
-                            />
-                          </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#1b2028] dark:text-slate-200 mb-1">
+                                Alamat Gmail
+                              </label>
+                              <input
+                                type="email"
+                                value={editEmail}
+                                onChange={(e) => setEditEmail(e.target.value)}
+                                className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-[#252c37] border border-slate-200 dark:border-[#343e4d] text-xs font-medium text-[#1b2028] dark:text-white focus:outline-none"
+                              />
+                            </div>
 
-                          <div className="flex justify-end">
-                            <button
-                              type="submit"
-                              className="px-4 h-8 rounded-full bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-xs font-bold cursor-pointer"
-                            >
-                              Simpan
-                            </button>
-                          </div>
-                        </form>
-                      )}
+                            <div className="flex justify-end">
+                              <button
+                                type="submit"
+                                className="px-4 h-8 rounded-full bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-xs font-bold cursor-pointer"
+                              >
+                                Simpan
+                              </button>
+                            </div>
+                          </form>
+                        )}
 
                       {/* 2. Password Pill */}
                       <button
