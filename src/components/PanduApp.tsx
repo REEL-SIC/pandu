@@ -1099,10 +1099,16 @@ export default function PanduApp() {
       {/* ================= SCREEN: SPLIT-SCREEN DASHBOARD (LAYAR BELAH) ================= */}
       {screen === "dashboard" && (
         <main className="relative flex-1 min-h-0 w-full flex flex-col md:flex-row overflow-hidden">
-          {/* ================= DESKTOP LEFT SPLIT PANE (Sembunyi saat Map Fullscreen) ================= */}
+          {/* ================= DESKTOP LEFT SPLIT PANE / FULL-SCREEN MODE PENGGUNA ================= */}
           {!isMapFullscreen && (
-            <section className="hidden md:flex shrink-0 w-[410px] lg:w-[440px] h-full bg-white dark:bg-[#141416] border-r border-slate-200 dark:border-zinc-800 z-20 overflow-hidden animate-fade-in">
-              {/* Left Vertical Icon Rail: Perjalanan & Akun */}
+            <section
+              className={`hidden md:flex h-full bg-white dark:bg-[#141416] z-20 overflow-hidden animate-fade-in ${
+                showTwsPrimaryInLeft
+                  ? "flex-1"
+                  : "shrink-0 w-[410px] lg:w-[440px] border-r border-slate-200 dark:border-zinc-800"
+              }`}
+            >
+              {/* Left Vertical Icon Rail: Beranda/Perjalanan, Tongkat & Akun */}
               <aside className="w-[72px] border-r border-slate-200 dark:border-zinc-800 py-6 px-1.5 flex flex-col items-center gap-4 shrink-0">
                 <button
                   type="button"
@@ -1110,15 +1116,19 @@ export default function PanduApp() {
                     setActivePanel("cane");
                     setAccountModal("none");
                   }}
-                  aria-label="Perjalanan"
+                  aria-label={showTwsPrimaryInLeft ? "Beranda" : "Perjalanan"}
                   className={`w-full py-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer ${activePanel === "cane"
                     ? "bg-slate-100 dark:bg-[#2b3340] text-[#1b2028] dark:text-white"
                     : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
                     }`}
                 >
-                  <CaneIcon className="w-5 h-5" />
+                  {showTwsPrimaryInLeft ? (
+                    <i className="far fa-compass text-base" />
+                  ) : (
+                    <CaneIcon className="w-5 h-5" />
+                  )}
                   <span className="text-[10px] font-bold leading-none text-center">
-                    Perjalanan
+                    {showTwsPrimaryInLeft ? "Beranda" : "Perjalanan"}
                   </span>
                 </button>
 
@@ -1160,8 +1170,59 @@ export default function PanduApp() {
 
               {/* Scrollable Left Content Body */}
               <div className="flex-1 h-full overflow-y-auto p-5 flex flex-col justify-between min-w-0">
-                {/* ---------- PANEL 1: PERJALANAN ---------- */}
-                {activePanel === "cane" && (
+                {/* ---------- PANEL 1: BERANDA (MODE PENGGUNA) / PERJALANAN (MODE KELUARGA) ---------- */}
+                {activePanel === "cane" && showTwsPrimaryInLeft && (
+                  <div className="mx-auto w-full max-w-2xl py-2 animate-fade-in">
+                    <TwsVoiceCompanion
+                      variant="accessible"
+                      stickCode={stickCode}
+                      stickUserName={stickUserName}
+                      isOnline={isOnline}
+                      coords={coords}
+                      gpsActive={gpsActive}
+                      battery={battery}
+                      jarakCm={jarakCm}
+                      fotoUrl={fotoUrl}
+                      objekSekitar={objekSekitar}
+                      addressFull={addressFull}
+                      destinationText={destinationText}
+                      edgeAi={edgeAi}
+                      aksiTombol={aksiTombol}
+                      aksiTs={aksiTs}
+                      firebaseUrl={firebaseUrl}
+                      onTriggerSos={handleTriggerSosFromTws}
+                      onRouteAssigned={(place) => setDestinationText(place)}
+                    />
+                  </div>
+                )}
+
+                {activePanel === "smart-cane" && showTwsPrimaryInLeft && (
+                  <div className="mx-auto w-full max-w-2xl py-2 space-y-4 animate-fade-in">
+                    <h1 className="text-lg font-extrabold text-black dark:text-white">
+                      Kenali Tongkat Pandu
+                    </h1>
+                    <div className="rounded-2xl border border-black dark:border-white bg-white dark:bg-black p-4 space-y-2">
+                      <p className="text-sm font-extrabold text-black dark:text-white">
+                        1. Cara Kerja Aplikasi Pandu
+                      </p>
+                      <p className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300">
+                        Aplikasi Pandu terhubung dengan tongkat pintar untuk membacakan posisi Anda saat ini, mencari rute pejalan kaki dengan panduan belokan demi belokan, menjelajahi tempat umum terdekat, serta menyimpan lokasi favorit. Saat tongkat terhubung, mode TalkBack aktif otomatis: ketuk 1 kali untuk mendengar nama tombol, dan ketuk 2 kali untuk menjalankannya.
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-black dark:border-white bg-white dark:bg-black p-4 space-y-2">
+                      <p className="text-sm font-extrabold text-black dark:text-white">
+                        2. Fitur Tongkat Pintar
+                      </p>
+                      <ul className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300 space-y-1.5 list-disc pl-4">
+                        <li>Sensor ultrasonik depan dan bawah mendeteksi rintangan, lubang, atau tangga secara real-time dengan peringatan getar/suara.</li>
+                        <li>GPS perangkat mengirimkan lokasi akurat ke aplikasi untuk navigasi pejalan kaki.</li>
+                        <li>Tombol fisik suara untuk mengaktifkan asisten suara Pandu melalui TWS, tombol scan kamera, dan tombol darurat SOS ke keluarga.</li>
+                      </ul>
+                    </div>
+                  </div>
+                )}
+
+                {activePanel === "cane" && !showTwsPrimaryInLeft && (
                   <div className="space-y-4 animate-fade-in">
                     {/* Header Nama & Status Koneksi */}
                     <div className="flex items-center justify-between gap-2">
@@ -1183,7 +1244,7 @@ export default function PanduApp() {
                       </span>
                     </div>
 
-                    {/* Lokasi Pengguna Saat Ini (Di atas MODE PENGGUNA · TWS) */}
+                    {/* Lokasi Pengguna Saat Ini */}
                     <div className="rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex items-start gap-2.5">
                       <i className="fas fa-location-dot text-xs text-[#1b2028] dark:text-[#e7dec8] mt-1 shrink-0" />
                       <div className="min-w-0">
@@ -1199,63 +1260,7 @@ export default function PanduApp() {
                       </div>
                     </div>
 
-                    {/* Jika Mode Pengguna aktif: Fitur Suara TWS langsung di Panel Kiri */}
-                    {showTwsPrimaryInLeft ? (
-                      <div className="space-y-4">
-                        <TwsVoiceCompanion
-                          variant="accessible"
-                          stickCode={stickCode}
-                          stickUserName={stickUserName}
-                          isOnline={isOnline}
-                          coords={coords}
-                          gpsActive={gpsActive}
-                          battery={battery}
-                          jarakCm={jarakCm}
-                          fotoUrl={fotoUrl}
-                          objekSekitar={objekSekitar}
-                          addressFull={addressFull}
-                          destinationText={destinationText}
-                          edgeAi={edgeAi}
-                          aksiTombol={aksiTombol}
-                          aksiTs={aksiTs}
-                          firebaseUrl={firebaseUrl}
-                          onTriggerSos={handleTriggerSosFromTws}
-                          onRouteAssigned={(place) => setDestinationText(place)}
-                        />
-
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-3.5">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
-                              Baterai
-                            </p>
-                            <p className="text-xl font-extrabold text-black dark:text-white mt-0.5">
-                              {isOnline && battery !== null
-                                ? `${battery}%`
-                                : "--"}
-                            </p>
-                          </div>
-
-                          <div className="rounded-2xl border-2 border-black dark:border-white bg-white dark:bg-black p-3.5">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
-                              Tujuan Rute
-                            </p>
-                            <p className="text-xs font-extrabold text-black dark:text-white mt-1 line-clamp-2">
-                              {isOnline && destinationText
-                                ? destinationText
-                                : "Belum ada rute"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setForceMonitorView(true)}
-                          className="w-full h-10 rounded-xl border border-slate-300 dark:border-zinc-700 text-xs font-bold text-[#1b2028] dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                        >
-                          Lihat Kamera &amp; Detail Sensor
-                        </button>
-                      </div>
-                    ) : (
+                    {true && (
                       /* Tampilan Kamera, Rute, Baterai, Akurasi & Uji TWS */
                       <div className="space-y-4">
                         {accountMode === "pengguna" && forceMonitorView && (
@@ -1786,67 +1791,30 @@ export default function PanduApp() {
           )}
 
           {showTwsPrimaryInLeft && activePanel === "smart-cane" && (
-            <div className="flex-1 h-full overflow-y-auto bg-white dark:bg-black px-4 py-5 md:px-8 md:py-6">
+            <div className="md:hidden flex-1 h-full overflow-y-auto bg-white dark:bg-black px-4 py-5">
               <div className="mx-auto w-full max-w-[460px] space-y-4">
                 <h1 className="text-center text-base font-extrabold text-black dark:text-white">
-                  Tongkat Pandu
+                  Kenali Tongkat Pandu
                 </h1>
 
-                <div className="rounded-2xl border border-black dark:border-white bg-white dark:bg-black p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
-                      Status Perangkat
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full border border-black dark:border-white text-xs font-extrabold text-black dark:text-white">
-                      {isOnline ? "Terhubung" : "Belum Tersambung"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                    <div className="rounded-xl border border-neutral-300 dark:border-neutral-700 p-2.5">
-                      <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
-                        Kode
-                      </p>
-                      <p className="text-xs font-extrabold text-black dark:text-white mt-0.5">
-                        {stickCode}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-neutral-300 dark:border-neutral-700 p-2.5">
-                      <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
-                        Baterai
-                      </p>
-                      <p className="text-xs font-extrabold text-black dark:text-white mt-0.5">
-                        {isOnline && battery !== null ? `${battery}%` : "--"}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-neutral-300 dark:border-neutral-700 p-2.5">
-                      <p className="text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
-                        Sensor
-                      </p>
-                      <p className="text-xs font-extrabold text-black dark:text-white mt-0.5">
-                        {isOnline && jarakCm !== null ? `${jarakCm} cm` : "--"}
-                      </p>
-                    </div>
-                  </div>
+                <div className="rounded-2xl border border-black dark:border-white bg-white dark:bg-black p-4 space-y-2">
+                  <p className="text-sm font-extrabold text-black dark:text-white">
+                    1. Cara Kerja Aplikasi Pandu
+                  </p>
+                  <p className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300">
+                    Aplikasi Pandu terhubung dengan tongkat pintar untuk membacakan posisi Anda saat ini, mencari rute pejalan kaki dengan panduan belokan demi belokan, menjelajahi tempat umum terdekat, serta menyimpan lokasi favorit. Saat tongkat terhubung, mode TalkBack aktif otomatis: ketuk 1 kali untuk mendengar nama tombol, dan ketuk 2 kali untuk menjalankannya.
+                  </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setForceMonitorView(true)}
-                  className="w-full min-h-[56px] rounded-2xl border border-black dark:border-white bg-white dark:bg-black px-5 text-sm font-extrabold text-black dark:text-white cursor-pointer"
-                >
-                  Kenali Tongkat &amp; Lihat Kamera
-                </button>
-
                 <div className="rounded-2xl border border-black dark:border-white bg-white dark:bg-black p-4 space-y-2">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
-                    Daftar Perangkat
+                  <p className="text-sm font-extrabold text-black dark:text-white">
+                    2. Fitur Tongkat Pintar
                   </p>
-                  <div className="flex items-center justify-between text-sm font-bold text-black dark:text-white">
-                    <span>{stickUserName} ({stickCode})</span>
-                    <span className="text-xs">
-                      {gpsActive ? "GPS Aktif" : "GPS Menunggu"}
-                    </span>
-                  </div>
+                  <ul className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300 space-y-1.5 list-disc pl-4">
+                    <li>Sensor ultrasonik depan dan bawah mendeteksi rintangan, lubang, atau tangga secara real-time dengan peringatan getar/suara.</li>
+                    <li>GPS perangkat mengirimkan lokasi akurat ke aplikasi untuk navigasi pejalan kaki.</li>
+                    <li>Tombol fisik suara untuk mengaktifkan asisten suara Pandu melalui TWS, tombol scan kamera, dan tombol darurat SOS ke keluarga.</li>
+                  </ul>
                 </div>
               </div>
             </div>
