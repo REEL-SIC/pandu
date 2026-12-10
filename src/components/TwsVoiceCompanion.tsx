@@ -1,574 +1,281 @@
-"use client";
+import { NextResponse } from "next/server";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import type { Coords, EdgeAiPrediction } from "@/types/pandu";
+export const runtime = "nodejs";
 
-interface TwsVoiceCompanionProps {
-  variant?: "compact" | "accessible";
-  stickCode: string;
-  stickUserName: string;
-  isOnline: boolean;
-  coords: Coords;
-  gpsActive: boolean;
-  battery: number | null;
-  jarakCm: number | null;
-  fotoUrl: string | null;
-  objekSekitar: string;
-  destinationText: string | null;
-  edgeAi: EdgeAiPrediction;
-  aksiTombol?: string;
-  aksiTs?: number;
-  firebaseUrl: string;
-  onTriggerSos?: () => void;
-  onRouteAssigned?: (placeName: string) => void;
-}
-
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  0: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  results: {
-    [index: number]: SpeechRecognitionResultLike;
+interface PanduAiRequest {
+  action: "vision" | "route" | "chat";
+  foto?: string;
+  query?: string;
+  destination?: string;
+  coords?: { lat: number; lng: number };
+  telemetry?: {
+    stickCode?: string;
+    stickUserName?: string;
+    battery?: number | null;
+    jarakCm?: number | null;
+    objekSekitar?: string;
+    edgeAiLabel?: string;
+    tujuan?: string | null;
   };
 }
 
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
+function stripDataUrlPrefix(dataUrl: string): {
+  mimeType: string;
+  base64: string;
+} {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (match) {
+    return { mimeType: match[1], base64: match[2] };
+  }
+  return { mimeType: "image/jpeg", base64: dataUrl };
 }
 
-export default function TwsVoiceCompanion({
-  variant = "compact",
-  stickCode,
-  stickUserName,
-  isOnline,
-  coords,
-  gpsActive,
-  battery,
-  jarakCm,
-  fotoUrl,
-  objekSekitar,
-  destinationText,
-  edgeAi,
-  aksiTombol,
-  aksiTs,
-  firebaseUrl,
-  onTriggerSos,
-  onRouteAssigned,
-}: TwsVoiceCompanionProps) {
-  const [twsActive, setTwsActive] = useState(false);
-  const [wakeLockActive, setWakeLockActive] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [lastSpeechText, setLastSpeechText] = useState(
-    "Mode Suara TWS siap. Tekan tombol di bawah atau tahan tombol tongkat."
+async function callGemini(
+  parts: Array<Record<string, unknown>>
+): Promise<string | null> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 500,
+          thinkingConfig: {
+            thinkingBudget: 0,
+          },
+        },
+      }),
+    }
   );
 
-  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const lastHandledAksiTsRef = useRef<number>(0);
+  if (!res.ok) return null;
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  return text || null;
+}
 
-  const speak = useCallback((text: string, onDone?: () => void) => {
-    setLastSpeechText(text);
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      onDone?.();
-      return;
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json()) as PanduAiRequest;
+
+    if (body.action === "vision") {
+      if (!body.foto || body.foto.length < 20) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Foto dari ESP32-CAM belum tersedia.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const { mimeType, base64 } = stripDataUrlPrefix(body.foto);
+      const jarakInfo =
+        typeof body.telemetry?.jarakCm === "number"
+          ? `Jarak sensor depan saat ini ${body.telemetry.jarakCm} sentimeter.`
+          : "";
+
+      const prompt =
+        `Kamu adalah asisten suara Pandu untuk pengguna tunanetra di Indonesia. ` +
+        `Jelaskan secara singkat, jelas, dan aman dalam 2 kalimat bahasa Indonesia apa yang terlihat di depan kamera tongkat (hambatan, tangga, kendaraan, lubang, atau jalur aman). ` +
+        jarakInfo;
+
+      const aiText = await callGemini([
+        { text: prompt },
+        { inline_data: { mime_type: mimeType, data: base64 } },
+      ]);
+
+      const fallback =
+        body.telemetry?.objekSekitar &&
+          body.telemetry.objekSekitar !== "Menunggu data sensor..."
+          ? `${body.telemetry.objekSekitar}. ${jarakInfo}`
+          : `Kamera menangkap gambar di depan Anda. ${jarakInfo || "Tetap melangkah perlahan dan perhatikan suara sekitar."}`;
+
+      return NextResponse.json({
+        ok: true,
+        text: aiText || fallback,
+        usedGemini: Boolean(aiText),
+      });
     }
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = "id-ID";
-      utter.rate = 1.0;
-      utter.pitch = 1.0;
-      if (onDone) {
-        utter.onend = () => onDone();
-      }
-      window.speechSynthesis.speak(utter);
-    } catch {
-      onDone?.();
-    }
-  }, []);
 
-  const releaseWakeLock = useCallback(async () => {
-    const sentinel = wakeLockRef.current;
-    wakeLockRef.current = null;
-    setWakeLockActive(false);
-    if (sentinel) {
-      try {
-        await sentinel.release();
-      } catch {
-        // ignore
+    if (body.action === "route") {
+      const destQuery = (body.destination || body.query || "").trim();
+      if (!destQuery) {
+        return NextResponse.json(
+          { ok: false, error: "Tujuan rute belum disebutkan." },
+          { status: 400 }
+        );
       }
-    }
-  }, []);
 
-  const stopAllVoiceAndWakeLock = useCallback(
-    async (announce = true) => {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
+      // Wajib memiliki koordinat GPS aktif dari perangkat
+      if (
+        !body.coords ||
+        typeof body.coords.lat !== "number" ||
+        typeof body.coords.lng !== "number" ||
+        Number.isNaN(body.coords.lat) ||
+        Number.isNaN(body.coords.lng) ||
+        (body.coords.lat === 0 && body.coords.lng === 0)
+      ) {
+        return NextResponse.json({
+          ok: true,
+          found: false,
+          text: "Sinyal GPS tongkat belum terhubung. Rute perjalanan tidak dapat dibuat sebelum lokasi GPS terdeteksi.",
+        });
       }
-      setListening(false);
-      setTwsActive(false);
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      await releaseWakeLock();
-      if (announce) {
-        speak("Suara Pandu dimatikan. Layar boleh dikunci.");
-      }
-    },
-    [releaseWakeLock, speak]
-  );
 
-  const activateTwsMode = useCallback(async () => {
-    setTwsActive(true);
-    if (typeof navigator !== "undefined" && "wakeLock" in navigator) {
+      const origin = body.coords;
+
+      // Prioritaskan hasil pencarian di sekitar posisi GPS pengguna
+      const delta = 0.15;
+      const viewbox = `${origin.lng - delta},${origin.lat + delta},${origin.lng + delta},${origin.lat - delta}`;
+      const geoRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(destQuery)}`,
+        {
+          headers: { "User-Agent": "PanduSmartCane/1.0" },
+        }
+      );
+
+      if (!geoRes.ok) {
+        return NextResponse.json(
+          { ok: false, error: "Gagal mencari lokasi tujuan." },
+          { status: 502 }
+        );
+      }
+
+      const geoData = (await geoRes.json()) as Array<{
+        lat: string;
+        lon: string;
+        display_name: string;
+      }>;
+
+      if (!geoData || geoData.length === 0) {
+        return NextResponse.json({
+          ok: true,
+          text: `Maaf, tujuan ${destQuery} tidak ditemukan. Coba sebutkan nama tempat yang lebih spesifik.`,
+          found: false,
+        });
+      }
+
+      const destLat = parseFloat(geoData[0].lat);
+      const destLng = parseFloat(geoData[0].lon);
+
+      // Bersihkan nomor rumah/bangunan agar nama tempat lebih rapi
+      const nameParts = geoData[0].display_name
+        .split(",")
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0 && !/^\d+[a-zA-Z]?$/.test(p));
+      const placeName = nameParts.slice(0, 2).join(", ") || destQuery;
+
+      let distanceM = 0;
+      let durationMin = 0;
+      let firstStepText = "Ikuti jalur jalan kaki di depan Anda.";
+
       try {
-        const nav = navigator as unknown as {
-          wakeLock: {
-            request: (type: "screen") => Promise<{
-              release: () => Promise<void>;
-              addEventListener?: (ev: string, fn: () => void) => void;
+        const osrmRes = await fetch(
+          `https://router.project-osrm.org/route/v1/foot/${origin.lng},${origin.lat};${destLng},${destLat}?overview=false&steps=true`
+        );
+        if (osrmRes.ok) {
+          const osrmData = (await osrmRes.json()) as {
+            routes?: Array<{
+              distance: number;
+              duration: number;
+              legs?: Array<{
+                steps?: Array<{
+                  name?: string;
+                  distance?: number;
+                  maneuver?: { type?: string; modifier?: string };
+                }>;
+              }>;
             }>;
           };
-        };
-        const sentinel = await nav.wakeLock.request("screen");
-        wakeLockRef.current = sentinel;
-        setWakeLockActive(true);
-        sentinel.addEventListener?.("release", () => {
-          setWakeLockActive(false);
-        });
-      } catch {
-        setWakeLockActive(false);
-      }
-    }
-    speak(
-      `Mode suara TWS aktif untuk ${stickUserName}. Layar saku dijaga tetap aktif. Ucapkan Pandu berhenti untuk mematikan.`
-    );
-  }, [speak, stickUserName]);
-
-  const handleVisionCheck = useCallback(async () => {
-    if (!fotoUrl) {
-      speak(
-        "Foto kamera tongkat belum tersedia. Pastikan ESP32-CAM sudah terhubung."
-      );
-      return;
-    }
-
-    setAiBusy(true);
-    try {
-      const res = await fetch("/api/pandu-ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "vision",
-          foto: fotoUrl,
-          telemetry: {
-            stickCode,
-            stickUserName,
-            jarakCm,
-            objekSekitar,
-            edgeAiLabel: edgeAi.label,
-          },
-        }),
-      });
-      const data = (await res.json()) as { text?: string; error?: string };
-      speak(data.text || data.error || "Gagal mengenali objek di depan.");
-    } catch {
-      speak("Gagal menghubungi Pandu AI. Periksa koneksi internet.");
-    } finally {
-      setAiBusy(false);
-    }
-  }, [
-    fotoUrl,
-    stickCode,
-    stickUserName,
-    jarakCm,
-    objekSekitar,
-    edgeAi.label,
-    speak,
-  ]);
-
-  const processVoiceCommand = useCallback(
-    async (transcript: string) => {
-      const lower = transcript.trim().toLowerCase();
-      if (!lower) return;
-
-      if (
-        lower.includes("pandu berhenti") ||
-        lower.includes("matikan suara") ||
-        lower.includes("stop pandu")
-      ) {
-        await stopAllVoiceAndWakeLock(true);
-        return;
-      }
-
-      if (
-        lower.includes("lihat depan") ||
-        lower.includes("ada apa") ||
-        lower.includes("kamera") ||
-        lower.includes("objek")
-      ) {
-        await handleVisionCheck();
-        return;
-      }
-
-      if (lower.includes("tolong") || lower.includes("darurat") || lower.includes("sos")) {
-        onTriggerSos?.();
-        speak("Sinyal darurat SOS telah dikirim ke keluarga.");
-        return;
-      }
-
-      // Check if user asks for a walking route
-      const routeMatch = lower.match(
-        /(?:rute ke|arah ke|pergi ke|tujuan ke|antar ke|ke)\s+(.+)/i
-      );
-      if (routeMatch && routeMatch[1] && lower.includes("ke ")) {
-        const destName = routeMatch[1].trim();
-        setAiBusy(true);
-        try {
-          const res = await fetch("/api/pandu-ai", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "route",
-              destination: destName,
-              coords: gpsActive ? coords : undefined,
-            }),
-          });
-          const data = (await res.json()) as {
-            found?: boolean;
-            placeName?: string;
-            destCoords?: Coords;
-            distanceM?: number;
-            text?: string;
-          };
-          if (data.found && data.placeName && data.destCoords) {
-            onRouteAssigned?.(data.placeName);
-            fetch(firebaseUrl, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                tujuan: data.placeName,
-                tujuan_lat: data.destCoords.lat,
-                tujuan_lng: data.destCoords.lng,
-                jarak_tujuan_m: data.distanceM || 0,
-              }),
-            }).catch(() => {});
-          }
-          speak(data.text || "Rute belum tersedia.");
-        } catch {
-          speak("Gagal mencari rute pejalan kaki.");
-        } finally {
-          setAiBusy(false);
-        }
-        return;
-      }
-
-      // General telemetry Q&A via Pandu AI
-      setAiBusy(true);
-      try {
-        const res = await fetch("/api/pandu-ai", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "chat",
-            query: transcript,
-            telemetry: {
-              stickCode,
-              stickUserName,
-              battery,
-              jarakCm,
-              objekSekitar,
-              edgeAiLabel: edgeAi.label,
-              tujuan: destinationText,
-            },
-          }),
-        });
-        const data = (await res.json()) as { text?: string };
-        speak(data.text || "Pandu siap membantu.");
-      } catch {
-        speak("Gagal menghubungi Pandu AI.");
-      } finally {
-        setAiBusy(false);
-      }
-    },
-    [
-      stopAllVoiceAndWakeLock,
-      handleVisionCheck,
-      onTriggerSos,
-      speak,
-      gpsActive,
-      coords,
-      onRouteAssigned,
-      firebaseUrl,
-      stickCode,
-      stickUserName,
-      battery,
-      jarakCm,
-      objekSekitar,
-      edgeAi.label,
-      destinationText,
-    ]
-  );
-
-  const startMicListening = useCallback(() => {
-    if (typeof window === "undefined") return;
-    const win = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionLike;
-      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-    };
-    const Rec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!Rec) {
-      speak("Browser ini belum mendukung mikrofon suara.");
-      return;
-    }
-
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // ignore
-    }
-
-    const rec = new Rec();
-    rec.lang = "id-ID";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (ev) => {
-      const spoken = ev.results?.[0]?.[0]?.transcript || "";
-      setListening(false);
-      if (spoken) {
-        processVoiceCommand(spoken);
-      }
-    };
-    rec.onerror = () => {
-      setListening(false);
-    };
-    rec.onend = () => {
-      setListening(false);
-    };
-    recognitionRef.current = rec;
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-    }
-  }, [processVoiceCommand, speak]);
-
-  // Listen for physical stick button D32 triggers from Firebase (`aksi_tombol` + `aksi_ts`)
-  useEffect(() => {
-    if (!aksiTombol || !aksiTs) return;
-    if (aksiTs <= lastHandledAksiTsRef.current) return;
-    lastHandledAksiTsRef.current = aksiTs;
-
-    if (aksiTombol === "HOLD_VOICE_AI") {
-      speak("Silakan bicara", () => {
-        startMicListening();
-      });
-    } else if (aksiTombol === "SCAN_2X_FOTO") {
-      handleVisionCheck();
-    } else if (aksiTombol === "SOS") {
-      onTriggerSos?.();
-      speak("Tombol darurat SOS aktif. Keluarga telah dihubungi.");
-    }
-  }, [
-    aksiTombol,
-    aksiTs,
-    speak,
-    startMicListening,
-    handleVisionCheck,
-    onTriggerSos,
-  ]);
-
-  // Cleanup wake lock & speech on unmount
-  useEffect(() => {
-    return () => {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
-      }
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      wakeLockRef.current?.release().catch(() => {});
-    };
-  }, []);
-
-  if (variant === "accessible") {
-    // Strictly high-contrast Black & White / White & Black for Mode Pengguna
-    return (
-      <section
-        aria-label="Kontrol Suara Pandu TWS"
-        className="w-full space-y-4"
-      >
-        {/* Status Banner */}
-        <div className="rounded-3xl border-2 border-black dark:border-white bg-white dark:bg-black p-5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-black dark:text-white">
-              Mode Pengguna · TWS
-            </span>
-            <span className="px-3 py-1 rounded-full text-xs font-bold border border-black dark:border-white text-black dark:text-white">
-              {wakeLockActive ? "Layar Saku Aktif" : isOnline ? "Tongkat Terhubung" : "Menunggu Tongkat"}
-            </span>
-          </div>
-          <p
-            aria-live="polite"
-            className="text-base font-bold leading-snug text-black dark:text-white"
-          >
-            {aiBusy ? "Pandu AI sedang memproses..." : lastSpeechText}
-          </p>
-        </div>
-
-        {/* Extra-Large High-Contrast Action Buttons (Black & White only) */}
-        <div className="grid grid-cols-1 gap-3">
-          <button
-            type="button"
-            onClick={() =>
-              twsActive
-                ? stopAllVoiceAndWakeLock(true)
-                : activateTwsMode()
+          const best = osrmData.routes?.[0];
+          if (best) {
+            distanceM = Math.round(best.distance);
+            durationMin = Math.max(1, Math.round(best.distance / 75));
+            const firstStep = best.legs?.[0]?.steps?.[0];
+            if (firstStep?.name) {
+              firstStepText = `Mulai berjalan di ${firstStep.name}.`;
             }
-            className={`w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white font-extrabold text-base flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-              twsActive
-                ? "bg-black text-white dark:bg-white dark:text-black"
-                : "bg-white text-black dark:bg-black dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900"
-            }`}
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i className="fas fa-headphones text-xl shrink-0" />
-              <span>
-                {twsActive
-                  ? "Matikan Mode Suara TWS (Buka Kunci Layar)"
-                  : "Aktifkan Mode Suara TWS (Kunci Layar Saku)"}
-              </span>
-            </span>
-            <i
-              className={`fas ${twsActive ? "fa-stop-circle" : "fa-play-circle"} text-xl shrink-0`}
-            />
-          </button>
+          }
+        }
+      } catch {
+        // fallback below
+      }
 
-          <button
-            type="button"
-            onClick={() => {
-              speak("Silakan bicara", () => {
-                startMicListening();
-              });
-            }}
-            disabled={aiBusy}
-            className={`w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white font-extrabold text-base flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-              listening
-                ? "bg-black text-white dark:bg-white dark:text-black"
-                : "bg-black text-white dark:bg-white dark:text-black hover:opacity-90"
-            }`}
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i
-                className={`fas ${listening ? "fa-waveform-lines fa-pulse" : "fa-microphone"} text-xl shrink-0`}
-              />
-              <span>
-                {listening
-                  ? "Mendengarkan Suara Anda..."
-                  : "Bicara ke Pandu AI (Mic TWS)"}
-              </span>
-            </span>
-            <span className="text-xs font-bold uppercase tracking-wider shrink-0">
-              {listening ? "Aktif" : "id-ID"}
-            </span>
-          </button>
+      const distLabel =
+        distanceM >= 1000
+          ? `${(distanceM / 1000).toFixed(1).replace(".", ",")} kilometer`
+          : `${distanceM} meter`;
 
-          <button
-            type="button"
-            onClick={handleVisionCheck}
-            disabled={aiBusy}
-            className="w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white bg-white text-black dark:bg-black dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 font-extrabold text-base flex items-center justify-between gap-3 transition-colors cursor-pointer"
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i className="fas fa-camera text-xl shrink-0" />
-              <span>Kenali Objek Depan (Kamera)</span>
-            </span>
-            <i className="fas fa-eye text-lg shrink-0" />
-          </button>
+      const durationLabel =
+        durationMin >= 60
+          ? `${Math.floor(durationMin / 60)} jam${durationMin % 60 > 0 ? ` ${durationMin % 60} menit` : ""}`
+          : `${durationMin} menit`;
 
-          <button
-            type="button"
-            onClick={() => {
-              onTriggerSos?.();
-              speak("Sinyal darurat SOS telah dikirim ke keluarga.");
-            }}
-            className="w-full min-h-[72px] px-5 py-4 rounded-2xl border-2 border-black dark:border-white bg-black text-white dark:bg-white dark:text-black font-extrabold text-base flex items-center justify-between gap-3 cursor-pointer"
-          >
-            <span className="flex items-center gap-3 text-left">
-              <i className="fas fa-triangle-exclamation text-xl shrink-0" />
-              <span>Kirim SOS</span>
-            </span>
-            <span className="text-xs font-extrabold uppercase tracking-wider shrink-0">
-              DARURAT
-            </span>
-          </button>
-        </div>
-      </section>
+      const farWarning =
+        distanceM > 10000
+          ? " Jarak ini terlalu jauh untuk ditempuh dengan berjalan kaki."
+          : "";
+
+      return NextResponse.json({
+        ok: true,
+        found: true,
+        placeName,
+        destCoords: { lat: destLat, lng: destLng },
+        distanceM,
+        durationMin,
+        text: `Rute pejalan kaki ke ${placeName} berjarak sekitar ${distLabel}, perkiraan ${durationLabel} berjalan kaki.${farWarning} ${firstStepText}`,
+      });
+    }
+
+    // Default: "chat" (telemetry Q&A)
+    const userQuestion = (body.query || "").trim();
+    if (!userQuestion) {
+      return NextResponse.json(
+        { ok: false, error: "Pertanyaan suara kosong." },
+        { status: 400 }
+      );
+    }
+
+    const t = body.telemetry || {};
+    const sysPrompt =
+      `Kamu adalah Pandu, asisten suara pendamping tunanetra. Jawab singkat (maksimal 2 kalimat), hangat, jelas dalam bahasa Indonesia.\n` +
+      `Data tongkat saat ini (${t.stickCode || "P-067"}):\n` +
+      `- Pengguna: ${t.stickUserName || "Pengguna"}\n` +
+      `- Baterai: ${typeof t.battery === "number" ? `${t.battery}%` : "belum tersambung"}\n` +
+      `- Jarak sensor depan: ${typeof t.jarakCm === "number" ? `${t.jarakCm} cm` : "belum ada data"}\n` +
+      `- Status Edge AI: ${t.edgeAiLabel || "Jalur Aman"}\n` +
+      `- Tujuan aktif: ${t.tujuan || "belum ada rute"}\n\n` +
+      `Pertanyaan pengguna: "${userQuestion}"`;
+
+    const aiText = await callGemini([{ text: sysPrompt }]);
+    const fallback = `Status tongkat ${t.edgeAiLabel || "siap"}. ${typeof t.battery === "number"
+      ? `Baterai ${t.battery} persen.`
+      : "Tongkat belum terhubung."
+      } ${typeof t.jarakCm === "number"
+        ? `Jarak hambatan depan ${t.jarakCm} sentimeter.`
+        : ""
+      }`.trim();
+
+    return NextResponse.json({
+      ok: true,
+      text: aiText || fallback,
+      usedGemini: Boolean(aiText),
+    });
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Terjadi kesalahan pada layanan Pandu AI." },
+      { status: 500 }
     );
   }
-
-  // Compact variant for Mode Keluarga testing
-  return (
-    <div className="rounded-2xl bg-[#f3efe4] dark:bg-zinc-800/80 border border-[#e8e2d2] dark:border-zinc-700/60 p-3.5 space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <i className="fas fa-headphones text-xs text-[#1b2028] dark:text-[#e7dec8]" />
-          <span className="text-xs font-extrabold text-[#1b2028] dark:text-white">
-            Uji Suara TWS &amp; Pandu AI
-          </span>
-        </div>
-        <span className="text-[10px] font-bold text-[#5b616e] dark:text-zinc-400">
-          {wakeLockActive ? "Wake Lock ON" : twsActive ? "TWS ON" : "Standby"}
-        </span>
-      </div>
-
-      <p className="text-[11px] text-[#4e535e] dark:text-zinc-300 leading-snug line-clamp-2">
-        {aiBusy ? "Memproses..." : lastSpeechText}
-      </p>
-
-      <div className="grid grid-cols-3 gap-1.5">
-        <button
-          type="button"
-          onClick={() =>
-            twsActive ? stopAllVoiceAndWakeLock(true) : activateTwsMode()
-          }
-          className="h-8 rounded-xl bg-[#1b2028] dark:bg-[#e7dec8] text-white dark:text-[#1b2028] text-[10px] font-bold cursor-pointer"
-        >
-          {twsActive ? "Stop TWS" : "Aktifkan TWS"}
-        </button>
-        <button
-          type="button"
-          onClick={startMicListening}
-          className="h-8 rounded-xl bg-white dark:bg-zinc-900 border border-[#e0d9c8] dark:border-zinc-700 text-[#1b2028] dark:text-white text-[10px] font-bold cursor-pointer"
-        >
-          {listening ? "Dengar..." : "Mic AI"}
-        </button>
-        <button
-          type="button"
-          onClick={handleVisionCheck}
-          className="h-8 rounded-xl bg-white dark:bg-zinc-900 border border-[#e0d9c8] dark:border-zinc-700 text-[#1b2028] dark:text-white text-[10px] font-bold cursor-pointer"
-        >
-          Scan Vision
-        </button>
-      </div>
-    </div>
-  );
 }
