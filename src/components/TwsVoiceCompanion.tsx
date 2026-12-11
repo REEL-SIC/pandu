@@ -1192,6 +1192,23 @@ export default function TwsVoiceCompanion({
         return;
       }
 
+      // 1b. Sapaan langsung "halo pandu" / "hai pandu" agar langsung merespons tanpa menunggu jeda panjang
+      if (
+        /^(?:hai|hi|hey|hei|hay|halo|hallo|helo|hello)\s+(?:pandu|bandu|bantu)$/i.test(
+          lower
+        )
+      ) {
+        playTwsChime();
+        speak(
+          "Halo! Pandu siap membantu. Mau cari rute ke mana atau cek apa?",
+          {
+            forceVoice: true,
+            stopAfter: voiceModeRef.current !== "continuous",
+          }
+        );
+        return;
+      }
+
       // 2. SOS Darurat eksplisit (TIDAK pernah membajak kalimat sopan "tolong carikan ...")
       if (isExplicitEmergencySosSpeech(cleanTranscript)) {
         onTriggerSos?.();
@@ -1420,8 +1437,8 @@ export default function TwsVoiceCompanion({
     const rec = new Rec();
     rec.lang = "id-ID";
     rec.continuous = true;
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
 
     let fatalError = false;
 
@@ -1454,12 +1471,21 @@ export default function TwsVoiceCompanion({
       const startIdx = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
       for (let i = startIdx; i < ev.results.length; i++) {
         const result = ev.results[i];
-        if (result?.isFinal === false) continue;
         const spoken = result?.[0]?.transcript?.trim();
-        if (spoken) {
-          processVoiceCommandRef.current(spoken);
-          break;
+        if (!spoken) continue;
+        if (result?.isFinal === false) {
+          if (
+            /^(?:hai|hi|hey|hei|hay|halo|hallo|helo|hello)\s+(?:pandu|bandu|bantu)$/i.test(
+              spoken
+            )
+          ) {
+            processVoiceCommandRef.current(spoken);
+            break;
+          }
+          continue;
         }
+        processVoiceCommandRef.current(spoken);
+        break;
       }
     };
 
