@@ -559,15 +559,214 @@ async function getWalkingMetrics(
   };
 }
 
+interface CategoryOverpassMatch {
+  categoryLabel: string;
+  filters: string[];
+  excludeNonMuslim?: boolean;
+}
+
+function detectCategoryOverpassFilters(
+  query: string
+): CategoryOverpassMatch | null {
+  const lower = normalizePlaceSearchQuery(query).toLowerCase().trim();
+  if (!lower) return null;
+
+  if (/^(masjid|mushola|musala|musholla|langgar|surau)$/.test(lower)) {
+    return {
+      categoryLabel: "Masjid",
+      filters: [
+        '["amenity"="place_of_worship"]["religion"="muslim"]',
+        '["amenity"="place_of_worship"]',
+      ],
+      excludeNonMuslim: true,
+    };
+  }
+  if (/^(apotek|apotik)$/.test(lower)) {
+    return {
+      categoryLabel: "Apotek",
+      filters: ['["amenity"="pharmacy"]'],
+    };
+  }
+  if (/^(minimarket|toko|warung|swalayan|alfamart|indomaret)$/.test(lower)) {
+    return {
+      categoryLabel: "Minimarket",
+      filters: ['["shop"~"convenience|supermarket"]'],
+    };
+  }
+  if (/^(taman|park)$/.test(lower)) {
+    return {
+      categoryLabel: "Taman",
+      filters: ['["leisure"="park"]'],
+    };
+  }
+  if (/^(mall|mal|plaza)$/.test(lower)) {
+    return {
+      categoryLabel: "Mall",
+      filters: ['["shop"="mall"]'],
+    };
+  }
+  if (/^(halte|stasiun|terminal)$/.test(lower)) {
+    return {
+      categoryLabel: "Halte / Stasiun",
+      filters: [
+        '["highway"="bus_stop"]',
+        '["public_transport"="platform"]',
+        '["amenity"="bus_station"]',
+        '["railway"="station"]',
+      ],
+    };
+  }
+  if (/^(rumah sakit|rs|klinik|puskesmas)$/.test(lower)) {
+    return {
+      categoryLabel: "Rumah Sakit / Klinik",
+      filters: ['["amenity"~"hospital|clinic|doctors"]'],
+    };
+  }
+  if (/^(sekolah|kampus|universitas)$/.test(lower)) {
+    return {
+      categoryLabel: "Sekolah / Kampus",
+      filters: ['["amenity"~"school|college|university"]'],
+    };
+  }
+  if (/^(bank|atm)$/.test(lower)) {
+    return {
+      categoryLabel: "Bank / ATM",
+      filters: ['["amenity"~"bank|atm"]'],
+    };
+  }
+  if (/^(kafe|cafe|restoran|rumah makan)$/.test(lower)) {
+    return {
+      categoryLabel: "Kafe / Restoran",
+      filters: ['["amenity"~"restaurant|cafe|fast_food"]'],
+    };
+  }
+  if (/^(spbu|pom bensin|pertamina)$/.test(lower)) {
+    return {
+      categoryLabel: "SPBU",
+      filters: ['["amenity"="fuel"]'],
+    };
+  }
+
+  return null;
+}
+
+async function searchOverpass(
+  origin: Coords,
+  filters: string[],
+  radiusM: number,
+  categoryLabel = "Tempat",
+  excludeNonMuslim = false
+): Promise<Array<{ lat: string; lon: string; display_name: string }>> {
+  if (filters.length === 0) return [];
+
+  const nwrClauses = filters
+    .map((f) => `nwr(around:${radiusM},${origin.lat},${origin.lng})${f};`)
+    .join("");
+  const overpassQuery = `[out:json][timeout:6];(${nwrClauses});out center tags 30;`;
+
+  const endpoints = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ];
+
+  let elements: Array<{
+    lat?: number;
+    lon?: number;
+    center?: { lat: number; lon: number };
+    tags?: { name?: string; "addr:street"?: string; religion?: string };
+  }> = [];
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "PanduSmartCane/1.0",
+        },
+        body: `data=${encodeURIComponent(overpassQuery)}`,
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as { elements?: typeof elements };
+      if (Array.isArray(data.elements)) {
+        elements = data.elements;
+        break;
+      }
+    } catch {
+      // Coba mirror Overpass berikutnya jika timeout/error
+    }
+  }
+
+  if (elements.length === 0) return [];
+
+  // Prioritaskan tempat yang memiliki tags.name
+  const sorted = [...elements].sort((a, b) => {
+    const aHas = a.tags?.name?.trim() ? 1 : 0;
+    const bHas = b.tags?.name?.trim() ? 1 : 0;
+    return bHas - aHas;
+  });
+
+  const results: Array<{ lat: string; lon: string; display_name: string }> = [];
+  for (const el of sorted) {
+    if (
+      excludeNonMuslim &&
+      el.tags?.religion &&
+      el.tags.religion.toLowerCase() !== "muslim"
+    ) {
+      continue;
+    }
+
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+    if (typeof lat !== "number" || typeof lon !== "number") continue;
+
+    const rawName = el.tags?.name?.trim();
+    const street = el.tags?.["addr:street"]?.trim();
+    const name = rawName
+      ? rawName
+      : street
+        ? `${categoryLabel} di ${street}`
+        : categoryLabel;
+
+    results.push({
+      lat: String(lat),
+      lon: String(lon),
+      display_name: street && rawName ? `${name}, ${street}` : name,
+    });
+  }
+
+  return results;
+}
+
 async function searchOverpassNearby(
   query: string,
   origin: Coords
 ): Promise<Array<{ lat: string; lon: string; display_name: string }>> {
+  const categoryMatch = detectCategoryOverpassFilters(query);
+  if (categoryMatch) {
+    const near = await searchOverpass(
+      origin,
+      categoryMatch.filters,
+      2500,
+      categoryMatch.categoryLabel,
+      Boolean(categoryMatch.excludeNonMuslim)
+    );
+    if (near.length > 0) return near;
+    return searchOverpass(
+      origin,
+      categoryMatch.filters,
+      5000,
+      categoryMatch.categoryLabel,
+      Boolean(categoryMatch.excludeNonMuslim)
+    );
+  }
+
   const tagFilter = resolveOverpassFilter(query, origin);
   if (!tagFilter) return [];
 
   try {
-    const overpassQuery = `[out:json][timeout:10];(${tagFilter});out center 12;`;
+    const overpassQuery = `[out:json][timeout:6];(${tagFilter});out center tags 30;`;
     const res = await fetch("https://overpass-api.de/api/interpreter", {
       method: "POST",
       headers: {
@@ -575,7 +774,7 @@ async function searchOverpassNearby(
         "User-Agent": "PanduSmartCane/1.0",
       },
       body: `data=${encodeURIComponent(overpassQuery)}`,
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return [];
     const data = (await res.json()) as {
@@ -583,7 +782,7 @@ async function searchOverpassNearby(
         lat?: number;
         lon?: number;
         center?: { lat: number; lon: number };
-        tags?: { name?: string; "addr:street"?: string; amenity?: string };
+        tags?: { name?: string; "addr:street"?: string };
       }>;
     };
 
@@ -593,14 +792,18 @@ async function searchOverpassNearby(
       const lat = el.lat ?? el.center?.lat;
       const lon = el.lon ?? el.center?.lon;
       if (typeof lat !== "number" || typeof lon !== "number") continue;
-      const fallbackLabel =
-        query.charAt(0).toUpperCase() + query.slice(1);
-      const name = el.tags?.name?.trim() || fallbackLabel;
+      const fallbackLabel = query.charAt(0).toUpperCase() + query.slice(1);
+      const rawName = el.tags?.name?.trim();
       const street = el.tags?.["addr:street"]?.trim();
+      const name = rawName
+        ? rawName
+        : street
+          ? `${fallbackLabel} di ${street}`
+          : fallbackLabel;
       results.push({
         lat: String(lat),
         lon: String(lon),
-        display_name: street ? `${name}, ${street}` : name,
+        display_name: street && rawName ? `${name}, ${street}` : name,
       });
     }
     return results;
@@ -725,32 +928,79 @@ async function handleFindPlacesFlow(
 }> {
   const MAX_RADIUS_M = 5000;
   const cleanedQuery = normalizePlaceSearchQuery(destQuery) || destQuery;
+  const categoryMatch = detectCategoryOverpassFilters(cleanedQuery);
   const latDelta = 5 / 111.32;
   const lngDelta =
     5 / (111.32 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180)));
   const viewbox = `${origin.lng - lngDelta},${origin.lat + latDelta},${origin.lng + lngDelta},${origin.lat - latDelta}`;
 
   let geoData: Array<{ lat: string; lon: string; display_name: string }> = [];
-  try {
-    const boundedRes = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=10&countrycodes=id&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
-      {
-        headers: { "User-Agent": "PanduSmartCane/1.0" },
-        signal: AbortSignal.timeout(7000),
-      }
+
+  // Alur Hybrid:
+  // 1) Kategori umum -> Overpass 2500m -> Overpass 5000m -> Fallback Nominatim
+  if (categoryMatch) {
+    geoData = await searchOverpass(
+      origin,
+      categoryMatch.filters,
+      2500,
+      categoryMatch.categoryLabel,
+      Boolean(categoryMatch.excludeNonMuslim)
     );
-    if (boundedRes.ok) {
-      geoData = (await boundedRes.json()) as Array<{
-        lat: string;
-        lon: string;
-        display_name: string;
-      }>;
+    if (geoData.length === 0) {
+      geoData = await searchOverpass(
+        origin,
+        categoryMatch.filters,
+        5000,
+        categoryMatch.categoryLabel,
+        Boolean(categoryMatch.excludeNonMuslim)
+      );
     }
-  } catch {
-    // Fallback to Overpass below
   }
 
-  if (!geoData || geoData.length === 0) {
+  // 2) Nama tempat spesifik (atau fallback jika Overpass kosong/timeout) -> Nominatim
+  if (geoData.length === 0) {
+    try {
+      const boundedRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=10&countrycodes=id&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
+        {
+          headers: { "User-Agent": "PanduSmartCane/1.0" },
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (boundedRes.ok) {
+        geoData = (await boundedRes.json()) as Array<{
+          lat: string;
+          lon: string;
+          display_name: string;
+        }>;
+      }
+    } catch {
+      // Fallback ke pencarian Nominatim lebih luas di bawah
+    }
+  }
+
+  if (geoData.length === 0) {
+    try {
+      const wideRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=id&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(cleanedQuery)}`,
+        {
+          headers: { "User-Agent": "PanduSmartCane/1.0" },
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (wideRes.ok) {
+        geoData = (await wideRes.json()) as Array<{
+          lat: string;
+          lon: string;
+          display_name: string;
+        }>;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (geoData.length === 0 && !categoryMatch) {
     geoData = await searchOverpassNearby(cleanedQuery, origin);
   }
 
