@@ -468,6 +468,7 @@ export default function TwsVoiceCompanion({
   const exploreBusyRef = useRef(false);
   const standbyWakeWordRef = useRef(false);
   const awakeUntilRef = useRef(0);
+  const lastWakeTriggerAtRef = useRef(0);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTriggeredRef = useRef(false);
 
@@ -1271,15 +1272,22 @@ export default function TwsVoiceCompanion({
       if (!lower) return;
 
       // 0. Mode Standby Wake-Word ("Hai Pandu" / "Halo Pandu")
+      const wakeRegex =
+        /(?:hai|hi|hey|hei|hay|halo|hallo|helo|hello|ok|oke|aktifkan|ai)\s+(?:pandu|bandu|bantu)(?:\s*,?\s*(.*))?$/i;
+      const barePanduRegex = /^(?:pandu|bandu)(?:\s*,?\s*(.*))?$/i;
+
       if (standbyWakeWordRef.current && Date.now() > awakeUntilRef.current) {
-        const wakeMatch = lower.match(
-          /(?:hai pandu|halo pandu|helo pandu|hello pandu|ok pandu|aktifkan pandu)(?:\s*,?\s*(.*))?$/i
-        );
+        const wakeMatch = lower.match(wakeRegex) || lower.match(barePanduRegex);
         if (!wakeMatch) {
           return;
         }
+        const now = Date.now();
+        if (now - lastWakeTriggerAtRef.current < 1800) {
+          return;
+        }
+        lastWakeTriggerAtRef.current = now;
         playTwsChime();
-        awakeUntilRef.current = Date.now() + 60000;
+        awakeUntilRef.current = now + 60000;
         const trailingCommand = (wakeMatch[1] || "").trim();
         if (!trailingCommand) {
           speak("Ya, Pandu mendengarkan. Silakan bicara.", {
@@ -1290,6 +1298,24 @@ export default function TwsVoiceCompanion({
         lower = trailingCommand;
       } else if (standbyWakeWordRef.current) {
         awakeUntilRef.current = Date.now() + 60000;
+      }
+
+      // 0b. Jika user menyapa langsung "hai pandu" / "halo pandu" saat mode aktif tanpa perintah lanjutan
+      if (
+        /^(?:hai|hi|hey|hei|hay|halo|hallo|helo|hello)\s+(?:pandu|bandu)$/i.test(
+          lower
+        )
+      ) {
+        if (Date.now() - lastWakeTriggerAtRef.current < 1800) {
+          return;
+        }
+        lastWakeTriggerAtRef.current = Date.now();
+        playTwsChime();
+        speak(
+          "Ya, Pandu aktif dan siap membantu. Mau cari rute ke mana atau cek apa?",
+          { forceVoice: true }
+        );
+        return;
       }
 
       // 1. Perintah berhenti / selesai (mematikan atau kembali ke standby)
@@ -1650,8 +1676,8 @@ export default function TwsVoiceCompanion({
     const rec = new Rec();
     rec.lang = "id-ID";
     rec.continuous = true;
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
 
     let fatalError = false;
 
@@ -1682,14 +1708,30 @@ export default function TwsVoiceCompanion({
       setSoundDetected(false);
       quickFailCountRef.current = 0;
       const startIdx = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
+      const inStandbySleep =
+        standbyWakeWordRef.current && Date.now() > awakeUntilRef.current;
+
       for (let i = startIdx; i < ev.results.length; i++) {
         const result = ev.results[i];
-        if (result?.isFinal === false) continue;
         const spoken = result?.[0]?.transcript?.trim();
-        if (spoken) {
-          processVoiceCommandRef.current(spoken);
-          break;
+        if (!spoken) continue;
+
+        // Saat mode standby, deteksi wake-word dari hasil interim agar respons instan
+        if (result?.isFinal === false) {
+          if (
+            inStandbySleep &&
+            /(?:hai|hi|hey|hei|hay|halo|hallo|helo|hello|ok|oke|aktifkan|ai)?\s*(?:pandu|bandu)\b/i.test(
+              spoken
+            )
+          ) {
+            processVoiceCommandRef.current(spoken);
+            break;
+          }
+          continue;
         }
+
+        processVoiceCommandRef.current(spoken);
+        break;
       }
     };
 
