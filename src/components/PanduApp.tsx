@@ -337,8 +337,13 @@ export default function PanduApp() {
   );
 
   // Real-time Firebase RTDB SSE (EventSource) + 15s liveness watchdog + graceful poll fallback
+  const applyFirebaseDataRef = useRef(applyFirebaseData);
+  applyFirebaseDataRef.current = applyFirebaseData;
+  const isLoggedIn = Boolean(currentUser);
+  const activeStickCode = currentUser?.stickCode || DEFAULT_STICK_CODE;
+
   useEffect(() => {
-    if (!currentUser) return;
+    if (!isLoggedIn) return;
     let active = true;
     const OFFLINE_TIMEOUT_MS = 15000;
 
@@ -375,7 +380,7 @@ export default function PanduApp() {
       }
 
       setConnectionState("online");
-      applyFirebaseData(data);
+      applyFirebaseDataRef.current(data);
     };
 
     const pollOnce = async () => {
@@ -456,12 +461,11 @@ export default function PanduApp() {
       if (fallbackTimer) clearInterval(fallbackTimer);
       clearInterval(watchdogId);
     };
-  }, [currentUser, firebaseUrl, applyFirebaseData]);
+  }, [isLoggedIn, firebaseUrl]);
 
   // Sinkronisasi /rute_dashboard/<stickCode> (peta rute hijau/abu-abu + tabel skor MCDM di Mode Keluarga)
   useEffect(() => {
-    if (!currentUser) return;
-    const activeStickCode = currentUser.stickCode || DEFAULT_STICK_CODE;
+    if (!isLoggedIn) return;
     const routeUrl = getRouteDashboardFirebaseUrl(activeStickCode);
     let active = true;
 
@@ -515,7 +519,7 @@ export default function PanduApp() {
       active = false;
       es?.close();
     };
-  }, [currentUser]);
+  }, [isLoggedIn, activeStickCode]);
 
   function persistAccount(updated: UserAccount) {
     fetch(getUserFirebaseUrl(updated.email), {
