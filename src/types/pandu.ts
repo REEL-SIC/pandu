@@ -56,13 +56,19 @@ export interface FirebaseStickData {
   sos_aktif?: boolean;
   objek_sekitar?: string;
   tujuan?: string;
+  tujuan_lat?: number;
+  tujuan_lng?: number;
+  jarak_tujuan_m?: number;
   foto?: string;
+  foto_ts?: number;
   battery?: number;
   last_seen?: number;
   updated_at?: number;
   uptime_ms?: number;
   aksi_tombol?: string;
   aksi_ts?: number;
+  aksi_seq?: number;
+  prediksi_ai?: string;
   edge_ai_kelas?: string;
   edge_ai_conf?: number;
   edge_ai_label?: string;
@@ -76,6 +82,112 @@ export interface RouteInfo {
   durationSec: number;
   mode: "walking" | "driving";
   geometry: [number, number][];
+}
+
+export interface DirectionStep {
+  instruction: string;
+  distanceM: number;
+  distLabel: string;
+  location?: Coords;
+}
+
+export interface RouteAlternativeSummary {
+  rank: number;
+  label: string;
+  distanceM: number;
+  distLabel: string;
+  durationMin: number;
+  turnCount: number;
+  majorRoadCount: number;
+  safetyScore: number;
+  safetyLabel: string;
+  safetyReason: string;
+  geometry: [number, number][];
+  isWinner: boolean;
+}
+
+export interface RouteRecommendation {
+  rank: number;
+  placeName: string;
+  address: string;
+  destCoords: Coords;
+  distanceM: number;
+  distLabel: string;
+  durationMin: number;
+  durationLabel: string;
+  steps: number;
+  safetyScore: number;
+  safetyLabel: string;
+  safetyReason?: string;
+  turnCount?: number;
+  majorRoadCount?: number;
+  geometry?: [number, number][];
+  alternatives?: RouteAlternativeSummary[];
+  firstStepText: string;
+  directions: DirectionStep[];
+}
+
+export interface RouteDashboardSync {
+  placeName: string;
+  destCoords: Coords;
+  winnerGeometry: [number, number][];
+  alternativeGeometries: [number, number][][];
+  winnerScore: number;
+  winnerReason: string;
+  alternatives: RouteAlternativeSummary[];
+  updatedAt: number;
+}
+
+export type ConversationRole = "user" | "assistant";
+
+export interface ConversationMessage {
+  role: ConversationRole;
+  text: string;
+}
+
+export type PanduAction = "vision" | "route" | "chat" | "converse";
+
+export type PanduIntentType =
+  | "find_place"
+  | "select_recommendation"
+  | "ask_recommendation_detail"
+  | "start_favorite"
+  | "go_home"
+  | "save_favorite"
+  | "vision"
+  | "nav_status"
+  | "cancel_nav"
+  | "device_status"
+  | "sos"
+  | "chitchat";
+
+export interface FavoritePlaceSummary {
+  id: string;
+  name: string;
+  category: string;
+  address: string;
+  coords: Coords;
+}
+
+export interface PanduAiResponse {
+  ok: boolean;
+  actionType?:
+    | "speak"
+    | "recommend"
+    | "start_nav"
+    | "cancel_nav"
+    | "vision"
+    | "save_favorite"
+    | "sos";
+  intent?: PanduIntentType;
+  found?: boolean;
+  text: string;
+  recommendations?: RouteRecommendation[];
+  selectedRecommendation?: RouteRecommendation;
+  favoriteName?: string;
+  usedGemini?: boolean;
+  modelUsed?: string;
+  error?: string;
 }
 
 export interface TripRekap {
@@ -109,6 +221,12 @@ export function getStickFirebaseUrl(stickCode: string): string {
   return `${base}/tongkat/${encodeURIComponent(cleanCode)}.json`;
 }
 
+export function getRouteDashboardFirebaseUrl(stickCode: string): string {
+  const base = FIREBASE_BASE_URL.replace(/\/+$/, "");
+  const cleanCode = (stickCode || DEFAULT_STICK_CODE).trim().toUpperCase();
+  return `${base}/rute_dashboard/${encodeURIComponent(cleanCode)}.json`;
+}
+
 export interface StickOwnerRecord {
   email: string;
   fullName: string;
@@ -138,6 +256,13 @@ export const DEFAULT_COORDS: Coords = {
   lng: 107.6105,
 };
 
+const EDGE_AI_LABEL_MAP: Record<EdgeAiClass, string> = {
+  AMAN: "Jalur Aman",
+  WASPADA_JAUH: "Waspada Hambatan Jauh",
+  BAHAYA_DEKAT: "Bahaya Hambatan Dekat",
+  TERJATUH: "Terdeteksi Terjatuh",
+};
+
 export function deriveEdgeAiPrediction(
   data: FirebaseStickData | null | undefined
 ): EdgeAiPrediction {
@@ -152,19 +277,31 @@ export function deriveEdgeAiPrediction(
     data?.edge_ai_kelas === "BAHAYA_DEKAT" ||
     data?.edge_ai_kelas === "TERJATUH"
   ) {
-    const labelMap: Record<EdgeAiClass, string> = {
-      AMAN: "Jalur Aman",
-      WASPADA_JAUH: "Waspada Hambatan Jauh",
-      BAHAYA_DEKAT: "Bahaya Hambatan Dekat",
-      TERJATUH: "Terdeteksi Terjatuh",
-    };
     return {
       kelas: data.edge_ai_kelas,
-      label: data.edge_ai_label || labelMap[data.edge_ai_kelas],
+      label: data.edge_ai_label || EDGE_AI_LABEL_MAP[data.edge_ai_kelas],
       confidence:
         typeof data.edge_ai_conf === "number"
           ? Math.min(100, Math.max(0, Math.round(data.edge_ai_conf)))
           : 94,
+      jarakDepanCm: jarakDepan,
+      jarakBawahCm: jarakBawah,
+    };
+  }
+
+  const rawPred = (data?.prediksi_ai || "").trim().toUpperCase();
+  const predMatch = rawPred.match(
+    /^AI_(AMAN|WASPADA_JAUH|BAHAYA_DEKAT|TERJATUH|REBAH)_(\d{1,3})$/
+  );
+  if (predMatch) {
+    const token = predMatch[1];
+    const conf = Math.min(100, Math.max(0, Number(predMatch[2])));
+    const isRebah = token === "REBAH";
+    const kelas: EdgeAiClass = isRebah ? "TERJATUH" : (token as EdgeAiClass);
+    return {
+      kelas,
+      label: isRebah ? "Tongkat Miring / Rebah" : EDGE_AI_LABEL_MAP[kelas],
+      confidence: conf,
       jarakDepanCm: jarakDepan,
       jarakBawahCm: jarakBawah,
     };
@@ -180,7 +317,7 @@ export function deriveEdgeAiPrediction(
     };
   }
 
-  if (data?.status_bahaya === true || (jarakDepan !== null && jarakDepan <= 60)) {
+  if (data?.status_bahaya === true || (jarakDepan !== null && jarakDepan > 0 && jarakDepan <= 60)) {
     return {
       kelas: "BAHAYA_DEKAT",
       label: "Bahaya Hambatan Dekat",
@@ -190,7 +327,7 @@ export function deriveEdgeAiPrediction(
     };
   }
 
-  if (jarakDepan !== null && jarakDepan <= 130) {
+  if (jarakDepan !== null && jarakDepan > 0 && jarakDepan <= 130) {
     return {
       kelas: "WASPADA_JAUH",
       label: "Waspada Hambatan Jauh",

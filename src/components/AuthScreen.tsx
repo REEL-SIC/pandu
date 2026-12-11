@@ -36,6 +36,7 @@ export default function AuthScreen({
   const [loginPassword, setLoginPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showLoginPw, setShowLoginPw] = useState(false);
+  const [loginMode, setLoginMode] = useState<"saved" | AccountMode>("saved");
 
   // Register state (Gmail, Nama pengguna tongkat, Password, ID Tongkat / scan barcode)
   const [fullName, setFullName] = useState("");
@@ -164,7 +165,20 @@ export default function AuthScreen({
         return;
       }
 
-      onLoginSuccess(foundAccount, rememberMe);
+      const accountToLogin: UserAccount =
+        loginMode !== "saved" && foundAccount.accountMode !== loginMode
+          ? { ...foundAccount, accountMode: loginMode }
+          : foundAccount;
+
+      if (loginMode !== "saved" && foundAccount.accountMode !== loginMode) {
+        fetch(getUserFirebaseUrl(email), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountMode: loginMode }),
+        }).catch(() => { });
+      }
+
+      onLoginSuccess(accountToLogin, rememberMe);
     } catch {
       setErrorMsg("Gagal terhubung ke server. Periksa koneksi internet Anda.");
     } finally {
@@ -709,7 +723,10 @@ export default function AuthScreen({
               </div>
 
               {errorMsg && (
-                <div className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300">
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-[#f3efe4] dark:bg-[#252c37] border border-[#dcd1b6] dark:border-[#343e4d] text-xs font-medium text-[#991b1b] dark:text-red-300"
+                >
                   {errorMsg}
                 </div>
               )}
@@ -722,12 +739,19 @@ export default function AuthScreen({
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                  <label
+                    htmlFor="login-email"
+                    className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5"
+                  >
                     Alamat Gmail
                   </label>
                   <div className="relative">
-                    <i className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                    <i
+                      aria-hidden="true"
+                      className="far fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"
+                    />
                     <input
+                      id="login-email"
                       type="email"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
@@ -739,12 +763,19 @@ export default function AuthScreen({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5"
+                  >
                     Password
                   </label>
                   <div className="relative">
-                    <i className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+                    <i
+                      aria-hidden="true"
+                      className="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"
+                    />
                     <input
+                      id="login-password"
                       type={showLoginPw ? "text" : "password"}
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
@@ -755,12 +786,69 @@ export default function AuthScreen({
                     <button
                       type="button"
                       onClick={() => setShowLoginPw((v) => !v)}
-                      aria-label="Tampilkan password"
+                      aria-label={
+                        showLoginPw
+                          ? "Sembunyikan password"
+                          : "Tampilkan password"
+                      }
+                      aria-pressed={showLoginPw}
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                     >
                       <i
+                        aria-hidden="true"
                         className={`far ${showLoginPw ? "fa-eye-slash" : "fa-eye"} text-sm`}
                       />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-bold text-[#1b2028] dark:text-slate-200 mb-1.5">
+                    Masuk Sebagai
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Pilih mode tampilan saat masuk"
+                    className="grid grid-cols-3 gap-2"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={loginMode === "saved"}
+                      onClick={() => setLoginMode("saved")}
+                      className={`h-10 px-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                        loginMode === "saved"
+                          ? "bg-[#1b2028] text-white border-[#1b2028] dark:bg-[#e7dec8] dark:text-[#1b2028] dark:border-[#e7dec8]"
+                          : "bg-white dark:bg-[#1d232c] border-slate-200 dark:border-[#343e4d] text-[#1b2028] dark:text-white"
+                      }`}
+                    >
+                      <i aria-hidden="true" className="fas fa-user-check text-[10px]" />
+                      <span>Sesuai Akun</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={loginMode === "keluarga"}
+                      onClick={() => setLoginMode("keluarga")}
+                      className={`h-10 px-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                        loginMode === "keluarga"
+                          ? "bg-[#1b2028] text-white border-[#1b2028] dark:bg-[#e7dec8] dark:text-[#1b2028] dark:border-[#e7dec8]"
+                          : "bg-white dark:bg-[#1d232c] border-slate-200 dark:border-[#343e4d] text-[#1b2028] dark:text-white"
+                      }`}
+                    >
+                      <i aria-hidden="true" className="fas fa-users text-[10px]" />
+                      <span>Mode Keluarga</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={loginMode === "pengguna"}
+                      onClick={() => setLoginMode("pengguna")}
+                      className={`h-10 px-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                        loginMode === "pengguna"
+                          ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+                          : "bg-white dark:bg-[#1d232c] border-slate-200 dark:border-[#343e4d] text-[#1b2028] dark:text-white"
+                      }`}
+                    >
+                      <i aria-hidden="true" className="fas fa-headphones text-[10px]" />
+                      <span>Mode Pengguna</span>
                     </button>
                   </div>
                 </div>
@@ -968,6 +1056,7 @@ export default function AuthScreen({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
+                    aria-pressed={accountMode === "keluarga"}
                     onClick={() => setAccountMode("keluarga")}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       accountMode === "keluarga"
@@ -976,7 +1065,7 @@ export default function AuthScreen({
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <i className="fas fa-users text-xs text-[#1b2028] dark:text-[#e7dec8]" />
+                      <i aria-hidden="true" className="fas fa-users text-xs text-[#1b2028] dark:text-[#e7dec8]" />
                       <span className="text-xs font-extrabold text-[#1b2028] dark:text-white">
                         Mode Keluarga
                       </span>
@@ -989,6 +1078,7 @@ export default function AuthScreen({
 
                   <button
                     type="button"
+                    aria-pressed={accountMode === "pengguna"}
                     onClick={() => setAccountMode("pengguna")}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       accountMode === "pengguna"
@@ -997,7 +1087,7 @@ export default function AuthScreen({
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <i className="fas fa-headphones text-xs" />
+                      <i aria-hidden="true" className="fas fa-headphones text-xs" />
                       <span className="text-xs font-extrabold">
                         Mode Pengguna
                       </span>

@@ -8,6 +8,7 @@ import {
   DEFAULT_COORDS,
   DEFAULT_STICK_CODE,
   deriveEdgeAiPrediction,
+  getRouteDashboardFirebaseUrl,
   getStickFirebaseUrl,
   getStickOwnerFirebaseUrl,
   getUserFirebaseUrl,
@@ -17,10 +18,18 @@ import {
   type Coords,
   type EdgeAiPrediction,
   type FirebaseStickData,
+  type RouteDashboardSync,
   type StickOwnerRecord,
   type ToastItem,
   type UserAccount,
 } from "@/types/pandu";
+import {
+  hydrateSessionAccount,
+  isStickSosAction,
+  isStickTelemetryFresh,
+  mergeFirebaseSseEvent,
+  type StickLivenessState,
+} from "@/lib/stick-sync";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
 
@@ -52,6 +61,7 @@ function formatDistance(meters: number): string {
 function CaneIcon({ className = "w-5 h-5" }: { className?: string }) {
   return (
     <svg
+      aria-hidden="true"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -129,6 +139,10 @@ export default function PanduApp() {
   );
   const [aksiTombol, setAksiTombol] = useState<string | undefined>(undefined);
   const [aksiTs, setAksiTs] = useState<number | undefined>(undefined);
+  const [aksiSeq, setAksiSeq] = useState<number | undefined>(undefined);
+  const [routeComparison, setRouteComparison] =
+    useState<RouteDashboardSync | null>(null);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(true);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [addressFull, setAddressFull] = useState<string | null>(null);
   const [destinationText, setDestinationText] = useState<string | null>(null);
@@ -144,8 +158,11 @@ export default function PanduApp() {
   });
   const prevSosRef = useRef(false);
   const toastIdRef = useRef(0);
-  const lastPayloadHashRef = useRef<string | null>(null);
-  const lastPayloadChangeAtRef = useRef<number>(0);
+  const liveStickDataRef = useRef<FirebaseStickData | null>(null);
+  const livenessStateRef = useRef<StickLivenessState>({
+    lastSignature: null,
+    lastChangedAtMs: 0,
+  });
 
   const showToast = useCallback(
     (msg: string, type: ToastItem["type"] = "info") => {
@@ -169,29 +186,24 @@ export default function PanduApp() {
       const rawSession =
         localStorage.getItem(SESSION_KEY) ||
         sessionStorage.getItem(SESSION_KEY);
-      if (rawSession) {
-        const parsed = JSON.parse(rawSession) as Partial<UserAccount>;
-        if (parsed && parsed.email) {
-          const cleanStickName = (parsed.stickUserName || "Alian").replace(
-            /^Tongkat\s+/i,
-            ""
-          );
-          setCurrentUser({
-            fullName: parsed.fullName || "Pengguna",
-            email: parsed.email,
-            password: parsed.password || "",
-            stickUserName: cleanStickName,
-            deviceName: cleanStickName,
-            stickCode: parsed.stickCode || DEFAULT_STICK_CODE,
-            accountMode: parsed.accountMode || "keluarga",
-            avatarUrl: parsed.avatarUrl,
-          });
-        }
+      const restored = hydrateSessionAccount(rawSession);
+      if (restored) {
+        setCurrentUser(restored);
       }
     } catch {
       // ignore
     }
     setHydrated(true);
+  }, []);
+
+  // Track responsive breakpoint once so TwsVoiceCompanion never mounts twice simultaneously
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 768px)");
+    const syncViewport = () => setIsDesktopViewport(mq.matches);
+    syncViewport();
+    mq.addEventListener?.("change", syncViewport);
+    return () => mq.removeEventListener?.("change", syncViewport);
   }, []);
 
   // Sync dark class on <html>
@@ -285,16 +297,21 @@ export default function PanduApp() {
       if (typeof data.aksi_ts === "number") {
         setAksiTs(data.aksi_ts);
       }
+      if (typeof data.aksi_seq === "number") {
+        setAksiSeq(data.aksi_seq);
+      }
       if (typeof data.foto === "string" && data.foto.length > 20) {
         setFotoUrl(data.foto);
       }
       if (typeof data.tujuan === "string" && data.tujuan.trim().length > 0) {
         setDestinationText(data.tujuan.trim());
-      } else {
+      } else if (data.tujuan === "" || data.tujuan === null) {
         setDestinationText(null);
+        setRouteComparison(null);
       }
 
-      const isSos = data.sos_aktif === true;
+      const isSos =
+        data.sos_aktif === true || isStickSosAction(data.aksi_tombol);
       setSosActive(isSos);
       if (isSos && !prevSosRef.current) {
         const now = new Date();
@@ -319,14 +336,14 @@ export default function PanduApp() {
     ]
   );
 
-  // Live Firebase Polling (every 2 seconds when logged in) with automatic 15s offline timeout
+  // Real-time Firebase RTDB SSE (EventSource) + 15s liveness watchdog + graceful poll fallback
   useEffect(() => {
     if (!currentUser) return;
     let active = true;
     const OFFLINE_TIMEOUT_MS = 15000;
 
-    lastPayloadHashRef.current = null;
-    lastPayloadChangeAtRef.current = 0;
+    liveStickDataRef.current = null;
+    livenessStateRef.current = { lastSignature: null, lastChangedAtMs: 0 };
 
     const markOffline = () => {
       setConnectionState("waiting");
@@ -336,58 +353,37 @@ export default function PanduApp() {
       setEdgeAi(deriveEdgeAiPrediction(null));
       setFotoUrl(null);
       setDestinationText(null);
+      setRouteComparison(null);
       setStartCoords(null);
       setTrail([]);
     };
 
-    const poll = async () => {
+    const processStickSnapshot = (data: FirebaseStickData | null) => {
+      if (!active) return;
+      liveStickDataRef.current = data;
+      const fresh = isStickTelemetryFresh(
+        data,
+        livenessStateRef.current,
+        Date.now(),
+        OFFLINE_TIMEOUT_MS
+      );
+      livenessStateRef.current = fresh.nextState;
+
+      if (!data || !fresh.online) {
+        markOffline();
+        return;
+      }
+
+      setConnectionState("online");
+      applyFirebaseData(data);
+    };
+
+    const pollOnce = async () => {
       try {
         const res = await fetch(firebaseUrl, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = (await res.json()) as FirebaseStickData | null;
-        if (!active) return;
-
-        if (!data || typeof data !== "object") {
-          markOffline();
-          return;
-        }
-
-        const now = Date.now();
-
-        const rawTs = data.last_seen ?? data.updated_at;
-        if (typeof rawTs === "number" && rawTs > 1_000_000_000) {
-          const tsMs = rawTs < 10_000_000_000 ? rawTs * 1000 : rawTs;
-          if (now - tsMs > OFFLINE_TIMEOUT_MS) {
-            markOffline();
-            return;
-          }
-          setConnectionState("online");
-          applyFirebaseData(data);
-          return;
-        }
-
-        const payloadHash = JSON.stringify(data);
-        if (lastPayloadHashRef.current === null) {
-          lastPayloadHashRef.current = payloadHash;
-          lastPayloadChangeAtRef.current = 0;
-          markOffline();
-          return;
-        }
-
-        if (payloadHash !== lastPayloadHashRef.current) {
-          lastPayloadHashRef.current = payloadHash;
-          lastPayloadChangeAtRef.current = now;
-          setConnectionState("online");
-          applyFirebaseData(data);
-          return;
-        }
-
-        if (
-          lastPayloadChangeAtRef.current === 0 ||
-          now - lastPayloadChangeAtRef.current > OFFLINE_TIMEOUT_MS
-        ) {
-          markOffline();
-        }
+        processStickSnapshot(data);
       } catch {
         if (!active) return;
         setConnectionState("error");
@@ -398,13 +394,128 @@ export default function PanduApp() {
       }
     };
 
-    poll();
-    const id = setInterval(poll, 2000);
+    pollOnce();
+
+    let fallbackTimer: ReturnType<typeof setInterval> | null = null;
+    const startFallbackPoll = () => {
+      if (fallbackTimer) return;
+      fallbackTimer = setInterval(pollOnce, 2500);
+    };
+
+    let es: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      try {
+        es = new EventSource(firebaseUrl);
+        es.addEventListener("put", (ev) => {
+          const msg = ev as MessageEvent<string>;
+          const merged = mergeFirebaseSseEvent(
+            liveStickDataRef.current,
+            "put",
+            msg.data
+          );
+          processStickSnapshot(merged);
+        });
+        es.addEventListener("patch", (ev) => {
+          const msg = ev as MessageEvent<string>;
+          const merged = mergeFirebaseSseEvent(
+            liveStickDataRef.current,
+            "patch",
+            msg.data
+          );
+          processStickSnapshot(merged);
+        });
+        es.onerror = () => {
+          es?.close();
+          es = null;
+          startFallbackPoll();
+        };
+      } catch {
+        startFallbackPoll();
+      }
+    } else {
+      startFallbackPoll();
+    }
+
+    const watchdogId = setInterval(() => {
+      if (!active || !liveStickDataRef.current) return;
+      const check = isStickTelemetryFresh(
+        liveStickDataRef.current,
+        livenessStateRef.current,
+        Date.now(),
+        OFFLINE_TIMEOUT_MS
+      );
+      livenessStateRef.current = check.nextState;
+      if (!check.online) {
+        markOffline();
+      }
+    }, 3000);
+
     return () => {
       active = false;
-      clearInterval(id);
+      es?.close();
+      if (fallbackTimer) clearInterval(fallbackTimer);
+      clearInterval(watchdogId);
     };
   }, [currentUser, firebaseUrl, applyFirebaseData]);
+
+  // Sinkronisasi /rute_dashboard/<stickCode> (peta rute hijau/abu-abu + tabel skor MCDM di Mode Keluarga)
+  useEffect(() => {
+    if (!currentUser) return;
+    const activeStickCode = currentUser.stickCode || DEFAULT_STICK_CODE;
+    const routeUrl = getRouteDashboardFirebaseUrl(activeStickCode);
+    let active = true;
+
+    const applyRoutePayload = (payload: RouteDashboardSync | null) => {
+      if (!active) return;
+      if (
+        payload &&
+        typeof payload === "object" &&
+        Array.isArray(payload.winnerGeometry) &&
+        Array.isArray(payload.alternatives) &&
+        payload.destCoords
+      ) {
+        setRouteComparison(payload);
+      } else {
+        setRouteComparison(null);
+      }
+    };
+
+    fetch(routeUrl, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: RouteDashboardSync | null) => applyRoutePayload(data))
+      .catch(() => { });
+
+    let es: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      try {
+        es = new EventSource(routeUrl);
+        es.addEventListener("put", (ev) => {
+          try {
+            const parsed = JSON.parse((ev as MessageEvent<string>).data) as {
+              path?: string;
+              data?: RouteDashboardSync | null;
+            };
+            if (parsed.path === "/" || parsed.path === "") {
+              applyRoutePayload(parsed.data ?? null);
+            }
+          } catch {
+            // ignore
+          }
+        });
+        es.onerror = () => {
+          es?.close();
+          es = null;
+        };
+      } catch {
+        // ignore
+      }
+    }
+
+    return () => {
+      active = false;
+      es?.close();
+    };
+  }, [currentUser]);
 
   function persistAccount(updated: UserAccount) {
     fetch(getUserFirebaseUrl(updated.email), {
@@ -818,6 +929,90 @@ export default function PanduApp() {
   const distanceFromStartM =
     gpsActive && startCoords ? haversineMeters(startCoords, coords) : null;
 
+  const renderMcdmComparisonCard = () => {
+    if (
+      !isOnline ||
+      !routeComparison ||
+      routeComparison.alternatives.length === 0
+    ) {
+      return null;
+    }
+    const winnerAlt =
+      routeComparison.alternatives.find((a) => a.isWinner) ||
+      routeComparison.alternatives[0];
+
+    return (
+      <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-zinc-900 px-3.5 py-3 space-y-2.5 shadow-sm">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-extrabold text-[#1b2028] dark:text-white flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rounded-full bg-[#10b981] shrink-0"
+              />
+              <span>Keputusan Rute AI (MCDM)</span>
+            </p>
+            <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5 leading-snug">
+              {winnerAlt.label} Terpilih - Skor {routeComparison.winnerScore}/100:{" "}
+              {routeComparison.winnerReason}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 text-[10px] font-bold text-[#5b616e] dark:text-zinc-400">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="w-4 h-1 rounded-full bg-[#10b981] inline-block"
+            />
+            Rute Terpilih
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="w-4 border-t-2 border-dashed border-[#9ca3af] inline-block"
+            />
+            Rute Alternatif
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
+          {routeComparison.alternatives.map((alt) => (
+            <div
+              key={`${alt.rank}-${alt.label}`}
+              className={`rounded-xl px-2.5 py-2 border text-[10px] flex items-center justify-between gap-2 ${
+                alt.isWinner
+                  ? "border-emerald-400/70 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-800"
+                  : "border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="font-extrabold text-[#1b2028] dark:text-zinc-100 truncate">
+                  {alt.label} · {alt.distLabel}
+                </p>
+                <p className="text-[#5b616e] dark:text-zinc-400 truncate">
+                  {alt.turnCount} belokan ·{" "}
+                  {alt.majorRoadCount > 0
+                    ? `${alt.majorRoadCount} ruas jalan besar`
+                    : "bebas jalan raya"}
+                </p>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full font-extrabold shrink-0 ${
+                  alt.isWinner
+                    ? "bg-[#10b981] text-white"
+                    : "bg-slate-200 dark:bg-zinc-800 text-[#1b2028] dark:text-zinc-300"
+                }`}
+              >
+                {alt.safetyScore}/100
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   // Dedicated 3-Step Reset Password Page
   if (screen === "reset-password") {
     return (
@@ -1078,7 +1273,32 @@ export default function PanduApp() {
           </span>
         </button>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={accountMode === "pengguna"}
+            aria-label={
+              accountMode === "pengguna"
+                ? "Pindah ke Mode Keluarga (Pantau Peta)"
+                : "Pindah ke Mode Pengguna (Suara TWS)"
+            }
+            onClick={() =>
+              handleSwitchAccountMode(
+                accountMode === "pengguna" ? "keluarga" : "pengguna"
+              )
+            }
+            className={`px-3 h-8 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              accountMode === "pengguna"
+                ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
+                : "border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-[#1b2028] dark:text-white hover:bg-slate-100 dark:hover:bg-zinc-800"
+            }`}
+          >
+            <i
+              aria-hidden="true"
+              className={`fas ${accountMode === "pengguna" ? "fa-headphones" : "fa-users"} text-[10px]`}
+            />
+            <span>{accountMode === "pengguna" ? "Mode Pengguna" : "Mode Keluarga"}</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1089,7 +1309,7 @@ export default function PanduApp() {
             aria-label="Pengaturan"
             className="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
           >
-            <i className="fas fa-gear text-lg" />
+            <i aria-hidden="true" className="fas fa-gear text-lg" />
           </button>
           <button
             type="button"
@@ -1098,6 +1318,7 @@ export default function PanduApp() {
             className="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
           >
             <i
+              aria-hidden="true"
               className={`far ${darkMode ? "fa-sun" : "fa-moon"} text-lg`}
             />
           </button>
@@ -1130,7 +1351,7 @@ export default function PanduApp() {
                     }`}
                 >
                   {showTwsPrimaryInLeft ? (
-                    <i className="far fa-compass text-base" />
+                    <i aria-hidden="true" className="far fa-compass text-base" />
                   ) : (
                     <CaneIcon className="w-5 h-5" />
                   )}
@@ -1168,7 +1389,7 @@ export default function PanduApp() {
                     : "text-slate-400 hover:text-[#1b2028] dark:hover:text-white"
                     }`}
                 >
-                  <i className="far fa-user text-base" />
+                  <i aria-hidden="true" className="far fa-user text-base" />
                   <span className="text-[10px] font-bold leading-none">
                     Akun
                   </span>
@@ -1178,31 +1399,36 @@ export default function PanduApp() {
               {/* Scrollable Left Content Body */}
               <div className="flex-1 h-full overflow-y-auto p-5 flex flex-col justify-between min-w-0">
                 {/* ---------- PANEL 1: BERANDA (MODE PENGGUNA) / PERJALANAN (MODE KELUARGA) ---------- */}
-                {activePanel === "cane" && showTwsPrimaryInLeft && (
-                  <div className="mx-auto w-full max-w-2xl py-2 animate-fade-in">
-                    <TwsVoiceCompanion
-                      variant="accessible"
-                      stickCode={stickCode}
-                      stickUserName={stickUserName}
-                      isOnline={isOnline}
-                      coords={coords}
-                      gpsActive={gpsActive}
-                      battery={battery}
-                      jarakCm={jarakCm}
-                      fotoUrl={fotoUrl}
-                      objekSekitar={objekSekitar}
-                      addressFull={addressFull}
-                      homeAddress={currentUser.homeAddress}
-                      destinationText={destinationText}
-                      edgeAi={edgeAi}
-                      aksiTombol={aksiTombol}
-                      aksiTs={aksiTs}
-                      firebaseUrl={firebaseUrl}
-                      onTriggerSos={handleTriggerSosFromTws}
-                      onRouteAssigned={(place) => setDestinationText(place)}
-                    />
-                  </div>
-                )}
+                {activePanel === "cane" &&
+                  showTwsPrimaryInLeft &&
+                  isDesktopViewport && (
+                    <div className="mx-auto w-full max-w-2xl py-2 animate-fade-in">
+                      <TwsVoiceCompanion
+                        variant="accessible"
+                        stickCode={stickCode}
+                        stickUserName={stickUserName}
+                        isOnline={isOnline}
+                        coords={coords}
+                        gpsActive={gpsActive}
+                        battery={battery}
+                        jarakCm={jarakCm}
+                        fotoUrl={fotoUrl}
+                        objekSekitar={objekSekitar}
+                        addressFull={addressFull}
+                        homeAddress={currentUser.homeAddress}
+                        destinationText={destinationText}
+                        edgeAi={edgeAi}
+                        aksiTombol={aksiTombol}
+                        aksiTs={aksiTs}
+                        aksiSeq={aksiSeq}
+                        firebaseUrl={firebaseUrl}
+                        onTriggerSos={handleTriggerSosFromTws}
+                        onCancelFallAlarm={handleHandleSos}
+                        onRouteAssigned={(place) => setDestinationText(place)}
+                        onRouteComparisonChange={setRouteComparison}
+                      />
+                    </div>
+                  )}
 
                 {activePanel === "smart-cane" && showTwsPrimaryInLeft && (
                   <div className="mx-auto w-full max-w-2xl py-2 space-y-4 animate-fade-in">
@@ -1316,6 +1542,8 @@ export default function PanduApp() {
                               : "Belum ada rute"}
                           </p>
                         </div>
+
+                        {renderMcdmComparisonCard()}
 
                         {/* Baterai & Akurasi Lokasi */}
                         <div className="grid grid-cols-2 gap-3">
@@ -1639,6 +1867,25 @@ export default function PanduApp() {
                 coords={coords}
                 showMarker={gpsActive}
                 trail={trail}
+                routePoints={
+                  isOnline && routeComparison
+                    ? routeComparison.winnerGeometry
+                    : []
+                }
+                alternativeRoutes={
+                  isOnline && routeComparison
+                    ? routeComparison.alternativeGeometries
+                    : []
+                }
+                destination={
+                  isOnline && routeComparison
+                    ? {
+                        lat: routeComparison.destCoords.lat,
+                        lng: routeComparison.destCoords.lng,
+                        name: routeComparison.placeName,
+                      }
+                    : null
+                }
                 sosActive={sosActive}
                 darkMode={darkMode}
                 visible={screen === "dashboard"}
@@ -1688,33 +1935,38 @@ export default function PanduApp() {
           )}
 
           {/* ================= MODE PENGGUNA: FULL-SCREEN WEWALK-INSPIRED VIEW (MOBILE) ================= */}
-          {showTwsPrimaryInLeft && activePanel === "cane" && (
-            <div className="md:hidden flex-1 h-full overflow-y-auto bg-white dark:bg-black px-4 py-4">
-              <div className="mx-auto w-full max-w-[460px]">
-                <TwsVoiceCompanion
-                  variant="accessible"
-                  stickCode={stickCode}
-                  stickUserName={stickUserName}
-                  isOnline={isOnline}
-                  coords={coords}
-                  gpsActive={gpsActive}
-                  battery={battery}
-                  jarakCm={jarakCm}
-                  fotoUrl={fotoUrl}
-                  objekSekitar={objekSekitar}
-                  addressFull={addressFull}
-                  homeAddress={currentUser.homeAddress}
-                  destinationText={destinationText}
-                  edgeAi={edgeAi}
-                  aksiTombol={aksiTombol}
-                  aksiTs={aksiTs}
-                  firebaseUrl={firebaseUrl}
-                  onTriggerSos={handleTriggerSosFromTws}
-                  onRouteAssigned={(place) => setDestinationText(place)}
-                />
+          {showTwsPrimaryInLeft &&
+            activePanel === "cane" &&
+            !isDesktopViewport && (
+              <div className="md:hidden flex-1 h-full overflow-y-auto bg-white dark:bg-black px-4 py-4">
+                <div className="mx-auto w-full max-w-[460px]">
+                  <TwsVoiceCompanion
+                    variant="accessible"
+                    stickCode={stickCode}
+                    stickUserName={stickUserName}
+                    isOnline={isOnline}
+                    coords={coords}
+                    gpsActive={gpsActive}
+                    battery={battery}
+                    jarakCm={jarakCm}
+                    fotoUrl={fotoUrl}
+                    objekSekitar={objekSekitar}
+                    addressFull={addressFull}
+                    homeAddress={currentUser.homeAddress}
+                    destinationText={destinationText}
+                    edgeAi={edgeAi}
+                    aksiTombol={aksiTombol}
+                    aksiTs={aksiTs}
+                    aksiSeq={aksiSeq}
+                    firebaseUrl={firebaseUrl}
+                    onTriggerSos={handleTriggerSosFromTws}
+                    onCancelFallAlarm={handleHandleSos}
+                    onRouteAssigned={(place) => setDestinationText(place)}
+                    onRouteComparisonChange={setRouteComparison}
+                  />
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
           {showTwsPrimaryInLeft && activePanel === "smart-cane" && (
             <div className="md:hidden flex-1 h-full overflow-y-auto bg-white dark:bg-black px-4 py-5">
@@ -1923,6 +2175,8 @@ export default function PanduApp() {
                         : "Belum ada rute"}
                     </p>
                   </div>
+
+                  {renderMcdmComparisonCard()}
 
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="rounded-2xl bg-[#fef5e7] dark:bg-zinc-800/80 dark:border dark:border-zinc-700/60 px-2.5 py-3.5 text-center flex flex-col items-center justify-center">
@@ -2288,7 +2542,7 @@ export default function PanduApp() {
             : "text-slate-400 dark:text-slate-500"
             }`}
         >
-          <i className="far fa-compass text-lg" />
+          <i aria-hidden="true" className="far fa-compass text-lg" />
           <span className="text-[10px] font-bold leading-none">
             {showTwsPrimaryInLeft ? "Beranda" : "Perjalanan"}
           </span>
@@ -2326,7 +2580,7 @@ export default function PanduApp() {
             : "text-slate-400 dark:text-slate-500"
             }`}
         >
-          <i className="far fa-user text-lg" />
+          <i aria-hidden="true" className="far fa-user text-lg" />
           <span className="text-[10px] font-bold leading-none">Akun</span>
         </button>
       </nav>

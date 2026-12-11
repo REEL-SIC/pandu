@@ -13,6 +13,7 @@ interface LeafletMapProps {
   showMarker?: boolean;
   trail?: [number, number][];
   routePoints?: [number, number][];
+  alternativeRoutes?: [number, number][][];
   destination?: { lat: number; lng: number; name: string } | null;
   sosActive?: boolean;
   darkMode: boolean;
@@ -145,6 +146,7 @@ export default function LeafletMap({
   showMarker = true,
   trail = [],
   routePoints = [],
+  alternativeRoutes = [],
   destination = null,
   sosActive = false,
   darkMode,
@@ -163,6 +165,7 @@ export default function LeafletMap({
   const destMarkerRef = useRef<L.Marker | null>(null);
   const polylineRef = useRef<L.Polyline | null>(null);
   const routePolylineRef = useRef<L.Polyline | null>(null);
+  const alternativePolylinesRef = useRef<L.Polyline[]>([]);
 
   const prevCoordsRef = useRef<Coords>(coords);
   const prevVisibleRef = useRef<boolean>(visible);
@@ -223,10 +226,10 @@ export default function LeafletMap({
       window.map = map;
     }
 
-    if (mode === "rute") {
+    if (mode === "beranda" || mode === "rute") {
       routePolylineRef.current = L.polyline(routePoints, {
-        color: darkMode ? "#e7dec8" : "#1b2028",
-        weight: 5,
+        color: "#10b981",
+        weight: 6,
         opacity: 0.95,
         lineCap: "round",
         lineJoin: "round",
@@ -252,6 +255,7 @@ export default function LeafletMap({
       destMarkerRef.current = null;
       polylineRef.current = null;
       routePolylineRef.current = null;
+      alternativePolylinesRef.current = [];
       lastFittedRouteKeyRef.current = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -273,11 +277,6 @@ export default function LeafletMap({
         mapApiKey,
         customTileUrl
       );
-    }
-
-    const lineColor = darkMode ? "#e7dec8" : "#1b2028";
-    if (routePolylineRef.current) {
-      routePolylineRef.current.setStyle({ color: lineColor });
     }
   }, [mapProvider, darkMode, mapApiKey, customTileUrl]);
 
@@ -331,22 +330,44 @@ export default function LeafletMap({
     }
   }, [trail, mode, showMarker]);
 
-  // Update real route polyline & destination marker on rute map; fitBounds ONLY ONCE per new route
+  // Update real route polyline & alternatives on beranda/rute map; fitBounds ONLY ONCE per new route
   const destLat = destination?.lat ?? null;
   const destLng = destination?.lng ?? null;
   const destName = destination?.name ?? "";
   const routeKey =
     destLat !== null && destLng !== null
-      ? `${destLat.toFixed(5)},${destLng.toFixed(5)},${routePoints.length}`
+      ? `${destLat.toFixed(5)},${destLng.toFixed(5)},${routePoints.length},${alternativeRoutes.length}`
       : "";
 
   useEffect(() => {
-    if (mode !== "rute") return;
+    if (mode !== "beranda" && mode !== "rute") return;
     const map = mapRef.current;
     if (!map) return;
 
+    // Draw alternative routes FIRST in gray dashed underneath the emerald winner route
+    for (const oldAlt of alternativePolylinesRef.current) {
+      map.removeLayer(oldAlt);
+    }
+    alternativePolylinesRef.current = [];
+
+    for (const altCoords of alternativeRoutes) {
+      if (!Array.isArray(altCoords) || altCoords.length < 2) continue;
+      const altPoly = L.polyline(altCoords, {
+        color: "#9ca3af",
+        weight: 4,
+        opacity: 0.85,
+        dashArray: "8, 8",
+        lineCap: "round",
+        lineJoin: "round",
+      }).addTo(map);
+      alternativePolylinesRef.current.push(altPoly);
+    }
+
     if (routePolylineRef.current) {
       routePolylineRef.current.setLatLngs(routePoints);
+      if (routePoints.length >= 2) {
+        routePolylineRef.current.bringToFront();
+      }
     }
 
     if (destMarkerRef.current) {
@@ -362,8 +383,12 @@ export default function LeafletMap({
       // Fit bounds ONLY once when a new route is selected so user zoom is NEVER reset!
       if (routeKey && routeKey !== lastFittedRouteKeyRef.current) {
         lastFittedRouteKeyRef.current = routeKey;
-        if (routePoints.length >= 2) {
-          map.fitBounds(L.latLngBounds(routePoints), { padding: [48, 48] });
+        const allPts: [number, number][] = [
+          ...routePoints,
+          ...alternativeRoutes.flat(),
+        ];
+        if (allPts.length >= 2) {
+          map.fitBounds(L.latLngBounds(allPts), { padding: [48, 48] });
         } else {
           map.fitBounds(
             L.latLngBounds([
@@ -377,7 +402,17 @@ export default function LeafletMap({
     } else {
       lastFittedRouteKeyRef.current = "";
     }
-  }, [mode, routePoints, destLat, destLng, destName, routeKey, coords.lat, coords.lng]);
+  }, [
+    mode,
+    routePoints,
+    alternativeRoutes,
+    destLat,
+    destLng,
+    destName,
+    routeKey,
+    coords.lat,
+    coords.lng,
+  ]);
 
   // Update SOS / label marker styling
   useEffect(() => {
