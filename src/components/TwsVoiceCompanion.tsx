@@ -744,8 +744,8 @@ export default function TwsVoiceCompanion({
       await releaseWakeLock();
       if (announce) {
         speak(
-          "Mikrofon Pandu dijeda. Ketuk dua kali Asisten Suara Pandu jika ingin mengaktifkan kembali.",
-          { stopAfter: true }
+          "Fitur asisten suara Pandu sudah dimatikan. Ketuk tombol Bicara ke Pandu AI jika ingin mengaktifkannya kembali.",
+          { stopAfter: true, forceVoice: true }
         );
       }
     },
@@ -1145,9 +1145,11 @@ export default function TwsVoiceCompanion({
       const lower = transcript.trim().toLowerCase();
       if (!lower) return;
 
-      // 1. Perintah berhenti (mematikan mikrofon continuous)
+      // 1. Perintah berhenti / selesai (mematikan mikrofon continuous)
       if (
         lower.includes("pandu berhenti") ||
+        lower.includes("pandu selesai") ||
+        lower.includes("selesai pandu") ||
         lower.includes("matikan suara") ||
         lower.includes("stop pandu") ||
         lower.includes("berhenti pandu")

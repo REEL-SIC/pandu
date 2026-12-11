@@ -805,13 +805,8 @@ export async function POST(req: Request) {
     } else if (isGreeting) {
       fallback = `Halo ${t.stickUserName || "sahabat Pandu"}! Saya Pandu, siap membantu Anda. Mau cek lokasi sekarang, cari rute tujuan, atau kenali objek di depan?`;
     } else {
-      fallback = `Status tongkat ${t.edgeAiLabel || "siap"}. ${stickConnected && typeof t.battery === "number"
-          ? `Baterai ${t.battery} persen.`
-          : "Tongkat belum terhubung."
-        } ${stickConnected && typeof t.jarakCm === "number"
-          ? `Jarak hambatan depan ${t.jarakCm} sentimeter.`
-          : ""
-        } Ada lagi yang ingin Anda tanyakan?`.trim();
+      fallback =
+        "Maaf, saya tidak mengerti maksud Anda. Anda bisa menanyakan lokasi, baterai tongkat, atau mencari rute terdekat.";
     }
 
     return NextResponse.json({
