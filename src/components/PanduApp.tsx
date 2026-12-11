@@ -40,6 +40,16 @@ type InnerPanel = "cane" | "smart-cane" | "account";
 type AccountModal = "none" | "profile" | "password" | "cane-id" | "settings";
 type AppScreen = "dashboard" | "reset-password";
 
+interface SosLogEntry {
+  id: string;
+  timestamp: string;
+  stickUserName: string;
+  stickCode: string;
+  coords: Coords;
+  address: string | null;
+  status: "aktif" | "ditangani";
+}
+
 function haversineMeters(a: Coords, b: Coords): number {
   const R = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -148,6 +158,9 @@ export default function PanduApp() {
   const [destinationText, setDestinationText] = useState<string | null>(null);
   const [sosActive, setSosActive] = useState(false);
   const [sosTime, setSosTime] = useState("");
+  const [sosHistory, setSosHistory] = useState<SosLogEntry[]>([]);
+  const [sosNotifOpen, setSosNotifOpen] = useState(false);
+  const [unreadSosCount, setUnreadSosCount] = useState(0);
   const [forceMonitorView, setForceMonitorView] = useState(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -157,12 +170,95 @@ export default function PanduApp() {
     lng: 0,
   });
   const prevSosRef = useRef(false);
+  const prevSosHistoryRef = useRef(false);
   const toastIdRef = useRef(0);
   const liveStickDataRef = useRef<FirebaseStickData | null>(null);
   const livenessStateRef = useRef<StickLivenessState>({
     lastSignature: null,
     lastChangedAtMs: 0,
   });
+
+  // Muat & simpan riwayat SOS per ID tongkat (khusus Mode Keluarga)
+  const activeStickCodeForSos = (
+    currentUser?.stickCode || DEFAULT_STICK_CODE
+  )
+    .trim()
+    .toUpperCase();
+  const activeStickUserForSos =
+    currentUser?.stickUserName || currentUser?.deviceName || "Pengguna";
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(
+        `tj_sos_history_${activeStickCodeForSos}`
+      );
+      if (raw) {
+        const parsed = JSON.parse(raw) as SosLogEntry[];
+        if (Array.isArray(parsed)) setSosHistory(parsed);
+      } else {
+        setSosHistory([]);
+      }
+    } catch {
+      setSosHistory([]);
+    }
+  }, [activeStickCodeForSos]);
+
+  useEffect(() => {
+    const wasActive = prevSosHistoryRef.current;
+    prevSosHistoryRef.current = sosActive;
+    if (sosActive && !wasActive) {
+      const entry: SosLogEntry = {
+        id: `sos-${Date.now()}`,
+        timestamp: new Date().toLocaleString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        stickUserName: activeStickUserForSos,
+        stickCode: activeStickCodeForSos,
+        coords,
+        address: addressFull,
+        status: "aktif",
+      };
+      setSosHistory((prev) => {
+        const next = [entry, ...prev].slice(0, 20);
+        try {
+          localStorage.setItem(
+            `tj_sos_history_${activeStickCodeForSos}`,
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      setUnreadSosCount((c) => c + 1);
+    } else if (!sosActive && wasActive) {
+      setSosHistory((prev) => {
+        const next = prev.map((item) =>
+          item.status === "aktif"
+            ? { ...item, status: "ditangani" as const }
+            : item
+        );
+        try {
+          localStorage.setItem(
+            `tj_sos_history_${activeStickCodeForSos}`,
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
+  }, [
+    sosActive,
+    activeStickUserForSos,
+    activeStickCodeForSos,
+    coords,
+    addressFull,
+  ]);
 
   const showToast = useCallback(
     (msg: string, type: ToastItem["type"] = "info") => {
@@ -1277,7 +1373,131 @@ export default function PanduApp() {
           </span>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 relative">
+          {accountMode === "keluarga" && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setSosNotifOpen((v) => !v);
+                  setUnreadSosCount(0);
+                }}
+                aria-label="Notifikasi dan Riwayat SOS"
+                className="relative w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-[#1d232c] flex items-center justify-center text-[#1b2028] dark:text-white transition-colors cursor-pointer"
+              >
+                <i aria-hidden="true" className="far fa-bell text-lg" />
+                {(sosActive || unreadSosCount > 0) && (
+                  <span
+                    className={`absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center ${
+                      sosActive ? "animate-pulse" : ""
+                    }`}
+                  >
+                    {unreadSosCount > 0 ? unreadSosCount : "!"}
+                  </span>
+                )}
+              </button>
+
+              {sosNotifOpen && (
+                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#141416] shadow-2xl p-3.5 z-50 space-y-3 animate-fade-in">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#1b2028] dark:text-white">
+                      Notifikasi &amp; Riwayat SOS
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSosNotifOpen(false)}
+                      aria-label="Tutup notifikasi"
+                      className="text-xs font-bold text-slate-500 hover:text-black dark:hover:text-white cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  {sosActive && (
+                    <div className="rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-red-700 dark:text-red-300">
+                          SOS DARURAT AKTIF
+                        </span>
+                        <span className="text-[10px] font-bold text-red-600 dark:text-red-400">
+                          {sosTime || "Baru saja"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-red-800 dark:text-red-200">
+                        {stickUserName} ({stickCode}) membutuhkan bantuan segera.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleHandleSos();
+                          setSosNotifOpen(false);
+                        }}
+                        className="w-full h-8 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer"
+                      >
+                        Tangani Sekarang
+                      </button>
+                    </div>
+                  )}
+
+                  {sosHistory.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 py-3 text-center">
+                      Belum ada riwayat sinyal SOS.
+                    </p>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                      {sosHistory.map((item) => (
+                        <div
+                          key={item.id}
+                          className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/70 p-2.5 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-[#1b2028] dark:text-white">
+                              {item.stickUserName} ({item.stickCode})
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
+                                item.status === "aktif"
+                                  ? "bg-red-600 text-white"
+                                  : "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300"
+                              }`}
+                            >
+                              {item.status === "aktif" ? "Aktif" : "Ditangani"}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                            {item.address ||
+                              `${item.coords.lat.toFixed(5)}, ${item.coords.lng.toFixed(5)}`}
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            {item.timestamp}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {sosHistory.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSosHistory([]);
+                        try {
+                          localStorage.removeItem(
+                            `tj_sos_history_${stickCode}`
+                          );
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="w-full h-8 rounded-lg border border-slate-200 dark:border-zinc-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      Hapus Riwayat SOS
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => {
