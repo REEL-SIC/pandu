@@ -1721,7 +1721,13 @@ export default function TwsVoiceCompanion({
       setAudioLevel(0);
       return;
     }
+    const isMobileDevice =
+      typeof navigator !== "undefined" &&
+      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+        navigator.userAgent
+      );
     if (
+      isMobileDevice ||
       typeof window === "undefined" ||
       !navigator.mediaDevices?.getUserMedia
     ) {
