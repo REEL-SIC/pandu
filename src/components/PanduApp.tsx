@@ -1280,31 +1280,6 @@ export default function PanduApp() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            aria-pressed={accountMode === "pengguna"}
-            aria-label={
-              accountMode === "pengguna"
-                ? "Pindah ke Mode Keluarga (Pantau Peta)"
-                : "Pindah ke Mode Pengguna (Suara TWS)"
-            }
-            onClick={() =>
-              handleSwitchAccountMode(
-                accountMode === "pengguna" ? "keluarga" : "pengguna"
-              )
-            }
-            className={`px-3 h-8 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              accountMode === "pengguna"
-                ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
-                : "border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-[#1b2028] dark:text-white hover:bg-slate-100 dark:hover:bg-zinc-800"
-            }`}
-          >
-            <i
-              aria-hidden="true"
-              className={`fas ${accountMode === "pengguna" ? "fa-headphones" : "fa-users"} text-[10px]`}
-            />
-            <span>{accountMode === "pengguna" ? "Mode Pengguna" : "Mode Keluarga"}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setScreen("dashboard");
               setActivePanel("account");
@@ -1755,10 +1730,10 @@ export default function PanduApp() {
                         <CaneIcon className="w-5 h-5 text-[#1b2028] dark:text-slate-200 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#1b2028] dark:text-white">
-                            ID Tongkat
+                            Nama Pengguna &amp; ID Tongkat
                           </p>
                           <p className="text-[11px] text-[#5b616e] dark:text-slate-400 truncate">
-                            {stickCode}
+                            {stickUserName} · {stickCode}
                           </p>
                         </div>
                       </button>
@@ -2283,10 +2258,10 @@ export default function PanduApp() {
                     <CaneIcon className="w-6 h-6 text-[#1b2028] dark:text-slate-200 shrink-0" />
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-[#1b2028] dark:text-white">
-                        ID Tongkat &amp; Nama Pengguna
+                        Nama Pengguna &amp; ID Tongkat
                       </p>
                       <p className="text-xs text-[#5b616e] dark:text-slate-400">
-                        {stickCode}
+                        {stickUserName} · {stickCode}
                       </p>
                     </div>
                   </button>
