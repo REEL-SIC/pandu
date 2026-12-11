@@ -642,8 +642,10 @@ async function callGemini(
     new Set(
       [
         process.env.GEMINI_MODEL?.trim(),
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-flash-lite-latest",
         "gemini-2.5-flash",
-        "gemini-2.0-flash",
       ].filter((m): m is string => Boolean(m))
     )
   );
