@@ -30,12 +30,14 @@ interface RouteRecommendation {
 }
 
 interface PanduAiRequest {
-  action: "vision" | "route" | "chat";
+  action: "vision" | "route" | "chat" | "explore";
   foto?: string;
   query?: string;
   destination?: string;
   destCoords?: Coords;
   coords?: Coords;
+  category?: string;
+  radiusM?: number;
   telemetry?: {
     stickCode?: string;
     stickUserName?: string;
@@ -476,6 +478,153 @@ export async function POST(req: Request) {
         ok: true,
         text: aiText || fallback,
         usedGemini: Boolean(aiText),
+      });
+    }
+
+    if (body.action === "explore") {
+      if (
+        body.telemetry?.isOnline === false ||
+        body.telemetry?.gpsActive === false ||
+        !body.coords ||
+        typeof body.coords.lat !== "number" ||
+        typeof body.coords.lng !== "number" ||
+        (body.coords.lat === 0 && body.coords.lng === 0)
+      ) {
+        return NextResponse.json({
+          ok: true,
+          found: false,
+          recommendations: [],
+          text: "Sinyal GPS tongkat belum terhubung. Mode eksplorasi membutuhkan lokasi GPS aktif.",
+        });
+      }
+
+      const origin = body.coords;
+      const radiusM = Math.min(5000, Math.max(150, body.radiusM || 450));
+      const cat = (body.category || "semua").toLowerCase();
+
+      let filterBlock = "";
+      if (cat === "masjid") {
+        filterBlock = `nwr(around:${radiusM},${origin.lat},${origin.lng})["amenity"="place_of_worship"]["name"];`;
+      } else if (cat === "taman") {
+        filterBlock = `nwr(around:${radiusM},${origin.lat},${origin.lng})["leisure"="park"]["name"];`;
+      } else if (cat === "toko") {
+        filterBlock = `nwr(around:${radiusM},${origin.lat},${origin.lng})["shop"~"convenience|supermarket|mall"]["name"];`;
+      } else if (cat === "kafe") {
+        filterBlock = `nwr(around:${radiusM},${origin.lat},${origin.lng})["amenity"~"cafe|restaurant|fast_food"]["name"];`;
+      } else if (cat === "kesehatan") {
+        filterBlock = `nwr(around:${radiusM},${origin.lat},${origin.lng})["amenity"~"pharmacy|hospital|clinic"]["name"];`;
+      } else if (cat === "transportasi") {
+        filterBlock = `nwr(around:${radiusM},${origin.lat},${origin.lng})["highway"="bus_stop"]["name"];nwr(around:${radiusM},${origin.lat},${origin.lng})["railway"="station"]["name"];`;
+      } else {
+        filterBlock =
+          `nwr(around:${radiusM},${origin.lat},${origin.lng})["amenity"~"place_of_worship|cafe|restaurant|pharmacy|hospital|clinic|bank|atm|fuel"]["name"];` +
+          `nwr(around:${radiusM},${origin.lat},${origin.lng})["shop"~"convenience|supermarket|mall"]["name"];` +
+          `nwr(around:${radiusM},${origin.lat},${origin.lng})["leisure"="park"]["name"];` +
+          `nwr(around:${radiusM},${origin.lat},${origin.lng})["highway"="bus_stop"]["name"];`;
+      }
+
+      let rawElements: Array<{
+        lat?: number;
+        lon?: number;
+        center?: { lat: number; lon: number };
+        tags?: { name?: string; "addr:street"?: string };
+      }> = [];
+
+      try {
+        const overpassQuery = `[out:json][timeout:10];(${filterBlock});out center 15;`;
+        const ovRes = await fetch("https://overpass-api.de/api/interpreter", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "PanduSmartCane/1.0",
+          },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+        });
+        if (ovRes.ok) {
+          const ovData = (await ovRes.json()) as {
+            elements?: typeof rawElements;
+          };
+          rawElements = ovData.elements || [];
+        }
+      } catch {
+        rawElements = [];
+      }
+
+      const candidates: Array<{
+        placeName: string;
+        address: string;
+        destCoords: Coords;
+        straightM: number;
+      }> = [];
+
+      for (const el of rawElements) {
+        const lat = el.lat ?? el.center?.lat;
+        const lng = el.lon ?? el.center?.lon;
+        const placeName = el.tags?.name?.trim();
+        if (typeof lat !== "number" || typeof lng !== "number" || !placeName) {
+          continue;
+        }
+        const destCoords = { lat, lng };
+        const straightM = haversineMeters(origin, destCoords);
+        if (straightM > 5000) continue;
+
+        const isDup = candidates.some(
+          (c) =>
+            c.placeName.toLowerCase() === placeName.toLowerCase() ||
+            haversineMeters(c.destCoords, destCoords) < 35
+        );
+        if (isDup) continue;
+
+        candidates.push({
+          placeName,
+          address: el.tags?.["addr:street"]?.trim() || "Sekitar lokasi Anda",
+          destCoords,
+          straightM,
+        });
+      }
+
+      candidates.sort((a, b) => a.straightM - b.straightM);
+      const top = candidates.slice(0, 5);
+
+      if (top.length === 0) {
+        return NextResponse.json({
+          ok: true,
+          found: false,
+          recommendations: [],
+          text: `Belum ada tempat menarik kategori ${cat} yang terdeteksi dalam jarak ${radiusM} meter dari posisi Anda.`,
+        });
+      }
+
+      const enriched = await Promise.all(
+        top.map(async (c) => {
+          const metrics = await getWalkingMetrics(origin, c.destCoords);
+          return {
+            placeName: c.placeName,
+            address: c.address,
+            destCoords: c.destCoords,
+            ...metrics,
+          };
+        })
+      );
+      enriched.sort((a, b) => a.distanceM - b.distanceM);
+
+      const recommendations: RouteRecommendation[] = enriched.map(
+        (item, idx) => ({
+          rank: idx + 1,
+          ...item,
+        })
+      );
+
+      const summary = recommendations
+        .slice(0, 3)
+        .map((r) => `Nomor ${r.rank}, ${r.placeName}, sekitar ${r.distLabel}`)
+        .join(". ");
+
+      return NextResponse.json({
+        ok: true,
+        found: true,
+        recommendations,
+        text: `Mode eksplorasi menemukan ${recommendations.length} tempat di sekitar Anda. ${summary}. Sebutkan nama tempat atau nomor untuk mulai navigasi.`,
       });
     }
 

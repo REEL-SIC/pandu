@@ -48,6 +48,14 @@ interface RouteRecommendation {
 }
 
 type FavoriteCategory = "Rumah" | "Taman" | "Mall" | "Masjid" | "Lainnya";
+type ExploreCategory =
+  | "semua"
+  | "masjid"
+  | "taman"
+  | "toko"
+  | "kafe"
+  | "kesehatan"
+  | "transportasi";
 type AccessibleScreen =
   | "home"
   | "favorites"
@@ -412,6 +420,10 @@ export default function TwsVoiceCompanion({
   const [showAllSteps, setShowAllSteps] = useState(false);
   const [speechBannerVisible, setSpeechBannerVisible] = useState(false);
   const [walkedDistanceM, setWalkedDistanceM] = useState(0);
+  const [exploreLiveActive, setExploreLiveActive] = useState(false);
+  const [exploreCategory, setExploreCategory] =
+    useState<ExploreCategory>("semua");
+  const [standbyWakeWord, setStandbyWakeWord] = useState(false);
 
   const [lastSpeechText, setLastSpeechText] = useState("");
 
@@ -451,6 +463,13 @@ export default function TwsVoiceCompanion({
   const favoritesRef = useRef<FavoritePlace[]>([]);
   const lastWalkedCoordRef = useRef<Coords | null>(null);
   const announcedMilestonesRef = useRef<Set<string>>(new Set());
+  const announcedExploreKeysRef = useRef<Set<string>>(new Set());
+  const lastExploreCoordRef = useRef<Coords | null>(null);
+  const exploreBusyRef = useRef(false);
+  const standbyWakeWordRef = useRef(false);
+  const awakeUntilRef = useRef(0);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdTriggeredRef = useRef(false);
 
   useEffect(() => {
     recommendationsRef.current = recommendations;
@@ -459,6 +478,10 @@ export default function TwsVoiceCompanion({
   useEffect(() => {
     favoritesRef.current = favorites;
   }, [favorites]);
+
+  useEffect(() => {
+    standbyWakeWordRef.current = standbyWakeWord;
+  }, [standbyWakeWord]);
 
   // Muat suara cowok soft-spoken untuk SpeechSynthesis
   useEffect(() => {
@@ -1019,6 +1042,108 @@ export default function TwsVoiceCompanion({
     [persistFavorites, speak]
   );
 
+  // Mode Eksplorasi ala WeWALK: pindai tempat sekitar dan umumkan otomatis
+  const runExploreScan = useCallback(
+    async (categoryOverride?: ExploreCategory, liveWalkOnly = false) => {
+      if (!isOnline || !gpsActive) {
+        if (!liveWalkOnly) {
+          speak(
+            "Tongkat atau sinyal GPS belum terhubung. Mode eksplorasi membutuhkan lokasi GPS aktif.",
+            { forceVoice: true }
+          );
+        }
+        return;
+      }
+      if (exploreBusyRef.current) return;
+      exploreBusyRef.current = true;
+      if (!liveWalkOnly) {
+        stopMicSafely();
+        aiBusyRef.current = true;
+        setAiBusy(true);
+      }
+
+      const activeCat = categoryOverride || exploreCategory;
+      try {
+        const res = await fetch("/api/pandu-ai", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "explore",
+            category: activeCat,
+            radiusM: liveWalkOnly ? 300 : 500,
+            coords,
+            telemetry: { isOnline, gpsActive },
+          }),
+        });
+        const data = (await res.json()) as {
+          found?: boolean;
+          recommendations?: RouteRecommendation[];
+          text?: string;
+        };
+        const recs = Array.isArray(data.recommendations)
+          ? data.recommendations
+          : [];
+        if (recs.length > 0) {
+          setRecommendations(recs);
+          lastExploreCoordRef.current = coords;
+        }
+
+        if (liveWalkOnly) {
+          const fresh = recs.filter(
+            (r) => !announcedExploreKeysRef.current.has(r.placeName.toLowerCase())
+          );
+          if (fresh.length > 0) {
+            fresh.slice(0, 2).forEach((r) =>
+              announcedExploreKeysRef.current.add(r.placeName.toLowerCase())
+            );
+            const announceText = fresh
+              .slice(0, 2)
+              .map((r) => `${r.placeName}, sekitar ${r.distLabel}`)
+              .join(". ");
+            speak(
+              `Di dekat Anda: ${announceText}. Sebutkan nama tempat atau nomor untuk mulai navigasi.`,
+              { forceVoice: true }
+            );
+          }
+        } else {
+          recs.slice(0, 3).forEach((r) =>
+            announcedExploreKeysRef.current.add(r.placeName.toLowerCase())
+          );
+          speak(
+            data.text ||
+              `Belum ada tempat kategori ${activeCat} di sekitar Anda.`,
+            { forceVoice: true }
+          );
+        }
+      } catch {
+        if (!liveWalkOnly) {
+          speak("Gagal memindai tempat sekitar. Periksa koneksi internet.", {
+            forceVoice: true,
+          });
+        }
+      } finally {
+        exploreBusyRef.current = false;
+        if (!liveWalkOnly) {
+          aiBusyRef.current = false;
+          setAiBusy(false);
+        }
+      }
+    },
+    [isOnline, gpsActive, exploreCategory, coords, stopMicSafely, speak]
+  );
+
+  // Pengumuman lokasi otomatis saat berjalan jika Mode Eksplorasi Otomatis aktif
+  useEffect(() => {
+    if (!exploreLiveActive || !isOnline || !gpsActive || activeNav) return;
+    if (coords.lat === 0 && coords.lng === 0) return;
+
+    const prev = lastExploreCoordRef.current;
+    if (!prev || haversineMeters(prev, coords) >= 35) {
+      lastExploreCoordRef.current = coords;
+      runExploreScan(exploreCategory, true);
+    }
+  }, [exploreLiveActive, isOnline, gpsActive, activeNav, coords, exploreCategory, runExploreScan]);
+
   // Minta rute ke Favorite Place atau pencarian lokasi baru
   const requestRoute = useCallback(
     async (
@@ -1142,10 +1267,32 @@ export default function TwsVoiceCompanion({
 
   const processVoiceCommand = useCallback(
     async (transcript: string) => {
-      const lower = transcript.trim().toLowerCase();
+      let lower = transcript.trim().toLowerCase();
       if (!lower) return;
 
-      // 1. Perintah berhenti / selesai (mematikan mikrofon continuous)
+      // 0. Mode Standby Wake-Word ("Hai Pandu" / "Halo Pandu")
+      if (standbyWakeWordRef.current && Date.now() > awakeUntilRef.current) {
+        const wakeMatch = lower.match(
+          /(?:hai pandu|halo pandu|helo pandu|hello pandu|ok pandu|aktifkan pandu)(?:\s*,?\s*(.*))?$/i
+        );
+        if (!wakeMatch) {
+          return;
+        }
+        playTwsChime();
+        awakeUntilRef.current = Date.now() + 60000;
+        const trailingCommand = (wakeMatch[1] || "").trim();
+        if (!trailingCommand) {
+          speak("Ya, Pandu mendengarkan. Silakan bicara.", {
+            forceVoice: true,
+          });
+          return;
+        }
+        lower = trailingCommand;
+      } else if (standbyWakeWordRef.current) {
+        awakeUntilRef.current = Date.now() + 60000;
+      }
+
+      // 1. Perintah berhenti / selesai (mematikan atau kembali ke standby)
       if (
         lower.includes("pandu berhenti") ||
         lower.includes("pandu selesai") ||
@@ -1154,7 +1301,53 @@ export default function TwsVoiceCompanion({
         lower.includes("stop pandu") ||
         lower.includes("berhenti pandu")
       ) {
+        if (standbyWakeWordRef.current) {
+          awakeUntilRef.current = 0;
+          speak(
+            "Asisten suara dijeda ke mode standby. Sebutkan Hai Pandu jika ingin memanggil kembali.",
+            { forceVoice: true }
+          );
+          return;
+        }
         await stopAllVoiceAndWakeLock(true);
+        return;
+      }
+
+      // 1b. Kontrol Mode Eksplorasi via Suara
+      if (
+        /\b(matikan|hentikan|stop|tutup)\s+(mode\s+)?(eksplorasi|explore)\b/i.test(
+          lower
+        )
+      ) {
+        setExploreLiveActive(false);
+        speak("Mode eksplorasi otomatis dimatikan.", { forceVoice: true });
+        return;
+      }
+      if (
+        /\b(aktifkan|mulai|buka)\s+(mode\s+)?(eksplorasi|explore)\b/i.test(
+          lower
+        ) ||
+        /\b(ada apa di sekitar|jelajahi sekitar|tempat di sekitar)\b/i.test(
+          lower
+        )
+      ) {
+        let nextCat: ExploreCategory = exploreCategory;
+        if (lower.includes("masjid") || lower.includes("mushola"))
+          nextCat = "masjid";
+        else if (lower.includes("taman")) nextCat = "taman";
+        else if (lower.includes("toko") || lower.includes("minimarket"))
+          nextCat = "toko";
+        else if (lower.includes("kafe") || lower.includes("restoran"))
+          nextCat = "kafe";
+        else if (lower.includes("apotek") || lower.includes("rumah sakit"))
+          nextCat = "kesehatan";
+        else if (lower.includes("halte") || lower.includes("stasiun"))
+          nextCat = "transportasi";
+
+        setExploreCategory(nextCat);
+        setExploreLiveActive(true);
+        if (isAccessible) setScreen("explore");
+        await runExploreScan(nextCat, false);
         return;
       }
 
@@ -1420,6 +1613,9 @@ export default function TwsVoiceCompanion({
       walkedSteps,
       activeNav,
       activeNavMetrics,
+      exploreCategory,
+      isAccessible,
+      runExploreScan,
       speak,
     ]
   );
@@ -1754,16 +1950,65 @@ export default function TwsVoiceCompanion({
   }
 
   function handleActivateTwsAssistant() {
+    if (holdTriggeredRef.current) {
+      holdTriggeredRef.current = false;
+      return;
+    }
     if (twsActive) {
+      setStandbyWakeWord(false);
       stopAllVoiceAndWakeLock(true);
       return;
     }
     quickFailCountRef.current = 0;
     twsActiveRef.current = true;
     setTwsActive(true);
+    awakeUntilRef.current = Date.now() + 60000;
     requestWakeLock();
     playTwsChime();
     speak("Asisten suara Pandu aktif. Silakan bicara.", { forceVoice: true });
+  }
+
+  function handleVoiceBtnPointerDown() {
+    holdTriggeredRef.current = false;
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = setTimeout(() => {
+      holdTriggeredRef.current = true;
+      quickFailCountRef.current = 0;
+      twsActiveRef.current = true;
+      setTwsActive(true);
+      awakeUntilRef.current = Date.now() + 60000;
+      requestWakeLock();
+      playTwsChime();
+      speak("Silakan bicara.", { forceVoice: true });
+    }, 600);
+  }
+
+  function handleVoiceBtnPointerUp() {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  }
+
+  function handleToggleStandbyWakeWord() {
+    if (standbyWakeWord) {
+      setStandbyWakeWord(false);
+      awakeUntilRef.current = 0;
+      speak("Mode panggilan Hai Pandu dinonaktifkan.", { forceVoice: true });
+      return;
+    }
+    quickFailCountRef.current = 0;
+    setStandbyWakeWord(true);
+    standbyWakeWordRef.current = true;
+    awakeUntilRef.current = 0;
+    twsActiveRef.current = true;
+    setTwsActive(true);
+    requestWakeLock();
+    playTwsChime();
+    speak(
+      "Mode standby aktif. Sebutkan Hai Pandu kapan saja untuk memanggil asisten suara.",
+      { forceVoice: true }
+    );
   }
 
   // ================= PANEL REKOMENDASI RUTE (SHARED) =================
@@ -2042,14 +2287,17 @@ export default function TwsVoiceCompanion({
               </button>
             )}
 
-            {/* Tombol Bicara ke Pandu AI */}
+            {/* Tombol Bicara ke Pandu AI (Tap atau Tekan-Tahan 1 detik ala WeWALK) */}
             <button
               type="button"
               disabled={aiBusy}
+              onPointerDown={handleVoiceBtnPointerDown}
+              onPointerUp={handleVoiceBtnPointerUp}
+              onPointerCancel={handleVoiceBtnPointerUp}
               onClick={() =>
                 handleTalkbackAction(
                   "home-talk-ai",
-                  "Bicara ke Pandu AI. Ketuk dua kali untuk mengaktifkan mikrofon dan berbicara dengan asisten suara Pandu.",
+                  "Bicara ke Pandu AI. Ketuk dua kali atau tekan tahan untuk berbicara dengan asisten suara Pandu.",
                   handleActivateTwsAssistant
                 )
               }
@@ -2067,17 +2315,35 @@ export default function TwsVoiceCompanion({
                 )}
                 <span>
                   {listening
-                    ? soundDetected
-                      ? "Suara terdengar... (Ketuk untuk jeda)"
-                      : "Mendengarkan... (Ketuk untuk jeda)"
+                    ? standbyWakeWord && Date.now() > awakeUntilRef.current
+                      ? 'Standby "Hai Pandu"...'
+                      : soundDetected
+                        ? "Suara terdengar... (Ketuk untuk jeda)"
+                        : "Mendengarkan... (Ketuk untuk jeda)"
                     : twsActive
                       ? "Asisten Suara Aktif (Ketuk untuk jeda)"
-                      : "Bicara ke Pandu AI"}
+                      : "Bicara ke Pandu AI (Ketuk / Tahan)"}
                 </span>
               </span>
               <span className="text-[11px] font-extrabold uppercase">
                 {listening ? "ON" : "id-ID"}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleStandbyWakeWord}
+              className={`w-full min-h-[44px] px-4 rounded-xl border border-black dark:border-white text-xs font-extrabold flex items-center justify-between cursor-pointer ${
+                standbyWakeWord
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-white dark:bg-black text-black dark:text-white"
+              }`}
+            >
+              <span>
+                <i className="fas fa-ear-listen mr-2" />
+                Mode Panggilan Suara (&quot;Hai Pandu&quot;)
+              </span>
+              <span>{standbyWakeWord ? "AKTIF" : "NONAKTIF"}</span>
             </button>
           </div>
         )}
@@ -2243,30 +2509,70 @@ export default function TwsVoiceCompanion({
             </form>
 
             {screen === "explore" && (
-              <div className="grid grid-cols-2 gap-2.5">
-                {["Masjid", "Taman", "Mall", "Rumah Sakit"].map((cat) => {
-                  const catId = `explore-cat-${cat}`;
-                  return (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextState = !exploreLiveActive;
+                    setExploreLiveActive(nextState);
+                    if (nextState) {
+                      announcedExploreKeysRef.current.clear();
+                      speak(
+                        "Mode eksplorasi otomatis aktif. Pandu akan membacakan tempat di sekitar Anda saat berjalan.",
+                        { forceVoice: true }
+                      );
+                      runExploreScan(exploreCategory, false);
+                    } else {
+                      speak("Mode eksplorasi otomatis dimatikan.", {
+                        forceVoice: true,
+                      });
+                    }
+                  }}
+                  className={`w-full min-h-[52px] px-4 rounded-2xl border-2 border-black dark:border-white text-sm font-extrabold flex items-center justify-between cursor-pointer ${
+                    exploreLiveActive
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-white dark:bg-black text-black dark:text-white"
+                  }`}
+                >
+                  <span>
+                    <i className="fas fa-compass mr-2" />
+                    Pengumuman Lokasi Otomatis
+                  </span>
+                  <span className="text-xs uppercase">
+                    {exploreLiveActive ? "ON" : "OFF"}
+                  </span>
+                </button>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "semua", label: "Semua" },
+                      { id: "masjid", label: "Masjid" },
+                      { id: "taman", label: "Taman" },
+                      { id: "toko", label: "Toko / Mall" },
+                      { id: "kafe", label: "Kafe / Resto" },
+                      { id: "kesehatan", label: "Apotek / RS" },
+                      { id: "transportasi", label: "Halte / Stasiun" },
+                    ] as const
+                  ).map((cat) => (
                     <button
-                      key={cat}
+                      key={cat.id}
                       type="button"
                       disabled={aiBusy}
-                      onClick={() =>
-                        handleTalkbackAction(
-                          catId,
-                          `Cari ${cat} terdekat. Ketuk dua kali untuk mencari.`,
-                          () => {
-                            setNavSearchQuery(cat);
-                            requestRoute(cat);
-                          }
-                        )
-                      }
-                      className={`min-h-[52px] rounded-xl border-2 border-black dark:border-white bg-white dark:bg-black text-black dark:text-white text-sm font-extrabold cursor-pointer ${ringClass(catId)}`}
+                      onClick={() => {
+                        setExploreCategory(cat.id);
+                        runExploreScan(cat.id, false);
+                      }}
+                      className={`min-h-[46px] px-3 rounded-xl border-2 border-black dark:border-white text-xs font-extrabold cursor-pointer ${
+                        exploreCategory === cat.id
+                          ? "bg-black text-white dark:bg-white dark:text-black"
+                          : "bg-white dark:bg-black text-black dark:text-white"
+                      }`}
                     >
-                      {cat}
+                      {cat.label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
             )}
 
