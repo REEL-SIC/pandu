@@ -27,6 +27,7 @@ interface TwsVoiceCompanionProps {
 
 interface DirectionStep {
   instruction: string;
+  turnAction?: string;
   distanceM: number;
   distLabel: string;
   location?: Coords;
@@ -198,29 +199,13 @@ function findMatchingRecommendation(
 ): RouteRecommendation | null {
   if (recs.length === 0) return null;
 
-  // 1. Cocokkan berdasarkan nomor/urutan
+  // 1. Cocokkan berdasarkan nomor/urutan (mis. "1", "satu", "nomor 1", "pilih kedua")
   const choiceIdx = parseChoiceIndex(lower);
-  if (
-    choiceIdx !== null &&
-    (lower.includes("pilih") ||
-      lower.includes("nomor") ||
-      lower.includes("pertama") ||
-      lower.includes("kedua") ||
-      lower.includes("ketiga") ||
-      lower.includes("keempat") ||
-      lower.includes("kelima") ||
-      lower.includes("mulai"))
-  ) {
-    return recs[choiceIdx] || null;
+  if (choiceIdx !== null && recs[choiceIdx]) {
+    return recs[choiceIdx];
   }
 
-  // 2. Cocokkan berdasarkan nama tempat yang diucapkan pengguna
-  const wantsGo =
-    /\b(pergi ke|mau ke|ingin ke|pilih|mulai|ke|menuju|antar ke|berangkat)\b/i.test(
-      lower
-    );
-  if (!wantsGo) return null;
-
+  // 2. Cocokkan berdasarkan nama tempat (baik dengan "pergi ke ..." maupun menyebut nama langsung)
   const stopWords = new Set([
     "saya",
     "aku",
@@ -229,6 +214,7 @@ function findMatchingRecommendation(
     "pergi",
     "ke",
     "mulai",
+    "rute",
     "perjalanan",
     "perjalanannya",
     "navigasi",
@@ -241,6 +227,7 @@ function findMatchingRecommendation(
     "antar",
     "menuju",
     "arah",
+    "berangkat",
   ]);
   const spokenTokens = lower
     .replace(/[^a-z0-9\s]/g, " ")
@@ -276,11 +263,14 @@ function findMatchingRecommendation(
     }
   }
 
-  // 3. Jika hanya bilang "mulai perjalanannya" tanpa menyebut nama/nomor, pilih rekomendasi terdekat (#1)
+  // 3. Konfirmasi langsung untuk memulai rekomendasi terdekat (#1)
   if (
+    /^(mulai|mulai rute|mulai perjalanan|mulai perjalanannya|mulai navigasi|berangkat|gas|lanjut|oke mulai|ya|iya)$/i.test(
+      lower.trim()
+    ) ||
     lower.includes("mulai perjalanan") ||
-    lower.includes("mulai perjalanannya") ||
-    lower.includes("mulai navigasi")
+    lower.includes("mulai navigasi") ||
+    lower.includes("mulai rute")
   ) {
     return recs[0] || null;
   }
@@ -460,6 +450,7 @@ export default function TwsVoiceCompanion({
   const recommendationsRef = useRef<RouteRecommendation[]>([]);
   const favoritesRef = useRef<FavoritePlace[]>([]);
   const lastWalkedCoordRef = useRef<Coords | null>(null);
+  const announcedMilestonesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     recommendationsRef.current = recommendations;
@@ -846,6 +837,7 @@ export default function TwsVoiceCompanion({
         }),
       }).catch(() => { });
 
+      announcedMilestonesRef.current.clear();
       setActiveNav({
         placeName: rec.placeName,
         address: rec.address,
@@ -860,10 +852,9 @@ export default function TwsVoiceCompanion({
         setScreen("active-nav");
       }
 
-      speak(
-        `Navigasi dimulai ke ${rec.placeName}. Jarak ${rec.distLabel}, perkiraan ${rec.durationLabel} atau sekitar ${rec.steps} langkah. ${dirs[0].instruction}`,
-        { forceVoice: true }
-      );
+      speak(`Navigasi ke ${rec.placeName} dimulai. ${dirs[0].instruction}`, {
+        forceVoice: true,
+      });
     },
     [firebaseUrl, isAccessible, onRouteAssigned, speak]
   );
@@ -938,19 +929,41 @@ export default function TwsVoiceCompanion({
       return;
     }
 
-    // Otomatis maju ke instruksi langkah berikutnya saat pengguna mendekati titik belokan
+    // Panduan step-by-step ala Google Maps:
+    // 1) Peringatan awal saat mendekati titik belokan (<= 35 m)
+    // 2) Pengingat tepat saat mencapai titik belokan (<= 15 m) lalu lanjut ke segmen berikutnya
     if (isOnline && gpsActive && activeNav.directions.length > 1) {
       const nextIdx = activeNav.currentStepIdx + 1;
       const nextStep = activeNav.directions[nextIdx];
+      const currentStretchM =
+        activeNav.directions[activeNav.currentStepIdx]?.distanceM || 0;
       if (nextStep?.location) {
         const distToNext = haversineMeters(coords, nextStep.location);
-        if (distToNext <= 22) {
-          setActiveNav((prev) =>
-            prev ? { ...prev, currentStepIdx: nextIdx } : null
-          );
-          speak(`Langkah berikutnya: ${nextStep.instruction}`, {
-            forceVoice: true,
-          });
+        const turnPhrase = nextStep.turnAction || nextStep.instruction;
+
+        if (distToNext <= 15) {
+          const reachKey = `${activeNav.placeName}-${nextIdx}-reach`;
+          if (!announcedMilestonesRef.current.has(reachKey)) {
+            announcedMilestonesRef.current.add(reachKey);
+            setActiveNav((prev) =>
+              prev ? { ...prev, currentStepIdx: nextIdx } : null
+            );
+            const isLastStep = nextIdx >= activeNav.directions.length - 1;
+            speak(
+              isLastStep
+                ? nextStep.instruction
+                : `Sekarang ${turnPhrase}. ${nextStep.instruction}`,
+              { forceVoice: true }
+            );
+          }
+        } else if (distToNext <= 35 && currentStretchM >= 50) {
+          const warnKey = `${activeNav.placeName}-${nextIdx}-warn`;
+          if (!announcedMilestonesRef.current.has(warnKey)) {
+            announcedMilestonesRef.current.add(warnKey);
+            speak(`Dalam ${Math.round(distToNext)} meter, ${turnPhrase}.`, {
+              forceVoice: true,
+            });
+          }
         }
       }
     }
@@ -1055,7 +1068,7 @@ export default function TwsVoiceCompanion({
           return;
         }
 
-        if (isAccessible && recs.length > 0 && screen === "home") {
+        if (isAccessible && recs.length > 0) {
           setScreen("navigation");
         }
 
@@ -1318,9 +1331,9 @@ export default function TwsVoiceCompanion({
         return;
       }
 
-      // 7. Perintah rute / rekomendasi tempat (termasuk "masjid terdekat", "apotek terdekat", dll.)
+      // 7. Perintah rute / rekomendasi tempat (termasuk "masjid terdekat", "mulai perjalanan ke ...", dll.)
       const routeMatch = lower.match(
-        /(?:rute ke|arah ke|pergi ke|tujuan ke|antar ke|mau ke|ingin ke|carikan|cari|ke)\s+(.+)/i
+        /(?:mulai rute ke|mulai perjalanan ke|mulai navigasi ke|navigasi ke|buka rute ke|rute ke|arah ke|pergi ke|tujuan ke|antar ke|mau ke|ingin ke|carikan|cari|ke)\s+(.+)/i
       );
       const nearbyStandaloneMatch = lower.match(
         /^(.+?\s+(?:terdekat|paling dekat|yang dekat|di sekitar(?:\s+sini)?))$/i
@@ -1813,16 +1826,8 @@ export default function TwsVoiceCompanion({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      useTalkback
-                        ? handleTalkbackAction(
-                          startId,
-                          `Mulai navigasi ke ${rec.placeName}, jarak ${rec.distLabel}, perkiraan ${rec.durationLabel}. Ketuk dua kali untuk memulai.`,
-                          () => startTurnByTurnNavigation(rec)
-                        )
-                        : startTurnByTurnNavigation(rec)
-                    }
-                    className={`flex-1 min-h-[42px] px-3 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-extrabold cursor-pointer ${useTalkback ? ringClass(startId) : ""}`}
+                    onClick={() => startTurnByTurnNavigation(rec)}
+                    className="flex-1 min-h-[42px] px-3 rounded-xl bg-black text-white dark:bg-white dark:text-black text-xs font-extrabold cursor-pointer"
                   >
                     Mulai Navigasi
                   </button>
@@ -2160,14 +2165,8 @@ export default function TwsVoiceCompanion({
                         <button
                           type="button"
                           disabled={aiBusy}
-                          onClick={() =>
-                            handleTalkbackAction(
-                              goId,
-                              `Pergi ke ${fav.name}. Ketuk dua kali untuk memulai rute.`,
-                              () => requestRoute(fav.name, fav)
-                            )
-                          }
-                          className={`flex-1 min-h-[44px] rounded-xl bg-black text-white dark:bg-white dark:text-black text-sm font-extrabold cursor-pointer ${ringClass(goId)}`}
+                          onClick={() => requestRoute(fav.name, fav, true)}
+                          className="flex-1 min-h-[44px] rounded-xl bg-black text-white dark:bg-white dark:text-black text-sm font-extrabold cursor-pointer"
                         >
                           Pergi
                         </button>

@@ -9,6 +9,7 @@ interface Coords {
 
 interface DirectionStep {
   instruction: string;
+  turnAction?: string;
   distanceM: number;
   distLabel: string;
   location?: Coords;
@@ -190,17 +191,13 @@ function cleanPlaceParts(displayName: string): string[] {
     .filter((p) => p.length > 0 && !/^\d+[a-zA-Z]?$/.test(p));
 }
 
-function translateOsrmStep(step: {
-  distance?: number;
+function describeOsrmTurn(step: {
   name?: string;
   maneuver?: {
     type?: string;
     modifier?: string;
-    location?: [number, number];
   };
-}): DirectionStep {
-  const distM = Math.max(1, Math.round(step.distance || 0));
-  const distLabel = formatDistanceLabel(distM);
+}): { phrase: string; isArrive: boolean } {
   const street = (step.name || "").trim();
   const streetSuffix = street ? ` ke ${street}` : "";
   const onStreetSuffix = street ? ` di ${street}` : "";
@@ -208,36 +205,84 @@ function translateOsrmStep(step: {
   const mod = (step.maneuver?.modifier || "").toLowerCase();
 
   const modMap: Record<string, string> = {
-    left: "Belok kiri",
-    "slight left": "Serong kiri",
-    "sharp left": "Belok tajam ke kiri",
-    right: "Belok kanan",
-    "slight right": "Serong kanan",
-    "sharp right": "Belok tajam ke kanan",
-    uturn: "Putar balik",
-    straight: "Lurus terus",
+    left: "belok kiri",
+    "slight left": "serong kiri",
+    "sharp left": "belok tajam ke kiri",
+    right: "belok kanan",
+    "slight right": "serong kanan",
+    "sharp right": "belok tajam ke kanan",
+    uturn: "putar balik",
+    straight: "lurus terus",
   };
 
-  let actionText = "Ikuti jalur pejalan kaki";
-  if (type === "depart") {
-    actionText = `Mulai berjalan${onStreetSuffix}`;
-  } else if (type === "arrive") {
-    actionText = `Anda telah tiba di tujuan${street ? ` (${street})` : ""}`;
-  } else if (type === "roundabout" || type === "rotary") {
-    actionText = `Masuk bundaran lalu ${modMap[mod]?.toLowerCase() || "lanjutkan"}${streetSuffix}`;
-  } else if (type === "new name" || type === "continue") {
-    actionText =
-      mod && mod !== "straight" && modMap[mod]
-        ? `${modMap[mod]}${streetSuffix}`
-        : `Lanjutkan berjalan${onStreetSuffix}`;
-  } else if (modMap[mod]) {
-    actionText = `${modMap[mod]}${streetSuffix}`;
-  } else if (street) {
-    actionText = `Ikuti jalur${onStreetSuffix}`;
+  if (type === "arrive") {
+    return {
+      phrase: `tiba di tujuan${street ? ` (${street})` : ""}`,
+      isArrive: true,
+    };
   }
+  if (type === "roundabout" || type === "rotary") {
+    return {
+      phrase: `masuk bundaran lalu ${modMap[mod] || "lanjutkan"}${streetSuffix}`,
+      isArrive: false,
+    };
+  }
+  if (type === "new name" || type === "continue") {
+    return {
+      phrase:
+        mod && mod !== "straight" && modMap[mod]
+          ? `${modMap[mod]}${streetSuffix}`
+          : `lanjutkan berjalan${onStreetSuffix}`,
+      isArrive: false,
+    };
+  }
+  if (modMap[mod]) {
+    return { phrase: `${modMap[mod]}${streetSuffix}`, isArrive: false };
+  }
+  if (street) {
+    return { phrase: `ikuti jalur${onStreetSuffix}`, isArrive: false };
+  }
+  return { phrase: "ikuti jalur pejalan kaki", isArrive: false };
+}
 
-  const instruction =
-    type === "arrive" ? actionText : `${actionText} sejauh ${distLabel}.`;
+function translateOsrmStep(
+  step: {
+    distance?: number;
+    name?: string;
+    maneuver?: {
+      type?: string;
+      modifier?: string;
+      location?: [number, number];
+    };
+  },
+  nextStep?: {
+    name?: string;
+    maneuver?: {
+      type?: string;
+      modifier?: string;
+    };
+  }
+): DirectionStep {
+  const distM = Math.max(1, Math.round(step.distance || 0));
+  const distLabel = formatDistanceLabel(distM);
+  const street = (step.name || "").trim();
+  const onStreetSuffix = street ? ` di ${street}` : "";
+  const type = (step.maneuver?.type || "").toLowerCase();
+  const currentTurn = describeOsrmTurn(step);
+  const nextTurn = nextStep ? describeOsrmTurn(nextStep) : null;
+
+  let instruction = "";
+  if (type === "arrive") {
+    instruction = "Anda telah tiba di tujuan.";
+  } else if (nextTurn && !nextTurn.isArrive) {
+    instruction = `Terus berjalan${onStreetSuffix} hingga ${distLabel}, pada ${distLabel} ke depan ${nextTurn.phrase}.`;
+  } else if (nextTurn?.isArrive) {
+    instruction = `Terus berjalan${onStreetSuffix} sejauh ${distLabel} menuju tujuan Anda.`;
+  } else {
+    const cap =
+      currentTurn.phrase.charAt(0).toUpperCase() + currentTurn.phrase.slice(1);
+    instruction = `${cap} sejauh ${distLabel}.`;
+  }
 
   const loc = step.maneuver?.location;
   const location =
@@ -247,6 +292,7 @@ function translateOsrmStep(step: {
 
   return {
     instruction,
+    turnAction: currentTurn.phrase,
     distanceM: distM,
     distLabel,
     location,
@@ -299,7 +345,9 @@ async function getWalkingMetrics(
         }
         const rawSteps = best.legs?.[0]?.steps || [];
         if (rawSteps.length > 0) {
-          directions = rawSteps.map(translateOsrmStep);
+          directions = rawSteps.map((s, idx) =>
+            translateOsrmStep(s, rawSteps[idx + 1])
+          );
         }
       }
     }
