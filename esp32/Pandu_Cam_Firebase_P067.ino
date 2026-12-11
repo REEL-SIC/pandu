@@ -231,11 +231,12 @@ void uploadFotoWorker(WiFiClientSecure& client, const char* label) {
 
   unsigned long nowTs = millis();
   String body;
-  body.reserve(dataUri.length() + 64);
+  body.reserve(dataUri.length() + 96);
   body = "{\"foto\":\"";
   body += dataUri;
   body += "\",\"foto_ts\":" + String(nowTs);
-  body += ",\"uptime_ms\":" + String(nowTs) + "}";
+  body += ",\"uptime_ms\":" + String(nowTs);
+  body += ",\"last_seen\":{\".sv\":\"timestamp\"}}";
 
   tahapFbSekarang = FB_UPLOAD_FOTO;
   patchKeFirebaseWorker(client, body, label);
@@ -295,6 +296,7 @@ void prosesBarisPaketWorker(WiFiClientSecure& client, const String& line, unsign
   json += "\"battery\":" + String(batPct) + ",";
   json += "\"status_bahaya\":" + String(bahayaTotal ? "true" : "false") + ",";
   json += "\"uptime_ms\":" + String(nowTs) + ",";
+  json += "\"last_seen\":{\".sv\":\"timestamp\"},";
   if (isSos) {
     json += "\"sos_aktif\":true,";
   } else if (isClear) {
@@ -411,7 +413,8 @@ void firebaseWorkerTask(void* param) {
       voiceJson += "\"aksi_tombol\":\"HOLD_VOICE_AI\",";
       voiceJson += "\"aksi_ts\":" + String(nowTs) + ",";
       voiceJson += "\"aksi_seq\":" + String(aksiSeqCounter) + ",";
-      voiceJson += "\"uptime_ms\":" + String(nowTs);
+      voiceJson += "\"uptime_ms\":" + String(nowTs) + ",";
+      voiceJson += "\"last_seen\":{\".sv\":\"timestamp\"}";
       voiceJson += "}";
       tahapFbSekarang = FB_KIRIM_DATA;
       patchKeFirebaseWorker(client, voiceJson, "HOLD_VOICE_AI");

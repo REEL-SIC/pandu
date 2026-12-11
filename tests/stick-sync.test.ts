@@ -58,31 +58,66 @@ test("shouldProcessStickButtonEvent skips stale initial load, primes on empty TE
   assert.equal(firstPress.shouldTrigger, true);
 });
 
-test("isStickTelemetryFresh stays online on first valid packet and across uptime_ms heartbeats when stationary", () => {
+test("isStickTelemetryFresh keeps stale initial snapshot offline until live update arrives, then stays online across uptime_ms heartbeats", () => {
   const s0 = { lastSignature: null, lastChangedAtMs: 0 };
-  const p1 = isStickTelemetryFresh(
+  const initialStale = isStickTelemetryFresh(
     { latitude: -6.89, longitude: 107.61, jarak_cm: 120, uptime_ms: 4000 },
     s0,
     10_000,
     15_000
   );
+  assert.equal(initialStale.online, false);
+
+  const unchanged = isStickTelemetryFresh(
+    { latitude: -6.89, longitude: 107.61, jarak_cm: 120, uptime_ms: 4000 },
+    initialStale.nextState,
+    12_000,
+    15_000
+  );
+  assert.equal(unchanged.online, false);
+
+  const p1 = isStickTelemetryFresh(
+    { latitude: -6.89, longitude: 107.61, jarak_cm: 120, uptime_ms: 8000 },
+    unchanged.nextState,
+    14_000,
+    15_000
+  );
   assert.equal(p1.online, true);
 
   const p2 = isStickTelemetryFresh(
-    { latitude: -6.89, longitude: 107.61, jarak_cm: 120, uptime_ms: 8000 },
+    { latitude: -6.89, longitude: 107.61, jarak_cm: 120, uptime_ms: 12000 },
     p1.nextState,
-    22_000,
+    26_000,
     15_000
   );
   assert.equal(p2.online, true);
 
   const stale = isStickTelemetryFresh(
-    { latitude: -6.89, longitude: 107.61, jarak_cm: 120, uptime_ms: 8000 },
+    { latitude: -6.89, longitude: 107.61, jarak_cm: 120, uptime_ms: 12000 },
     p2.nextState,
-    38_000,
+    42_000,
     15_000
   );
   assert.equal(stale.online, false);
+});
+
+test("isStickTelemetryFresh immediately honors fresh Firebase server last_seen epoch", () => {
+  const s0 = { lastSignature: null, lastChangedAtMs: 0 };
+  const freshEpoch = isStickTelemetryFresh(
+    { latitude: -6.89, longitude: 107.61, last_seen: 1_796_975_395_000 },
+    s0,
+    1_796_975_400_000,
+    15_000
+  );
+  assert.equal(freshEpoch.online, true);
+
+  const oldEpoch = isStickTelemetryFresh(
+    { latitude: -6.89, longitude: 107.61, last_seen: 1_796_975_360_000 },
+    s0,
+    1_796_975_400_000,
+    15_000
+  );
+  assert.equal(oldEpoch.online, false);
 });
 
 test("resolveStickActionTransition cancels TTS immediately on HOLD_VOICE_AI and handles STATUS_1X/BATALKAN_ALARM", () => {

@@ -132,9 +132,10 @@ export function isStickTelemetryFresh(
         nextState: { lastSignature: null, lastChangedAtMs: 0 },
       };
     }
+    // Tanpa timestamp server (last_seen/updated_at), snapshot awal harus menunggu 1 perubahan nyata
     return {
-      online: true,
-      nextState: { lastSignature: signature, lastChangedAtMs: nowMs },
+      online: false,
+      nextState: { lastSignature: signature, lastChangedAtMs: 0 },
     };
   }
 
@@ -142,6 +143,13 @@ export function isStickTelemetryFresh(
     return {
       online: true,
       nextState: { lastSignature: signature, lastChangedAtMs: nowMs },
+    };
+  }
+
+  if (prevState.lastChangedAtMs <= 0) {
+    return {
+      online: false,
+      nextState: prevState,
     };
   }
 
